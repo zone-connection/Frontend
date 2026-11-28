@@ -191,6 +191,16 @@ function setUsersCache(users: ApiUser[]) {
   }
 }
 
+const PERFIL_CANAIS = "conexoes";
+
+function perfilLabel(user: {
+  role: Role;
+  permissions?: { actions?: Record<string, boolean | undefined> } | null;
+}) {
+  if (user.permissions?.actions?.["conexoes.somente"] === true) return "Canais";
+  return ROLE_LABEL[user.role];
+}
+
 const ROLE_LABEL: Record<Role, string> = {
   super_admin: "Super Admin",
   admin: "Administrador",
@@ -870,6 +880,25 @@ function Usuarios() {
           financeiroCanCreate: form.financeiroCanCreate,
           financeiroCanEdit: form.financeiroCanEdit,
           financeiroCanDelete: form.financeiroCanDelete,
+          ...(() => {
+            const atual = users.find((u) => u.id === editingId);
+            const eraCanais =
+              atual?.permissions?.actions?.["conexoes.somente"] === true;
+            if (form.somenteConexoes) {
+              return { permissions: permissoesSomenteConexoes() };
+            }
+            if (!eraCanais || !atual?.permissions) return {};
+            return {
+              permissions: {
+                modules: { ...atual.permissions.modules, conexoes: false },
+                actions: {
+                  ...atual.permissions.actions,
+                  "conexoes.somente": false,
+                  "conexoes.view": false,
+                },
+              },
+            };
+          })(),
         });
         setUsers((prev) =>
           prev.map((u) => (u.id === updated.id ? updated : u)),
@@ -1339,9 +1368,9 @@ function Usuarios() {
                         "max-w-full truncate",
                         roleBadgeClass(u.role),
                       )}
-                      title={ROLE_LABEL[u.role]}
+                      title={perfilLabel(u)}
                     >
-                      {ROLE_LABEL[u.role]}
+                      {perfilLabel(u)}
                     </Badge>
                   </TableCell>
                   <TableCell className="min-w-0">
@@ -1809,15 +1838,29 @@ function Usuarios() {
                     Perfil
                   </Label>
                   <Select
-                    value={form.role}
+                    value={form.somenteConexoes ? PERFIL_CANAIS : form.role}
                     onValueChange={(v) => {
-                      const role = v as Role;
-                      setField("role", role);
-                      if (role !== "financeiro") {
-                        setField("financeiroCanCreate", true);
-                        setField("financeiroCanEdit", true);
-                        setField("financeiroCanDelete", true);
+                      if (v === PERFIL_CANAIS) {
+                        setForm((prev) => ({
+                          ...prev,
+                          role: "corretor",
+                          somenteConexoes: true,
+                        }));
+                        return;
                       }
+                      const role = v as Role;
+                      setForm((prev) => ({
+                        ...prev,
+                        role,
+                        somenteConexoes: false,
+                        ...(role === "financeiro"
+                          ? {}
+                          : {
+                              financeiroCanCreate: true,
+                              financeiroCanEdit: true,
+                              financeiroCanDelete: true,
+                            }),
+                      }));
                     }}
                   >
                     <SelectTrigger className="h-10 bg-background">
@@ -1829,22 +1872,13 @@ function Usuarios() {
                           {ROLE_LABEL[role]}
                         </SelectItem>
                       ))}
+                      <SelectItem value={PERFIL_CANAIS}>Canais</SelectItem>
                     </SelectContent>
                     </Select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Canais só visualiza se o Facebook e a OLX estão conectados.
+                  </p>
                 </div>
-                {formMode === "create" ? (
-                <div className="space-y-1.5 sm:col-span-2">
-                  <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
-                    <span className="text-xs text-muted-foreground">
-                      Somente visualizar Facebook e OLX. O restante do CRM fica oculto.
-                    </span>
-                    <Switch
-                      checked={form.somenteConexoes}
-                      onCheckedChange={(value) => setField("somenteConexoes", value)}
-                    />
-                  </label>
-                </div>
-                ) : null}
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">
                     Status
@@ -1978,7 +2012,7 @@ function Usuarios() {
           detail ? (
             <span className="flex items-center gap-2 flex-wrap">
               <Badge variant="outline" className={roleBadgeClass(detail.role)}>
-                {ROLE_LABEL[detail.role]}
+                {perfilLabel(detail)}
               </Badge>
               <Badge
                 variant={detail.status === "ativo" ? "default" : "secondary"}
@@ -2122,7 +2156,7 @@ function Usuarios() {
                 title="Acesso"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <DetailField label="Perfil" value={ROLE_LABEL[detail.role]} />
+                  <DetailField label="Perfil" value={perfilLabel(detail)} />
                   <DetailField
                     label="Status"
                     value={STATUS_LABEL[detail.status]}

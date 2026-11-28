@@ -52,6 +52,18 @@ export function ConfigConexoesPanel({
 }: Props) {
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <p className="text-sm text-muted-foreground xl:col-span-2">
+        Para um sistema parceiro enviar leads e imóveis, use a{" "}
+        <a
+          href="/docs/api"
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-[#079ED4] underline-offset-2 hover:underline"
+        >
+          documentação da API
+        </a>
+        . Ela explica o token e as rotas. O segredo da aplicação não aparece nessa página.
+      </p>
       <div className="xl:col-span-2">
         <MetaConexoesCard selectingMeta={selectingMeta} />
       </div>
