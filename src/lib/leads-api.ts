@@ -216,11 +216,12 @@ export function mapApiLead(api: ApiLead): Lead {
     vagasMin: api.vagasMin ?? null,
     prospeccao: api.prospeccao ?? null,
     createdAt: api.createdAt,
-    cadastroOrigem:
-      api.reatribuicoes?.[0]?.actor?.role === "corretor" ||
-      api.reatribuicoes?.[0]?.actor?.role === "treinee"
-        ? "corretor"
-        : "imobiliaria",
+    cadastroOrigem: (() => {
+      const papel = api.reatribuicoes?.[0]?.actor?.role;
+      if (papel === "corretor" || papel === "treinee") return "corretor";
+      if (papel === "gerente") return "gerente";
+      return "imobiliaria";
+    })(),
     updatedAt: formatUpdatedAt(api.updatedAt),
     updatedAtIso: api.updatedAt,
     tags: api.tags ?? [],
