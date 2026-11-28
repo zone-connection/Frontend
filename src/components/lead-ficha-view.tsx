@@ -36,6 +36,7 @@ import {
 import { DocumentacoesLeadPanel } from "@/components/documentacoes-lead-panel";
 import { LeadAtendimentoPanel } from "@/components/lead-atendimento-panel";
 import { DocumentacaoPropostaPainel } from "@/components/documentacao-proposta-painel";
+import { catalogColorToChartHex } from "@/lib/catalog-colors";
 import { fetchPropostas } from "@/lib/propostas-api";
 import { LeadWhatsappChat } from "@/components/lead-whatsapp-chat";
 import { MeuLeadBadge } from "@/components/meu-lead-badge";
@@ -130,8 +131,21 @@ function initials(nome: string) {
     .join("");
 }
 
+type EtapaFunil = {
+  id: string;
+  name: string;
+  papel?: string | null;
+  color?: string | null;
+  index?: number;
+};
+
+function corDaEtapaVisivel(stage: EtapaFunil, total: number) {
+  if (stage.color) return catalogColorToChartHex(stage.color);
+  return corDaEtapa(stage.index ?? 0, total);
+}
+
 function basicStages(
-  stages: { id: string; name: string; papel?: string | null }[],
+  stages: EtapaFunil[],
   currentIndex: number,
 ) {
   const tagged = stages.map((stage, index) => ({ ...stage, index }));
@@ -150,6 +164,29 @@ function basicStages(
     indexes = indexes.filter((index) => index !== drop);
   }
   return indexes.map((index) => tagged[index]);
+}
+
+const FUNIL_CORES = ["#12B76A", "#06B6D4", "#2E90FA", "#875BF7", "#EE46BC", "#F04464"];
+
+function mixHex(from: string, to: string, amount: number) {
+  const parse = (hex: string) => [
+    Number.parseInt(hex.slice(1, 3), 16),
+    Number.parseInt(hex.slice(3, 5), 16),
+    Number.parseInt(hex.slice(5, 7), 16),
+  ];
+  const [ar, ag, ab] = parse(from);
+  const [br, bg, bb] = parse(to);
+  const channel = (a: number, b: number) => Math.round(a + (b - a) * amount);
+  return `#${[channel(ar, br), channel(ag, bg), channel(ab, bb)]
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+function corDaEtapa(index: number, total: number) {
+  if (total <= 1) return FUNIL_CORES[0];
+  const pos = (index / (total - 1)) * (FUNIL_CORES.length - 1);
+  const base = Math.min(Math.floor(pos), FUNIL_CORES.length - 2);
+  return mixHex(FUNIL_CORES[base], FUNIL_CORES[base + 1], pos - base);
 }
 
 function daysSince(iso?: string | null) {
@@ -190,7 +227,7 @@ export function LeadFichaView({
   hasWhatsapp,
 }: {
   lead: Lead;
-  stages: { id: string; name: string; papel?: string | null }[];
+  stages: EtapaFunil[];
   funnelName?: string | null;
   email: string;
   temTelefone: boolean;
@@ -386,40 +423,130 @@ export function LeadFichaView({
       <div className="mx-6 mt-3 grid gap-3 xl:grid-cols-[minmax(0,1fr)_280px]">
         <section className="rounded-2xl border border-border bg-card px-5 py-4 text-card-foreground shadow-sm">
           <h2 className="text-sm font-semibold text-foreground">{funnelName || "Funil de vendas"}</h2>
-          <div className="mt-4 flex items-center">
+          <style>{`
+            @keyframes funil-brilho {
+              0% { transform: translateX(-120%); }
+              100% { transform: translateX(220%); }
+            }
+            @keyframes funil-pulso {
+              0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+              50% { transform: translate(-50%, -50%) scale(1.55); opacity: 0.55; }
+            }
+            @keyframes funil-giro {
+              to { transform: rotate(360deg); }
+            }
+          `}</style>
+          <div className="mt-4 flex items-start">
             {basic.map((stage, index) => {
+              const total = Math.max(funnel.length, 1);
+              const cor = corDaEtapaVisivel(stage, total);
+              const proxima = basic[index + 1];
+              const corProxima = proxima ? corDaEtapaVisivel(proxima, total) : cor;
               const state = currentIndex < 0 ? "next" : stage.index < currentIndex ? "done" : stage.index === currentIndex ? "current" : "next";
+              const saindoDaqui = state === "current" && proxima != null && proxima.index > currentIndex;
+              const entre =
+                saindoDaqui ||
+                (Boolean(pendingStage) &&
+                  proxima != null &&
+                  ((stage.index === currentIndex && proxima.id === pendingStage) ||
+                    (proxima.index === currentIndex && stage.id === pendingStage)));
+              const linhaFeita = proxima != null && proxima.index <= currentIndex;
               const canMove = Boolean(onSelectStage) && state !== "current" && !pendingStage;
               return (
-                <div key={stage.id} className="flex min-w-0 flex-1 items-center">
+                <div key={stage.id} className="flex min-w-0 flex-1 items-start">
                   <button
                     type="button"
                     disabled={!canMove}
-                    title={state === "current" ? stage.name : `Mover para ${stage.name}`}
+                    title={stage.papel ? `${stage.name} · ${stage.papel}` : stage.name}
                     onClick={() => {
                       if (!onSelectStage || stage.id === lead.stage) return;
                       setPendingStage(stage.id);
                       onSelectStage(stage.id);
                     }}
                     className={cn(
-                      "flex min-w-0 flex-col items-center rounded-xl px-1 py-1",
+                      "flex w-[4.75rem] shrink-0 flex-col items-center rounded-xl px-1 py-1",
                       canMove && "cursor-pointer hover:bg-muted/70",
                       state === "current" && "cursor-default",
-                      pendingStage === stage.id && "opacity-60",
                     )}
                   >
-                    <span className={cn(
-                      "flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs",
-                      state === "done" && "border-emerald-500 bg-emerald-500 text-white",
-                      state === "current" && "border-[#079ED4] bg-card text-[#079ED4]",
-                      state === "next" && "border-border bg-card text-muted-foreground",
-                    )}>
-                      {state === "done" ? <Check className="h-4 w-4" /> : state === "current" ? <span className="h-2.5 w-2.5 rounded-full bg-[#079ED4]" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                    <span
+                      className={cn(
+                        "relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border-2 text-xs",
+                        state === "next" && "border-border text-muted-foreground",
+                      )}
+                      style={
+                        state === "done"
+                          ? { borderColor: cor, backgroundColor: cor, color: "#fff" }
+                          : state === "current"
+                            ? { borderColor: cor, backgroundColor: "var(--card)", color: cor }
+                            : undefined
+                      }
+                    >
+                      {state === "done" ? (
+                        <span
+                          className="pointer-events-none absolute inset-y-0 w-2/3 bg-linear-to-r from-transparent via-white/75 to-transparent"
+                          style={{ animation: "funil-brilho 1.6s linear infinite" }}
+                        />
+                      ) : null}
+                      {state === "current" ? (
+                        <span
+                          className="pointer-events-none absolute inset-[-2px] rounded-full"
+                          style={{
+                            background: `conic-gradient(from 0deg, transparent 0%, ${cor} 28%, #fff 42%, transparent 58%)`,
+                            animation: "funil-giro 1.2s linear infinite",
+                            WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px))",
+                            mask: "radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px))",
+                          }}
+                        />
+                      ) : null}
+                      <span className="relative z-10 flex items-center justify-center">
+                        {state === "done" ? <Check className="h-4 w-4" /> : state === "current" ? <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: cor }} /> : <ChevronRight className="h-3.5 w-3.5" />}
+                      </span>
                     </span>
-                    {state === "current" && days != null ? <span className="mt-1 text-[10px] font-medium text-[#05749E]">{days} dias</span> : <span className="mt-1 h-4" />}
-                    <span className={cn("max-w-[6.5rem] truncate text-xs", state === "current" ? "font-semibold text-[#05749E]" : "text-muted-foreground")}>{stage.name}</span>
+                    {state === "current" && days != null ? (
+                      <span className="mt-1 text-[10px] font-medium" style={{ color: cor }}>{days} dias</span>
+                    ) : (
+                      <span className="mt-1 h-4" />
+                    )}
+                    <span
+                      className={cn(
+                        "max-w-full truncate text-center text-xs",
+                        state === "current" && "font-semibold",
+                        state === "next" && "text-muted-foreground",
+                      )}
+                      style={state === "next" ? undefined : { color: cor }}
+                    >
+                      {stage.name}
+                    </span>
                   </button>
-                  {index < basic.length - 1 ? <span className={cn("mb-5 h-0.5 flex-1", basic[index + 1].index <= currentIndex ? "bg-emerald-500" : "bg-border")} /> : null}
+                  {proxima ? (
+                    <span className="relative mx-1 mt-4 h-1 min-w-3 flex-1 overflow-visible rounded-full bg-border">
+                      {linhaFeita || entre ? (
+                        <span
+                          className="absolute inset-y-0 left-0 overflow-hidden rounded-full"
+                          style={{
+                            width: entre ? (pendingStage ? "68%" : "42%") : "100%",
+                            background: `linear-gradient(90deg, ${cor}, ${corProxima})`,
+                          }}
+                        >
+                          <span
+                            className="absolute inset-y-0 w-1/2 bg-linear-to-r from-transparent via-white/80 to-transparent"
+                            style={{ animation: "funil-brilho 1.6s linear infinite" }}
+                          />
+                        </span>
+                      ) : null}
+                      {entre ? (
+                        <span
+                          className="absolute top-1/2 h-2.5 w-2.5 rounded-full"
+                          style={{
+                            left: pendingStage ? "68%" : "42%",
+                            backgroundColor: corProxima,
+                            animation: "funil-pulso 1.1s ease-in-out infinite",
+                          }}
+                        />
+                      ) : null}
+                    </span>
+                  ) : null}
                 </div>
               );
             })}

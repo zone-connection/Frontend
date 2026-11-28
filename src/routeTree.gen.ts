@@ -24,6 +24,7 @@ import { Route as AppCacaLeadRouteImport } from './routes/_app.caca-lead'
 import { Route as AppCaptacaoRouteImport } from './routes/_app.captacao'
 import { Route as AppClientesRouteImport } from './routes/_app.clientes'
 import { Route as AppClientesPerdidosRouteImport } from './routes/_app.clientes-perdidos'
+import { Route as AppConexoesRouteImport } from './routes/_app.conexoes'
 import { Route as AppConfiguracoesRouteImport } from './routes/_app.configuracoes'
 import { Route as AppConstrutorasRouteImport } from './routes/_app.construtoras'
 import { Route as AppContratosRouteImport } from './routes/_app.contratos'
@@ -213,6 +214,11 @@ const AppClientesRoute = AppClientesRouteImport.update({
 const AppClientesPerdidosRoute = AppClientesPerdidosRouteImport.update({
   id: '/clientes-perdidos',
   path: '/clientes-perdidos',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppConexoesRoute = AppConexoesRouteImport.update({
+  id: '/conexoes',
+  path: '/conexoes',
   getParentRoute: () => AppRoute,
 } as any)
 const AppConfiguracoesRoute = AppConfiguracoesRouteImport.update({
@@ -832,6 +838,7 @@ export interface FileRoutesByFullPath {
   '/captacao': typeof AppCaptacaoRouteWithChildren
   '/clientes': typeof AppClientesRoute
   '/clientes-perdidos': typeof AppClientesPerdidosRoute
+  '/conexoes': typeof AppConexoesRoute
   '/configuracoes': typeof AppConfiguracoesRoute
   '/construtoras': typeof AppConstrutorasRoute
   '/contratos': typeof AppContratosRoute
@@ -962,6 +969,7 @@ export interface FileRoutesByTo {
   '/captacao': typeof AppCaptacaoRouteWithChildren
   '/clientes': typeof AppClientesRoute
   '/clientes-perdidos': typeof AppClientesPerdidosRoute
+  '/conexoes': typeof AppConexoesRoute
   '/configuracoes': typeof AppConfiguracoesRoute
   '/construtoras': typeof AppConstrutorasRoute
   '/contratos': typeof AppContratosRoute
@@ -1090,6 +1098,7 @@ export interface FileRoutesById {
   '/_app/captacao': typeof AppCaptacaoRouteWithChildren
   '/_app/clientes': typeof AppClientesRoute
   '/_app/clientes-perdidos': typeof AppClientesPerdidosRoute
+  '/_app/conexoes': typeof AppConexoesRoute
   '/_app/configuracoes': typeof AppConfiguracoesRoute
   '/_app/construtoras': typeof AppConstrutorasRoute
   '/_app/contratos': typeof AppContratosRoute
@@ -1224,6 +1233,7 @@ export interface FileRouteTypes {
     | '/captacao'
     | '/clientes'
     | '/clientes-perdidos'
+    | '/conexoes'
     | '/configuracoes'
     | '/construtoras'
     | '/contratos'
@@ -1354,6 +1364,7 @@ export interface FileRouteTypes {
     | '/captacao'
     | '/clientes'
     | '/clientes-perdidos'
+    | '/conexoes'
     | '/configuracoes'
     | '/construtoras'
     | '/contratos'
@@ -1481,6 +1492,7 @@ export interface FileRouteTypes {
     | '/_app/captacao'
     | '/_app/clientes'
     | '/_app/clientes-perdidos'
+    | '/_app/conexoes'
     | '/_app/configuracoes'
     | '/_app/construtoras'
     | '/_app/contratos'
@@ -1724,6 +1736,13 @@ declare module '@tanstack/react-router' {
       path: '/clientes-perdidos'
       fullPath: '/clientes-perdidos'
       preLoaderRoute: typeof AppClientesPerdidosRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/conexoes': {
+      id: '/_app/conexoes'
+      path: '/conexoes'
+      fullPath: '/conexoes'
+      preLoaderRoute: typeof AppConexoesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/configuracoes': {
@@ -2740,6 +2759,7 @@ interface AppRouteChildren {
   AppCaptacaoRoute: typeof AppCaptacaoRouteWithChildren
   AppClientesRoute: typeof AppClientesRoute
   AppClientesPerdidosRoute: typeof AppClientesPerdidosRoute
+  AppConexoesRoute: typeof AppConexoesRoute
   AppConfiguracoesRoute: typeof AppConfiguracoesRoute
   AppConstrutorasRoute: typeof AppConstrutorasRoute
   AppContratosRoute: typeof AppContratosRoute
@@ -2795,6 +2815,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCaptacaoRoute: AppCaptacaoRouteWithChildren,
   AppClientesRoute: AppClientesRoute,
   AppClientesPerdidosRoute: AppClientesPerdidosRoute,
+  AppConexoesRoute: AppConexoesRoute,
   AppConfiguracoesRoute: AppConfiguracoesRoute,
   AppConstrutorasRoute: AppConstrutorasRoute,
   AppContratosRoute: AppContratosRoute,

@@ -630,6 +630,7 @@ export function LeadDetalheDialog({
           id: etapa.slug,
           name: etapa.label,
           papel: etapa.papel,
+          color: etapa.color,
         }))
     : funnelStages;
   const stage = funnelStages.find((item) => item.id === lead?.stage);
