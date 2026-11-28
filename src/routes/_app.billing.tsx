@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { fetchTenants, type Tenant } from "@/lib/tenants-api";
 import { toast } from "sonner";
 
@@ -169,7 +169,7 @@ function BillingPage() {
         <div className="flex items-end"><Button type="submit">Salvar plano</Button></div>
       </form>
 
-      <form onSubmit={(event) => void createSubscription(event).catch(() => toast.error("Não foi possível criar a assinatura."))} className="grid gap-3 md:grid-cols-3">
+      <form onSubmit={(event) => void createSubscription(event).catch((error: unknown) => toast.error(error instanceof ApiError ? error.message : "Não foi possível criar a assinatura."))} className="grid gap-3 md:grid-cols-3">
         <div>
           <Label>Imobiliária</Label>
           <Select value={form.tenantId} onValueChange={(tenantId) => setForm({ ...form, tenantId })}>
