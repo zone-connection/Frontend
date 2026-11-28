@@ -559,11 +559,8 @@ function OruloConexoesCard({ callbackCode }: { callbackCode?: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex-row flex-wrap items-center gap-2 space-y-0">
+      <CardHeader>
         <CardTitle className="text-base">Órulo — catálogo de imóveis</CardTitle>
-        <Badge variant="secondary" className="text-[10px]">
-          Em desenvolvimento
-        </Badge>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">

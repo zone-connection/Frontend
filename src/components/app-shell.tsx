@@ -424,6 +424,11 @@ const NAV_SECTIONS: NavSection[] = [
   },
   leafSection("conta", { to: "/perfil", label: "Perfil", icon: UserIcon }),
   leafSection("conta", {
+    to: "/conexoes",
+    label: "Facebook e OLX",
+    icon: Plug,
+  }),
+  leafSection("conta", {
     to: "/configuracoes",
     label: "Configurações",
     icon: Settings,

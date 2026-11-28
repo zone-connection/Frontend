@@ -82,7 +82,6 @@ import {
   Kanban,
   CalendarDays,
   Users,
-  IdCard,
   FileText,
   FileSpreadsheet,
   Upload,
@@ -217,7 +216,6 @@ const USER_FORM_SECTIONS = [
   { id: "identidade", label: "Identidade" },
   { id: "contato", label: "Contato" },
   { id: "documentos", label: "Contratos" },
-  { id: "creci", label: "CRECI" },
   { id: "acesso", label: "Acesso" },
 ] as const;
 
@@ -244,6 +242,7 @@ type FormState = {
   financeiroCanCreate: boolean;
   financeiroCanEdit: boolean;
   financeiroCanDelete: boolean;
+  somenteConexoes: boolean;
 };
 
 const emptyForm = (): FormState => ({
@@ -267,6 +266,7 @@ const emptyForm = (): FormState => ({
   financeiroCanCreate: true,
   financeiroCanEdit: true,
   financeiroCanDelete: true,
+  somenteConexoes: false,
 });
 
 function toDateInput(value: string | null | undefined) {
@@ -302,7 +302,20 @@ function userToForm(u: ApiUser): FormState {
     financeiroCanCreate: u.financeiroCanCreate !== false,
     financeiroCanEdit: u.financeiroCanEdit !== false,
     financeiroCanDelete: u.financeiroCanDelete !== false,
+    somenteConexoes: u.permissions?.actions?.["conexoes.somente"] === true,
   };
+}
+
+function permissoesSomenteConexoes() {
+  const modules: Record<string, boolean> = { conexoes: true };
+  const actions: Record<string, boolean> = {
+    "conexoes.somente": true,
+    "conexoes.view": true,
+    "conexoes.create": false,
+    "conexoes.edit": false,
+    "conexoes.delete": false,
+  };
+  return { modules, actions };
 }
 
 function initials(name: string) {
@@ -817,6 +830,9 @@ function Usuarios() {
           financeiroCanCreate: form.financeiroCanCreate,
           financeiroCanEdit: form.financeiroCanEdit,
           financeiroCanDelete: form.financeiroCanDelete,
+          ...(form.somenteConexoes
+            ? { permissions: permissoesSomenteConexoes() }
+            : {}),
         });
         setUsers((prev) => [
           created,
@@ -1511,7 +1527,7 @@ function Usuarios() {
             <FormSection
               icon={<Sparkles className="w-3.5 h-3.5 text-primary" />}
               title="Identidade"
-              description="Nome, cargo e apresentação no CRM."
+              description="Nome, CRECI e apresentação no CRM."
             >
               <div className="space-y-1.5">
                 <Label
@@ -1528,21 +1544,6 @@ function Usuarios() {
                   className="h-10 bg-background"
                   autoFocus
                   required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="usr-cargo"
-                  className="text-xs text-muted-foreground"
-                >
-                  Cargo
-                </Label>
-                <Input
-                  id="usr-cargo"
-                  value={form.cargo}
-                  onChange={(e) => setField("cargo", e.target.value)}
-                  placeholder="Ex.: Corretor sênior"
-                  className="h-10 bg-background"
                 />
               </div>
               <div className="space-y-1.5">
@@ -1566,6 +1567,90 @@ function Usuarios() {
                 onChange={(hex) => setField("cor", hex)}
                 previewLabel={form.name}
               />
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">
+                  Etapa do CRECI
+                </Label>
+                <Select
+                  value={form.creciStatus}
+                  onValueChange={(v) => {
+                    const next = v as CreciProcessoStatus;
+                    setForm((prev) => ({
+                      ...prev,
+                      creciStatus: next,
+                      creci: next === "nao_iniciado" ? "" : prev.creci,
+                    }));
+                  }}
+                >
+                  <SelectTrigger className="h-10 bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CRECI_PROCESSO_STATUS.map((status) => (
+                      <SelectItem key={status} value={status}>
+                        {CRECI_PROCESSO_LABEL[status]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">
+                  {CRECI_PROCESSO_HINT[form.creciStatus]}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {CRECI_PROCESSO_ETAPAS.map((status, index) => {
+                  const current = CRECI_PROCESSO_ETAPAS.findIndex(
+                    (item) => item === form.creciStatus,
+                  );
+                  const reached = current >= 0 && index <= current;
+                  const active = form.creciStatus === status;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          creciStatus: status,
+                        }))
+                      }
+                      className={cn(
+                        "rounded-lg border px-2 py-2 text-left transition-colors",
+                        active
+                          ? "border-primary bg-primary/10"
+                          : reached
+                            ? "border-primary/30 bg-primary/5"
+                            : "bg-background",
+                      )}
+                    >
+                      <div className="text-[10px] font-medium text-muted-foreground">
+                        {index + 1}ª etapa
+                      </div>
+                      <div className="text-xs font-medium leading-snug">
+                        {CRECI_PROCESSO_SHORT[status]}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {form.creciStatus === "creci_recebido" ? (
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="usr-creci"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Número do CRECI
+                  </Label>
+                  <Input
+                    id="usr-creci"
+                    value={form.creci}
+                    onChange={(e) => setField("creci", e.target.value)}
+                    placeholder="Ex.: 12345-J"
+                    className="h-10 bg-background"
+                    maxLength={40}
+                  />
+                </div>
+              ) : null}
             </FormSection>
             </div>
             <div
@@ -1662,100 +1747,6 @@ function Usuarios() {
             </FormSection>
             </div>
             <div
-              className={cn(userFormSection !== "creci" && "hidden")}
-            >
-            <FormSection
-              icon={<IdCard className="w-3.5 h-3.5 text-primary" />}
-              title="Processo CRECI"
-              description="Acompanhe o andamento da documentação até o CRECI ser recebido."
-            >
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">
-                  Etapa atual
-                </Label>
-                <Select
-                  value={form.creciStatus}
-                  onValueChange={(v) => {
-                    const next = v as CreciProcessoStatus;
-                    setForm((prev) => ({
-                      ...prev,
-                      creciStatus: next,
-                      creci: next === "nao_iniciado" ? "" : prev.creci,
-                    }));
-                  }}
-                >
-                  <SelectTrigger className="h-10 bg-background">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CRECI_PROCESSO_STATUS.map((status) => (
-                      <SelectItem key={status} value={status}>
-                        {CRECI_PROCESSO_LABEL[status]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-[11px] text-muted-foreground">
-                  {CRECI_PROCESSO_HINT[form.creciStatus]}
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {CRECI_PROCESSO_ETAPAS.map((status, index) => {
-                  const current = CRECI_PROCESSO_ETAPAS.findIndex(
-                    (item) => item === form.creciStatus,
-                  );
-                  const reached = current >= 0 && index <= current;
-                  const active = form.creciStatus === status;
-                  return (
-                    <button
-                      key={status}
-                      type="button"
-                      onClick={() =>
-                        setForm((prev) => ({
-                          ...prev,
-                          creciStatus: status,
-                        }))
-                      }
-                      className={cn(
-                        "rounded-lg border px-2 py-2 text-left transition-colors",
-                        active
-                          ? "border-primary bg-primary/10"
-                          : reached
-                            ? "border-primary/30 bg-primary/5"
-                            : "bg-background",
-                      )}
-                    >
-                      <div className="text-[10px] font-medium text-muted-foreground">
-                        {index + 1}ª etapa
-                      </div>
-                      <div className="text-xs font-medium leading-snug">
-                        {CRECI_PROCESSO_SHORT[status]}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              {form.creciStatus === "creci_recebido" ? (
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="usr-creci"
-                    className="text-xs text-muted-foreground"
-                  >
-                    Número do CRECI
-                  </Label>
-                  <Input
-                    id="usr-creci"
-                    value={form.creci}
-                    onChange={(e) => setField("creci", e.target.value)}
-                    placeholder="Ex.: 12345-J"
-                    className="h-10 bg-background"
-                    maxLength={40}
-                  />
-                </div>
-              ) : null}
-            </FormSection>
-            </div>
-            <div
               className={cn(userFormSection !== "acesso" && "hidden")}
             >
             <FormSection
@@ -1839,8 +1830,21 @@ function Usuarios() {
                         </SelectItem>
                       ))}
                     </SelectContent>
-                  </Select>
+                    </Select>
                 </div>
+                {formMode === "create" ? (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+                    <span className="text-xs text-muted-foreground">
+                      Somente visualizar Facebook e OLX. O restante do CRM fica oculto.
+                    </span>
+                    <Switch
+                      checked={form.somenteConexoes}
+                      onCheckedChange={(value) => setField("somenteConexoes", value)}
+                    />
+                  </label>
+                </div>
+                ) : null}
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">
                     Status

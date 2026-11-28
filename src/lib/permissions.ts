@@ -250,6 +250,14 @@ export function canAccessRoute(
   options?: { hasOzapConnection?: boolean | null },
 ): boolean {
   const path = pathname.split("?")[0].replace(/\/$/, "") || "/";
+  if (userPermissions?.actions?.["conexoes.somente"] === true) {
+    return (
+      path === "/conexoes" ||
+      path === "/perfil" ||
+      path.startsWith("/perfil/") ||
+      path === "/novidades"
+    );
+  }
   if (role === "rh") {
     return path === "/perfil" || path.startsWith("/perfil/") || path === "/rh" || path.startsWith("/rh/") || path === "/novidades";
   }
@@ -405,6 +413,9 @@ export function defaultRouteForRole(
     return user?.tenant?.plano === "solo"
       ? "/financeiro/fluxo-caixa"
       : "/financeiro/visao-geral";
+  }
+  if (user?.permissions?.actions?.["conexoes.somente"] === true) {
+    return "/conexoes";
   }
 
   const home = user?.tenant?.homePath?.trim();

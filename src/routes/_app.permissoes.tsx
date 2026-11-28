@@ -118,6 +118,7 @@ function Page() {
           key === "comissao" && action.key === "financeiro.comissao";
         const financeiro =
           key === "financeiro" && action.module === "financeiro";
+        if (action.key === "conexoes.somente") continue;
         if (sameModule || comissao || financeiro) {
           next.actions[action.key] = value;
         }
@@ -137,6 +138,7 @@ function Page() {
           actions[`${key}.${item}`] = false;
         }
         for (const action of PERMISSION_ACTIONS) {
+          if (action.key === "conexoes.somente") continue;
           if (action.module === key) actions[action.key] = false;
         }
       }
@@ -159,6 +161,7 @@ function Page() {
             next.actions[`${mod.key}.${verb}`] = value;
           }
           for (const action of PERMISSION_ACTIONS) {
+            if (action.key === "conexoes.somente") continue;
             if (action.module === mod.key) next.actions[action.key] = value;
           }
         }
@@ -353,14 +356,20 @@ function Page() {
                   </h3>
                   <div className="grid gap-3">
                     {group.modules.map((mod) => {
-                      const verbs = [
-                        ["view", "Visualizar"],
-                        ["create", "Criar"],
-                        ["edit", "Editar"],
-                        ["delete", "Excluir"],
-                      ] as const;
+                      const verbs = (
+                        mod.key === "conexoes"
+                          ? [["view", "Visualizar"]]
+                          : [
+                              ["view", "Visualizar"],
+                              ["create", "Criar"],
+                              ["edit", "Editar"],
+                              ["delete", "Excluir"],
+                            ]
+                      ) as ReadonlyArray<readonly [string, string]>;
                       const specific = PERMISSION_ACTIONS.filter(
-                        (action) => action.module === mod.key,
+                        (action) =>
+                          action.module === mod.key &&
+                          action.key !== "conexoes.somente",
                       );
                       const verbOn = (verb: string) =>
                         draft.actions[`${mod.key}.${verb}`] === true ||

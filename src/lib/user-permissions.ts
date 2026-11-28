@@ -113,6 +113,12 @@ export const PERMISSION_MODULES = [
     group: "gestao",
   },
   {
+    key: "conexoes",
+    label: "Conexões Facebook e OLX",
+    routes: ["/conexoes"],
+    group: "gestao",
+  },
+  {
     key: "financeiro",
     label: "Financeiro",
     routes: ["/financeiro"],
@@ -129,6 +135,11 @@ export const PERMISSION_MODULES = [
 export type PermissionModuleKey = (typeof PERMISSION_MODULES)[number]["key"];
 
 export const PERMISSION_ACTIONS = [
+  {
+    key: "conexoes.somente",
+    label: "Somente visualizar Facebook e OLX",
+    module: "conexoes",
+  },
   { key: "leads.view", label: "Visualizar leads", module: "leads" },
   { key: "leads.create", label: "Criar leads", module: "leads" },
   { key: "leads.edit", label: "Editar leads", module: "leads" },
