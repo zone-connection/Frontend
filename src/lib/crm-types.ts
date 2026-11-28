@@ -241,6 +241,16 @@ export function brl(n: number) {
   });
 }
 
+/** Faixa vinda do formulário da Meta, quando a renda não é um valor único. */
+export function rendaFaixaLead(tags: string[] | null | undefined) {
+  const tag = (tags ?? []).find((item) => item.startsWith("Faixa de renda:"));
+  return tag ? tag.slice("Faixa de renda:".length).trim() : null;
+}
+
+export function rendaExibicao(lead: { renda?: number | null; tags?: string[] | null }) {
+  return rendaFaixaLead(lead.tags) ?? (lead.renda != null ? brl(lead.renda) : "—");
+}
+
 /** Classes Tailwind para badge/chip de prioridade do lead. */
 export function prioridadeBadgeClass(prioridade: Lead["prioridade"]): string {
   const size = STATUS_CHIP_CLASS;

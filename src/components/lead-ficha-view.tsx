@@ -46,7 +46,7 @@ import {
   formatTriagemWhen,
 } from "@/components/triagem-history-timeline";
 import type { ArquivoHistoricoItem } from "@/lib/arquivos-api";
-import { brl, type Lead } from "@/lib/crm-types";
+import { brl, rendaExibicao, type Lead } from "@/lib/crm-types";
 import { formatMoneyInput } from "@/lib/money-input";
 import { formatDateTimePt } from "@/lib/lead-monitoramento";
 import { formatPhone } from "@/lib/phone";
@@ -448,7 +448,7 @@ export function LeadFichaView({
       <div className="mx-6 mt-3 grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
         <Fact icon={Phone} label="Telefone" value={lead.telefone ? formatPhone(lead.telefone) : "—"} editValue={lead.telefone || ""} onSave={onSaveField ? (value) => onSaveField("telefone", value) : undefined} />
         <Fact icon={Mail} label="E-mail" value={email || "—"} editValue={email} onSave={onSaveField ? (value) => onSaveField("email", value) : undefined} />
-        <Fact icon={Wallet} label="Renda" value={lead.renda != null ? brl(lead.renda) : "—"} editValue={lead.renda != null ? formatMoneyInput(lead.renda) : ""} onSave={onSaveField ? (value) => onSaveField("renda", value) : undefined} />
+        <Fact icon={Wallet} label="Renda" value={rendaExibicao(lead)} editValue={lead.renda != null ? formatMoneyInput(lead.renda) : ""} onSave={onSaveField ? (value) => onSaveField("renda", value) : undefined} />
         <Fact
           icon={FileText}
           label="Interesse"
@@ -684,7 +684,7 @@ export function LeadFichaView({
               <Data label="Prioridade" value={lead.prioridade} />
               <Data label="Cidade" value={lead.cidade || "—"} editValue={lead.cidade || ""} onSave={onSaveField ? (value) => onSaveField("cidade", value) : undefined} />
               <Data label="Bairro" value={lead.bairro || "—"} editValue={lead.bairro || ""} onSave={onSaveField ? (value) => onSaveField("bairro", value) : undefined} />
-              <Data label="Renda" value={lead.renda != null ? brl(lead.renda) : "—"} editValue={lead.renda != null ? formatMoneyInput(lead.renda) : ""} onSave={onSaveField ? (value) => onSaveField("renda", value) : undefined} />
+              <Data label="Renda" value={rendaExibicao(lead)} editValue={lead.renda != null ? formatMoneyInput(lead.renda) : ""} onSave={onSaveField ? (value) => onSaveField("renda", value) : undefined} />
               <Data label="Tipo de renda" value={lead.tipoRenda || "—"} editValue={lead.tipoRenda || ""} onSave={onSaveField ? (value) => onSaveField("tipoRenda", value) : undefined} />
               <Data label="Estado civil" value={lead.estadoCivil || "—"} editValue={lead.estadoCivil || ""} onSave={onSaveField ? (value) => onSaveField("estadoCivil", value) : undefined} />
               <Data label="Orçamento" value={lead.orcamentoMax != null ? brl(lead.orcamentoMax) : "—"} editValue={lead.orcamentoMax != null ? formatMoneyInput(lead.orcamentoMax) : ""} onSave={onSaveField ? (value) => onSaveField("orcamentoMax", value) : undefined} />
