@@ -52,6 +52,8 @@ import {
 } from "@/components/ui/dialog";
 import {
   brl,
+  rendaExibicao,
+  rendaParaTotal,
   isLeadCarteiraPropria,
   type AnaliseStatus,
   type Lead,
@@ -2417,7 +2419,7 @@ export function ComercialFunilBoard({
             visibleByStage[stage.id] ?? FUNIL_CARDS_PER_COLUMN;
           const visibleLeads = stageLeads.slice(0, cap);
           const hiddenCount = stageLeads.length - visibleLeads.length;
-          const total = stageLeads.reduce((s, l) => s + (l.renda ?? 0), 0);
+          const total = stageLeads.reduce((s, l) => s + rendaParaTotal(l.renda), 0);
           return (
             <FunilColumnShell
               key={stage.id}
@@ -2594,7 +2596,7 @@ export function ComercialFunilBoard({
                         aria-hidden
                       />
                       <span className="text-sm font-semibold text-primary">
-                        {l.renda != null ? brl(l.renda) : "—"}
+                        {rendaExibicao(l)}
                       </span>
                     </div>
                     <EmpreendimentosInteresseChips interesses={l.interesses} />

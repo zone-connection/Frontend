@@ -259,7 +259,7 @@ function reaisInteiros(n: number) {
  * Leads antigos da Meta gravaram "R$ 4.700 a R$ 6.000" como 47006000.
  * Separa de novo em dois valores mensais plausíveis.
  */
-export function faixaRendaColada(renda: number | null | undefined) {
+export function partirRendaColada(renda: number | null | undefined) {
   if (renda == null || renda < 1_000_000) return null;
   const digits = String(Math.trunc(renda));
   if (digits.length < 7 || digits.length > 12) return null;
@@ -269,9 +269,22 @@ export function faixaRendaColada(renda: number | null | undefined) {
     const maior = Number(digits.slice(corte));
     if (menor < 500 || maior < 500 || menor > 200_000 || maior > 200_000) continue;
     if (menor > maior) continue;
-    return `${reaisInteiros(menor)} a ${reaisInteiros(maior)}`;
+    return { menor, maior };
   }
   return null;
+}
+
+export function faixaRendaColada(renda: number | null | undefined) {
+  const partes = partirRendaColada(renda);
+  if (!partes) return null;
+  return `${reaisInteiros(partes.menor)} a ${reaisInteiros(partes.maior)}`;
+}
+
+/** Valor usado na soma da coluna: teto da faixa, ou a renda única. */
+export function rendaParaTotal(renda: number | null | undefined) {
+  const partes = partirRendaColada(renda);
+  if (partes) return partes.maior;
+  return renda != null && renda > 0 ? renda : 0;
 }
 
 export function rendaExibicao(lead: { renda?: number | null; tags?: string[] | null }) {
