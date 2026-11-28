@@ -64,6 +64,7 @@ import { Route as AppSuporteRouteImport } from './routes/_app.suporte'
 import { Route as AppTarefasRouteImport } from './routes/_app.tarefas'
 import { Route as AppTaxaConversaoRouteImport } from './routes/_app.taxa-conversao'
 import { Route as AppTenantsRouteImport } from './routes/_app.tenants'
+import { Route as AppBillingRouteImport } from './routes/_app.billing'
 import { Route as AppTreinamentoRouteImport } from './routes/_app.treinamento'
 import { Route as AppTriagemRouteImport } from './routes/_app.triagem'
 import { Route as AppUsuariosRouteImport } from './routes/_app.usuarios'
@@ -414,6 +415,11 @@ const AppTaxaConversaoRoute = AppTaxaConversaoRouteImport.update({
 const AppTenantsRoute = AppTenantsRouteImport.update({
   id: '/tenants',
   path: '/tenants',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTreinamentoRoute = AppTreinamentoRouteImport.update({
@@ -878,6 +884,7 @@ export interface FileRoutesByFullPath {
   '/tarefas': typeof AppTarefasRoute
   '/taxa-conversao': typeof AppTaxaConversaoRoute
   '/tenants': typeof AppTenantsRoute
+  '/billing': typeof AppBillingRoute
   '/treinamento': typeof AppTreinamentoRoute
   '/triagem': typeof AppTriagemRoute
   '/usuarios': typeof AppUsuariosRoute
@@ -1008,6 +1015,7 @@ export interface FileRoutesByTo {
   '/tarefas': typeof AppTarefasRoute
   '/taxa-conversao': typeof AppTaxaConversaoRoute
   '/tenants': typeof AppTenantsRoute
+  '/billing': typeof AppBillingRoute
   '/treinamento': typeof AppTreinamentoRoute
   '/triagem': typeof AppTriagemRoute
   '/usuarios': typeof AppUsuariosRoute
@@ -1138,6 +1146,7 @@ export interface FileRoutesById {
   '/_app/tarefas': typeof AppTarefasRoute
   '/_app/taxa-conversao': typeof AppTaxaConversaoRoute
   '/_app/tenants': typeof AppTenantsRoute
+  '/_app/billing': typeof AppBillingRoute
   '/_app/treinamento': typeof AppTreinamentoRoute
   '/_app/triagem': typeof AppTriagemRoute
   '/_app/usuarios': typeof AppUsuariosRoute
@@ -1273,6 +1282,7 @@ export interface FileRouteTypes {
     | '/tarefas'
     | '/taxa-conversao'
     | '/tenants'
+    | '/billing'
     | '/treinamento'
     | '/triagem'
     | '/usuarios'
@@ -1403,6 +1413,7 @@ export interface FileRouteTypes {
     | '/tarefas'
     | '/taxa-conversao'
     | '/tenants'
+    | '/billing'
     | '/treinamento'
     | '/triagem'
     | '/usuarios'
@@ -1532,6 +1543,7 @@ export interface FileRouteTypes {
     | '/_app/tarefas'
     | '/_app/taxa-conversao'
     | '/_app/tenants'
+    | '/_app/billing'
     | '/_app/treinamento'
     | '/_app/triagem'
     | '/_app/usuarios'
@@ -2016,6 +2028,13 @@ declare module '@tanstack/react-router' {
       path: '/tenants'
       fullPath: '/tenants'
       preLoaderRoute: typeof AppTenantsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing': {
+      id: '/_app/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/treinamento': {
@@ -2799,6 +2818,7 @@ interface AppRouteChildren {
   AppTarefasRoute: typeof AppTarefasRoute
   AppTaxaConversaoRoute: typeof AppTaxaConversaoRoute
   AppTenantsRoute: typeof AppTenantsRoute
+  AppBillingRoute: typeof AppBillingRoute
   AppTreinamentoRoute: typeof AppTreinamentoRoute
   AppTriagemRoute: typeof AppTriagemRoute
   AppUsuariosRoute: typeof AppUsuariosRoute
@@ -2855,6 +2875,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTarefasRoute: AppTarefasRoute,
   AppTaxaConversaoRoute: AppTaxaConversaoRoute,
   AppTenantsRoute: AppTenantsRoute,
+  AppBillingRoute: AppBillingRoute,
   AppTreinamentoRoute: AppTreinamentoRoute,
   AppTriagemRoute: AppTriagemRoute,
   AppUsuariosRoute: AppUsuariosRoute,
