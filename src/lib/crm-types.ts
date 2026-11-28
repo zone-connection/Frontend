@@ -247,8 +247,39 @@ export function rendaFaixaLead(tags: string[] | null | undefined) {
   return tag ? tag.slice("Faixa de renda:".length).trim() : null;
 }
 
+function reaisInteiros(n: number) {
+  return n.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    maximumFractionDigits: 0,
+  });
+}
+
+/**
+ * Leads antigos da Meta gravaram "R$ 4.700 a R$ 6.000" como 47006000.
+ * Separa de novo em dois valores mensais plausíveis.
+ */
+export function faixaRendaColada(renda: number | null | undefined) {
+  if (renda == null || renda < 1_000_000) return null;
+  const digits = String(Math.trunc(renda));
+  if (digits.length < 7 || digits.length > 12) return null;
+  for (let corte = 3; corte <= digits.length - 3; corte += 1) {
+    if (digits[corte] === "0") continue;
+    const menor = Number(digits.slice(0, corte));
+    const maior = Number(digits.slice(corte));
+    if (menor < 500 || maior < 500 || menor > 200_000 || maior > 200_000) continue;
+    if (menor > maior) continue;
+    return `${reaisInteiros(menor)} a ${reaisInteiros(maior)}`;
+  }
+  return null;
+}
+
 export function rendaExibicao(lead: { renda?: number | null; tags?: string[] | null }) {
-  return rendaFaixaLead(lead.tags) ?? (lead.renda != null ? brl(lead.renda) : "—");
+  return (
+    rendaFaixaLead(lead.tags) ??
+    faixaRendaColada(lead.renda) ??
+    (lead.renda != null ? brl(lead.renda) : "—")
+  );
 }
 
 /** Classes Tailwind para badge/chip de prioridade do lead. */
