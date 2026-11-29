@@ -210,7 +210,7 @@ const esperado = "sha256=" + crypto
 
           <Secao id="chamadas" titulo="Pacote da chamada">
             <p>
-              POST /v1/calls, com o escopo calls:write. O mesmo externalId na mesma imobiliária atualiza o registro em vez de duplicar. Se etapaSlug existir no funil informado, o lead muda de etapa. resultado aceita sem_contato, frio, qualificado, agendado, recusou ou numero_invalido.
+              POST /v1/calls, com o escopo calls:write. O mesmo externalId na mesma imobiliária atualiza o registro em vez de duplicar. Se etapaSlug existir no funil informado, o lead muda de etapa. resultado aceita sem_contato, frio, qualificado, agendado, recusou ou numero_invalido. audioUrl é o link http ou https da gravação.
             </p>
             <Bloco
               codigo={`{
@@ -222,6 +222,7 @@ const esperado = "sha256=" + crypto
   "resultado": "qualificado",
   "resumo": "Cliente quer comprar em Boa Viagem.",
   "transcricao": "texto da ligação",
+  "audioUrl": "https://exemplo.com/gravacao.mp3",
   "funilId": "uuid-do-funil",
   "etapaSlug": "qualificado"
 }`}
