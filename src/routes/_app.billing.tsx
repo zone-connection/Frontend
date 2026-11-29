@@ -227,6 +227,7 @@ function BillingPage() {
                   ) : null}
                 </div>
               ))}
+              <Button type="button" variant="outline" onClick={() => void apiFetch<{ initPoint: string | null }>(`/billing/subscriptions/${selected.id}/card-link`, { method: "POST", body: {} }).then((result) => { if (result.initPoint) window.open(result.initPoint, "_blank", "noopener,noreferrer"); else toast.error("O Mercado Pago não devolveu o link."); }).catch((error: unknown) => toast.error(error instanceof ApiError ? error.message : "Não foi possível gerar o link."))}>Gerar link do cartão</Button>
               <Button type="button" variant="outline" onClick={() => void cancel().catch(() => toast.error("Cancelamento não registrado."))}>Cancelar no fim do período</Button>
               <form onSubmit={(event) => void release(event).catch(() => toast.error("Liberação não registrada."))} className="space-y-2">
                 <Label>Liberar acesso até</Label>
