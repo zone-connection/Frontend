@@ -141,6 +141,8 @@ export interface Lead {
   historicoPendente?: boolean;
   /** Veio da base de leads frios. */
   origemBaseFria?: boolean;
+  /** Está agora na base fria. Puxado, volta para a tabela de leads. */
+  baseFria?: boolean;
   /** Nome da equipe para exibição. */
   equipe?: string | null;
   construtoraId?: string | null;

@@ -183,6 +183,7 @@ export function mapApiLead(api: ApiLead): Lead {
     roletaRedistribuido: api.roletaRedistribuido ?? false,
     historicoPendente: api.historicoPendente ?? false,
     origemBaseFria: api.origemBaseFria ?? false,
+    baseFria: api.baseFria ?? false,
     construtoraId: api.construtoraId ?? null,
     construtora: api.construtora ?? null,
     empreendimentoId: api.empreendimentoId ?? null,
