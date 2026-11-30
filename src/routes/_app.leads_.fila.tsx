@@ -62,6 +62,8 @@ function Page() {
   const [elegiveis, setElegiveis] = useState<FilaElegivel[]>([]);
   const [historico, setHistorico] = useState<FilaEvento[]>([]);
   const [userId, setUserId] = useState("");
+  const [buscaCorretor, setBuscaCorretor] = useState("");
+  const [buscaEquipe, setBuscaEquipe] = useState("");
   const [equipeId, setEquipeId] = useState("");
   const [campanhas, setCampanhas] = useState<FilaCampanha[]>([]);
   const [equipes, setEquipes] = useState<Equipe[]>([]);
@@ -260,17 +262,29 @@ function Page() {
             <div className="flex flex-wrap items-end gap-2">
               <label className="min-w-56 flex-1 text-sm">
                 Adicionar integrante
+                <input
+                  type="search"
+                  placeholder="Buscar corretor"
+                  className="mt-1 block w-full rounded-md border bg-background px-2 py-2 text-sm"
+                  value={buscaCorretor}
+                  onChange={(e) => setBuscaCorretor(e.target.value)}
+                />
                 <select
                   className="mt-1 block w-full rounded-md border bg-background px-2 py-2 text-sm"
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
                 >
                   <option value="">Selecione</option>
-                  {elegiveis.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} · {CARGO[u.role] ?? u.role}
-                    </option>
-                  ))}
+                  <option value="__todos__">Todos</option>
+                  {elegiveis
+                    .filter((u) =>
+                      u.name.toLowerCase().includes(buscaCorretor.trim().toLowerCase()),
+                    )
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} · {CARGO[u.role] ?? u.role}
+                      </option>
+                    ))}
                 </select>
               </label>
               <Button
@@ -278,7 +292,14 @@ function Page() {
                 disabled={!userId}
                 onClick={() =>
                   void run(async () => {
-                    await addFilaMembro(userId);
+                    const termo = buscaCorretor.trim().toLowerCase();
+                    const ids =
+                      userId === "__todos__"
+                        ? elegiveis
+                            .filter((u) => u.name.toLowerCase().includes(termo))
+                            .map((u) => u.id)
+                        : [userId];
+                    for (const id of ids) await addFilaMembro(id);
                     setUserId("");
                   })
                 }
@@ -391,14 +412,25 @@ function Page() {
             <div className="flex flex-wrap items-end gap-2">
               <label className="min-w-56 flex-1 text-sm">
                 Adicionar equipe
+                <input
+                  type="search"
+                  placeholder="Buscar equipe"
+                  className="mt-1 block w-full rounded-md border bg-background px-2 py-2 text-sm"
+                  value={buscaEquipe}
+                  onChange={(e) => setBuscaEquipe(e.target.value)}
+                />
                 <select
                   className="mt-1 block w-full rounded-md border bg-background px-2 py-2 text-sm"
                   value={equipeId}
                   onChange={(e) => setEquipeId(e.target.value)}
                 >
                   <option value="">Selecione</option>
+                  <option value="__todos__">Todas</option>
                   {equipes
                     .filter((equipe) => !painel.membros.some((m) => m.equipeId === equipe.id))
+                    .filter((equipe) =>
+                      equipe.name.toLowerCase().includes(buscaEquipe.trim().toLowerCase()),
+                    )
                     .map((equipe) => (
                       <option key={equipe.id} value={equipe.id}>
                         {equipe.name}
@@ -411,7 +443,18 @@ function Page() {
                 disabled={!equipeId}
                 onClick={() =>
                   void run(async () => {
-                    await addFilaEquipe(equipeId);
+                    const termo = buscaEquipe.trim().toLowerCase();
+                    const ids =
+                      equipeId === "__todos__"
+                        ? equipes
+                            .filter(
+                              (equipe) =>
+                                !painel.membros.some((m) => m.equipeId === equipe.id) &&
+                                equipe.name.toLowerCase().includes(termo),
+                            )
+                            .map((equipe) => equipe.id)
+                        : [equipeId];
+                    for (const id of ids) await addFilaEquipe(id);
                     setEquipeId("");
                   })
                 }

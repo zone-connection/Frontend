@@ -818,8 +818,8 @@ function DashboardAdminView() {
     };
   }, [isSolo]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       setSummary(await fetchDashboardAdmin(filtrosEntrada));
     } catch (err) {
@@ -829,12 +829,20 @@ function DashboardAdminView() {
           : "Não foi possível carregar o dashboard.",
       );
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [filtrosEntrada]);
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void load(true);
+    };
+    window.addEventListener("crm-leads-changed", refresh);
+    return () => window.removeEventListener("crm-leads-changed", refresh);
   }, [load]);
 
   const funnelData = useMemo(() => {
@@ -2040,8 +2048,8 @@ function DashboardCorretorView() {
   const [loading, setLoading] = useState(true);
   const awaitingFirst = loading && !summary;
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       setSummary(await fetchDashboardCorretor());
     } catch (err) {
@@ -2051,12 +2059,20 @@ function DashboardCorretorView() {
           : "Não foi possível carregar os indicadores.",
       );
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void load(true);
+    };
+    window.addEventListener("crm-leads-changed", refresh);
+    return () => window.removeEventListener("crm-leads-changed", refresh);
   }, [load]);
 
   const funnelData = useMemo(() => {

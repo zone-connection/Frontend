@@ -323,6 +323,18 @@ export type LeadAssignee = {
   gerente?: { id: string; name: string } | null;
 };
 
+export function notifyLeadsChanged() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event("crm-leads-changed"));
+}
+
+function touchLeads<T>(request: Promise<T>): Promise<T> {
+  return request.then((value) => {
+    notifyLeadsChanged();
+    return value;
+  });
+}
+
 /** Usuários ativos para o select de corretor (admin/gerente: equipe; corretor: só ele). */
 export async function fetchLeadAssignees(): Promise<LeadAssignee[]> {
   return apiFetch<LeadAssignee[]>("/leads/assignees");
@@ -333,7 +345,9 @@ export async function fetchCacaLeads(): Promise<ApiLead[]> {
 }
 
 export async function pegarCacaLead(id: string): Promise<ApiLead> {
-  return apiFetch<ApiLead>(`/leads/${id}/pegar`, { method: "POST" });
+  return touchLeads(
+    apiFetch<ApiLead>(`/leads/${id}/pegar`, { method: "POST" }),
+  );
 }
 
 export async function fetchLeadById(id: string): Promise<ApiLead> {
@@ -402,7 +416,7 @@ export async function createLead(input: CreateLeadInput): Promise<ApiLead> {
   // APIs sem `tipo` no DTO (forbidNonWhitelisted) rejeitam `tipo: "lead"`.
   // O backend assume lead quando o campo é omitido.
   const body = tipo && tipo !== "lead" ? { tipo, ...rest } : rest;
-  return apiFetch<ApiLead>("/leads", { method: "POST", body });
+  return touchLeads(apiFetch<ApiLead>("/leads", { method: "POST", body }));
 }
 
 export type ImportLeadInput = {
@@ -454,13 +468,15 @@ export async function importLeads(
   leads: ImportLeadInput[],
   opts?: { tipo?: ContatoTipo },
 ): Promise<ImportLeadsResult> {
-  return apiFetch<ImportLeadsResult>("/leads/import", {
-    method: "POST",
-    body: {
-      leads,
-      ...(opts?.tipo ? { tipo: opts.tipo } : {}),
-    },
-  });
+  return touchLeads(
+    apiFetch<ImportLeadsResult>("/leads/import", {
+      method: "POST",
+      body: {
+        leads,
+        ...(opts?.tipo ? { tipo: opts.tipo } : {}),
+      },
+    }),
+  );
 }
 
 export type DistribuirCampanha = {
@@ -552,14 +568,18 @@ export async function desvincularCorretoresApi(ids: string[]): Promise<{
   updated: number;
   skipped: number;
 }> {
-  return apiFetch("/leads/desvincular", { method: "POST", body: { ids } });
+  return touchLeads(
+    apiFetch("/leads/desvincular", { method: "POST", body: { ids } }),
+  );
 }
 
 export async function updateLeadApi(
   id: string,
   input: UpdateLeadInput,
 ): Promise<ApiLead> {
-  return apiFetch<ApiLead>(`/leads/${id}`, { method: "PATCH", body: input });
+  return touchLeads(
+    apiFetch<ApiLead>(`/leads/${id}`, { method: "PATCH", body: input }),
+  );
 }
 
 export async function addLeadInteresseApi(
@@ -605,7 +625,9 @@ export async function removeLeadInteresseApi(
 }
 
 export async function tornarLeadClienteApi(id: string): Promise<ApiLead> {
-  return apiFetch<ApiLead>(`/leads/${id}/tornar-cliente`, { method: "POST" });
+  return touchLeads(
+    apiFetch<ApiLead>(`/leads/${id}/tornar-cliente`, { method: "POST" }),
+  );
 }
 
 export async function updateLeadStageApi(
@@ -622,7 +644,8 @@ export async function updateLeadStageApi(
     temDependente?: boolean;
   },
 ): Promise<ApiLead> {
-  return apiFetch<ApiLead>(`/leads/${id}/stage`, {
+  return touchLeads(
+    apiFetch<ApiLead>(`/leads/${id}/stage`, {
     method: "PATCH",
     body: {
       stage,
@@ -643,17 +666,20 @@ export async function updateLeadStageApi(
         ? { temDependente: extra.temDependente }
         : {}),
     },
-  });
+    }),
+  );
 }
 
 export async function markLeadLostApi(
   id: string,
   motivo: string,
 ): Promise<ApiLead> {
-  return apiFetch<ApiLead>(`/leads/${id}/perder`, {
-    method: "POST",
-    body: { motivo },
-  });
+  return touchLeads(
+    apiFetch<ApiLead>(`/leads/${id}/perder`, {
+      method: "POST",
+      body: { motivo },
+    }),
+  );
 }
 
 const BULK_CHUNK = 500;
@@ -682,6 +708,7 @@ export async function markLeadsLostBulkApi(
     skipped += result.skipped ?? 0;
     done.push(...(result.ids ?? []));
   }
+  notifyLeadsChanged();
   return { ok: true, updated, skipped, ids: done };
 }
 
@@ -706,6 +733,7 @@ export async function deleteLeadsBulkApi(
     deleted += result.deleted ?? 0;
     failedIds.push(...(result.failedIds ?? []));
   }
+  notifyLeadsChanged();
   return {
     ok: true,
     deleted,
@@ -780,7 +808,7 @@ export async function fetchLeadAtribuicoes(id: string): Promise<{
 }
 
 export async function deleteLeadApi(id: string): Promise<void> {
-  await apiFetch<void>(`/leads/${id}`, { method: "DELETE" });
+  await touchLeads(apiFetch<void>(`/leads/${id}`, { method: "DELETE" }));
 }
 
 export async function fetchCorretoresMonitoramento(): Promise<MonitoramentoAtrasos> {

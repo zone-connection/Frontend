@@ -199,6 +199,7 @@ function FilaDistribuicaoPainel({
   const [campanhas, setCampanhas] = useState<FilaCampanha[]>([]);
   const [userId, setUserId] = useState("");
   const [busca, setBusca] = useState("");
+  const [buscaAdd, setBuscaAdd] = useState("");
   const [minutos, setMinutos] = useState("0");
   const [busy, setBusy] = useState(true);
 
@@ -457,18 +458,30 @@ function FilaDistribuicaoPainel({
           )}
         </ul>
         <div className="border-t p-3">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="search"
+              value={buscaAdd}
+              onChange={(e) => setBuscaAdd(e.target.value)}
+              placeholder="Buscar para adicionar"
+              className="h-10 min-w-40 flex-1 rounded-xl border bg-background px-3 text-sm"
+            />
             <select
               className="h-10 min-w-0 flex-1 rounded-xl border border-dashed bg-background px-3 text-sm"
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
             >
               <option value="">Adicionar corretor</option>
-              {elegiveis.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} · {CARGO[u.role] ?? u.role}
-                </option>
-              ))}
+              <option value="__todos__">Todos</option>
+              {elegiveis
+                .filter((u) =>
+                  u.name.toLowerCase().includes(buscaAdd.trim().toLowerCase()),
+                )
+                .map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} · {CARGO[u.role] ?? u.role}
+                  </option>
+                ))}
             </select>
             <Button
               type="button"
@@ -477,7 +490,14 @@ function FilaDistribuicaoPainel({
               disabled={!userId || busy}
               onClick={() =>
                 void run(async () => {
-                  await addFilaMembro(userId);
+                  const termo = buscaAdd.trim().toLowerCase();
+                  const ids =
+                    userId === "__todos__"
+                      ? elegiveis
+                          .filter((u) => u.name.toLowerCase().includes(termo))
+                          .map((u) => u.id)
+                      : [userId];
+                  for (const id of ids) await addFilaMembro(id);
                   setUserId("");
                 })
               }
