@@ -85,6 +85,8 @@ function Perfil() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [notifyEmail, setNotifyEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
   const [savingNotifyEmail, setSavingNotifyEmail] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
@@ -98,6 +100,7 @@ function Perfil() {
 
   useEffect(() => {
     setNotifyEmail(user?.notifyEmail?.trim() ?? "");
+    setWhatsapp(user?.whatsapp?.trim() || user?.phone?.trim() || "");
   }, [user?.id]);
 
   const initials =
@@ -170,6 +173,24 @@ function Perfil() {
       );
     } finally {
       setSavingPassword(false);
+    }
+  }
+
+  async function handleSaveProfile() {
+    setSavingProfile(true);
+    try {
+      const next = await updateMe({ whatsapp: whatsapp.trim() || null });
+      setUser(next);
+      setWhatsapp(next.whatsapp?.trim() || next.phone?.trim() || "");
+      toast.success("WhatsApp salvo");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível salvar o WhatsApp",
+      );
+    } finally {
+      setSavingProfile(false);
     }
   }
 
@@ -287,16 +308,37 @@ function Perfil() {
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label>Telefone</Label>
-              <Input defaultValue={user?.phone ?? ""} />
+              <Label>WhatsApp</Label>
+              <Input
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="(81) 90000-0000"
+              />
+              <p className="text-xs text-muted-foreground">
+                Usado para receber notificações.
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label>Cargo</Label>
               <Input defaultValue={user?.cargo ?? ""} />
             </div>
             <div className="md:col-span-2 flex justify-end gap-2">
-              <Button variant="outline">Cancelar</Button>
-              <Button>Salvar alterações</Button>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() =>
+                  setWhatsapp(user?.whatsapp?.trim() || user?.phone?.trim() || "")
+                }
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleSaveProfile()}
+                disabled={savingProfile}
+              >
+                {savingProfile ? "Salvando..." : "Salvar alterações"}
+              </Button>
             </div>
 
             <div className="md:col-span-2 border-t pt-4 space-y-4">

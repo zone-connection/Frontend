@@ -66,6 +66,7 @@ export interface AuthUser {
   } | null;
   temVendaVinculada?: boolean;
   phone?: string | null;
+  whatsapp?: string | null;
   cargo?: string | null;
   creci?: string | null;
   notifyEmail?: string | null;
@@ -382,6 +383,7 @@ export async function ensureSession(options?: {
 export async function updateMe(input: {
   creci?: string | null;
   notifyEmail?: string | null;
+  whatsapp?: string | null;
   corAside?: string | null;
   corPrincipal?: string | null;
   corModulo?: string | null;
