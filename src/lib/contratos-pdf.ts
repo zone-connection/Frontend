@@ -1055,9 +1055,10 @@ async function pdfCartaCancelamento(
     [
       "EU, ",
       { b: v(values, "nome").toUpperCase() },
-      ", PORTADOR DO RG: ",
-      { b: v(values, "rg") },
-      " SDS/PE E CPF: ",
+      ...(values.rg?.trim()
+        ? ([", PORTADOR DO RG: ", { b: v(values, "rg") }, " SDS/PE"] as const)
+        : []),
+      " E CPF: ",
       { b: v(values, "cpf") },
       ", VENHO POR MEIO DESTA INFORMAR QUE SOLICITO O CANCELAMENTO DA AVALIAÇÃO HABITACIONAL, REALIZADA EM MEU NOME EM UMA CONSTRUTORA PARA DAR CONTINUIDADE EM OUTRA CONSTRUTORA.",
     ],

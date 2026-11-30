@@ -71,18 +71,16 @@ export function formatCpfCnpj(value: string): string {
     .replace(/^(\d{2})\.(\d{3})\.(\d{3})\/(\d{4})(\d{1,2})$/, "$1.$2.$3/$4-$5");
 }
 
-/** Máscara visual de RG: 00.000.000-0 (até 9 caracteres; o dígito final pode ser X). */
+/**
+ * RG clássico: 00.000.000-0 (dígito final pode ser X).
+ * RG novo: aceita letras em qualquer posição e não aplica a máscara numérica.
+ */
 export function formatRg(value: string): string {
-  const chars: string[] = [];
-  for (const ch of value.toUpperCase()) {
-    if (chars.length >= 9) break;
-    if (ch >= "0" && ch <= "9") {
-      chars.push(ch);
-      continue;
-    }
-    if (ch === "X" && chars.length === 8) chars.push("X");
-  }
-  const d = chars.join("");
+  const raw = value.toUpperCase();
+  const alnum = raw.replace(/[^A-Z0-9]/g, "").slice(0, 20);
+  const soNumeros = /^[0-9]{0,8}[0-9X]?$/.test(alnum) && !/[A-WYZ]/.test(alnum);
+  if (!soNumeros) return alnum;
+  const d = alnum.slice(0, 9);
   if (d.length <= 2) return d;
   if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
   if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;

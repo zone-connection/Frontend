@@ -471,8 +471,15 @@ function ContratoPreview({
     template.id === "carta-cancelamento" ? (
       <>
         <p>
-          Eu, <Fill>{value("nome")}</Fill>, portador do RG{" "}
-          <Fill>{value("rg")}</Fill> e CPF <Fill>{value("cpf")}</Fill>, venho
+          Eu, <Fill>{value("nome")}</Fill>
+          {values.rg?.trim() ? (
+            <>
+              , portador do RG <Fill>{value("rg")}</Fill> e CPF{" "}
+            </>
+          ) : (
+            <>, CPF </>
+          )}
+          <Fill>{value("cpf")}</Fill>, venho
           por meio desta informar que solicito o cancelamento da avaliação
           habitacional realizada em meu nome em uma construtora para dar
           continuidade em outra construtora.
