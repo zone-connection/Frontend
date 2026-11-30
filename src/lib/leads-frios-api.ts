@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api";
+import { notifyLeadsChanged } from "@/lib/leads-api";
 import { mapApiLead, type ApiLead } from "@/lib/leads-api";
 import type { Lead } from "@/lib/crm-types";
 
@@ -59,28 +60,41 @@ export async function fetchLeadsFriosIds(q?: string) {
   return data.ids;
 }
 
-export function importarLeadsFrios(rows: LeadFrioRow[]) {
-  return apiFetch<{ created: number }>("/leads-frios/importar", {
-    method: "POST",
-    body: { rows },
+function touch<T>(request: Promise<T>) {
+  return request.then((value) => {
+    notifyLeadsChanged();
+    return value;
   });
+}
+
+export function importarLeadsFrios(rows: LeadFrioRow[]) {
+  return touch(
+    apiFetch<{ created: number }>("/leads-frios/importar", {
+      method: "POST",
+      body: { rows },
+    }),
+  );
 }
 
 export function distribuirLeadsFrios(input: {
   ids: string[];
   alocacoes: Array<{ corretorId: string; quantidade: number }>;
 }) {
-  return apiFetch<{ updated: number }>("/leads-frios/distribuir", {
-    method: "POST",
-    body: input,
-  });
+  return touch(
+    apiFetch<{ updated: number }>("/leads-frios/distribuir", {
+      method: "POST",
+      body: input,
+    }),
+  );
 }
 
 export function puxarLeadsFrios(ids: string[]) {
-  return apiFetch<{ updated: number }>("/leads-frios/puxar", {
-    method: "POST",
-    body: { ids },
-  });
+  return touch(
+    apiFetch<{ updated: number }>("/leads-frios/puxar", {
+      method: "POST",
+      body: { ids },
+    }),
+  );
 }
 
 export type EnvioFrioLinha = {
@@ -105,21 +119,27 @@ export function conferirEnvioLeadsFrios(ids: string[]) {
 }
 
 export function enviarLeadsFrios(ids: string[]) {
-  return apiFetch<{ updated: number; skipped: number }>("/leads-frios/enviar", {
-    method: "POST",
-    body: { ids },
-  });
+  return touch(
+    apiFetch<{ updated: number; skipped: number }>("/leads-frios/enviar", {
+      method: "POST",
+      body: { ids },
+    }),
+  );
 }
 
 export function devolverLeadFrio(id: string) {
-  return apiFetch<ApiLead>(`/leads-frios/${id}/devolver`, { method: "POST" });
+  return touch(
+    apiFetch<ApiLead>(`/leads-frios/${id}/devolver`, { method: "POST" }),
+  );
 }
 
 export function apagarLeadsFrios(ids: string[]) {
-  return apiFetch<{ deleted: number }>("/leads-frios/apagar", {
-    method: "POST",
-    body: { ids },
-  });
+  return touch(
+    apiFetch<{ deleted: number }>("/leads-frios/apagar", {
+      method: "POST",
+      body: { ids },
+    }),
+  );
 }
 
 export function tempoNaBaseFria(iso?: string | null) {
