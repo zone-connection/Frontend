@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
+import { useLeads } from "@/lib/leads-store";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -90,6 +91,7 @@ function pageKey(page: number, pageSize: PageSize, q: string) {
 }
 
 function LeadsFriosPage() {
+  const { refresh: refreshLeads } = useLeads();
   const session = getSession();
   const role = session?.role;
   const podeImportar =
@@ -293,6 +295,7 @@ function LeadsFriosPage() {
       setSelected(new Set());
       setDistribuirAberto(false);
       recarregar();
+      void refreshLeads({ silent: true });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Não foi possível redistribuir.");
     } finally {
@@ -313,6 +316,7 @@ function LeadsFriosPage() {
       );
       setSelected(new Set());
       recarregar();
+      void refreshLeads({ silent: true });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Não foi possível puxar os leads.");
     } finally {

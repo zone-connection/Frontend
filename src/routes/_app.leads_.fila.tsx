@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
+import { FilaCorretoresPicker } from "@/components/fila-corretores-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -61,8 +62,6 @@ function Page() {
   const [painel, setPainel] = useState<FilaPainel | null>(null);
   const [elegiveis, setElegiveis] = useState<FilaElegivel[]>([]);
   const [historico, setHistorico] = useState<FilaEvento[]>([]);
-  const [userId, setUserId] = useState("");
-  const [buscaCorretor, setBuscaCorretor] = useState("");
   const [buscaEquipe, setBuscaEquipe] = useState("");
   const [equipeId, setEquipeId] = useState("");
   const [campanhas, setCampanhas] = useState<FilaCampanha[]>([]);
@@ -259,55 +258,17 @@ function Page() {
                 Filtrar período
               </Button>
             </div>
-            <div className="flex flex-wrap items-end gap-2">
-              <label className="min-w-56 flex-1 text-sm">
-                Adicionar integrante
-                <input
-                  type="search"
-                  placeholder="Buscar corretor"
-                  className="mt-1 block w-full rounded-md border bg-background px-2 py-2 text-sm"
-                  value={buscaCorretor}
-                  onChange={(e) => setBuscaCorretor(e.target.value)}
-                />
-                <select
-                  className="mt-1 block w-full rounded-md border bg-background px-2 py-2 text-sm"
-                  value={userId}
-                  onChange={(e) => setUserId(e.target.value)}
-                >
-                  <option value="">Selecione</option>
-                  <option value="__todos__">Todos</option>
-                  {elegiveis
-                    .filter((u) =>
-                      u.name.toLowerCase().includes(buscaCorretor.trim().toLowerCase()),
-                    )
-                    .map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} · {CARGO[u.role] ?? u.role}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <Button
-                type="button"
-                disabled={!userId}
-                onClick={() =>
-                  void run(async () => {
-                    const termo = buscaCorretor.trim().toLowerCase();
-                    const ids =
-                      userId === "__todos__"
-                        ? elegiveis
-                            .filter((u) => u.name.toLowerCase().includes(termo))
-                            .map((u) => u.id)
-                        : [userId];
-                    for (const id of ids) await addFilaMembro(id);
-                    setUserId("");
-                  })
-                }
-              >
-                <Users className="mr-1 size-4" />
-                Adicionar
-              </Button>
-            </div>
+            <FilaCorretoresPicker
+              pessoas={elegiveis.map((u) => ({
+                id: u.id,
+                label: `${u.name} · ${CARGO[u.role] ?? u.role}`,
+              }))}
+              onAdd={(ids) =>
+                run(async () => {
+                  for (const id of ids) await addFilaMembro(id);
+                })
+              }
+            />
             <ul className="divide-y rounded-xl border">
               {painel.membros.length === 0 ? (
                 <li className="p-4 text-sm text-muted-foreground">Nenhum integrante na fila.</li>

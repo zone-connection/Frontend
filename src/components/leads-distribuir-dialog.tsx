@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { FilaCorretoresPicker } from "@/components/fila-corretores-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,7 +38,6 @@ import {
   Settings,
   Shield,
   Trash2,
-  UserPlus,
   Users,
   Zap,
 } from "lucide-react";
@@ -197,9 +197,7 @@ function FilaDistribuicaoPainel({
   const [painel, setPainel] = useState<FilaPainel | null>(null);
   const [elegiveis, setElegiveis] = useState<FilaElegivel[]>([]);
   const [campanhas, setCampanhas] = useState<FilaCampanha[]>([]);
-  const [userId, setUserId] = useState("");
   const [busca, setBusca] = useState("");
-  const [buscaAdd, setBuscaAdd] = useState("");
   const [minutos, setMinutos] = useState("0");
   const [busy, setBusy] = useState(true);
 
@@ -255,6 +253,18 @@ function FilaDistribuicaoPainel({
 
   return (
     <div className="space-y-3">
+      <FilaCorretoresPicker
+        disabled={busy}
+        pessoas={elegiveis.map((u) => ({
+          id: u.id,
+          label: `${u.name} · ${CARGO[u.role] ?? u.role}`,
+        }))}
+        onAdd={(ids) =>
+          run(async () => {
+            for (const id of ids) await addFilaMembro(id);
+          })
+        }
+      />
       <div className="grid gap-2 sm:grid-cols-3">
         <label className="flex items-center justify-between gap-2 rounded-2xl border border-[#079ed4]/20 bg-[#079ed4]/8 px-3 py-2.5">
           <span className="min-w-0">
@@ -457,56 +467,6 @@ function FilaDistribuicaoPainel({
             })
           )}
         </ul>
-        <div className="border-t p-3">
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="search"
-              value={buscaAdd}
-              onChange={(e) => setBuscaAdd(e.target.value)}
-              placeholder="Buscar para adicionar"
-              className="h-10 min-w-40 flex-1 rounded-xl border bg-background px-3 text-sm"
-            />
-            <select
-              className="h-10 min-w-0 flex-1 rounded-xl border border-dashed bg-background px-3 text-sm"
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-            >
-              <option value="">Adicionar corretor</option>
-              <option value="__todos__">Todos</option>
-              {elegiveis
-                .filter((u) =>
-                  u.name.toLowerCase().includes(buscaAdd.trim().toLowerCase()),
-                )
-                .map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} · {CARGO[u.role] ?? u.role}
-                  </option>
-                ))}
-            </select>
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-xl"
-              disabled={!userId || busy}
-              onClick={() =>
-                void run(async () => {
-                  const termo = buscaAdd.trim().toLowerCase();
-                  const ids =
-                    userId === "__todos__"
-                      ? elegiveis
-                          .filter((u) => u.name.toLowerCase().includes(termo))
-                          .map((u) => u.id)
-                      : [userId];
-                  for (const id of ids) await addFilaMembro(id);
-                  setUserId("");
-                })
-              }
-            >
-              <UserPlus className="size-4" />
-              Adicionar
-            </Button>
-          </div>
-        </div>
       </div>
     </div>
   );

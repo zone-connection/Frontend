@@ -1075,7 +1075,7 @@ function LeadsPage() {
     (isGerente ? true : !l.equipeId);
   const isLeadDistribuido = (l: Lead) =>
     isGerente ? Boolean(l.corretorId) : Boolean(l.corretorId || l.equipeId);
-  const isLeadBaseFria = (l: Lead) => l.origemBaseFria === true;
+  const isLeadBaseFria = (l: Lead) => l.baseFria === true;
   const isLeadReatribuido = (l: Lead) =>
     resolveLeadOrigemLiberacao(l)?.kind === "reatribuido" ||
     Boolean(l.roletaRedistribuido);
