@@ -389,7 +389,10 @@ function VendasDocumentacaoPage() {
     user?.permissions?.modules?.vendas === true ||
     user?.permissions?.modules?.documentacao === true ||
     user?.permissions?.modules?.financeiro === true;
-  const ownSalesOnly = isCorretorLike(user?.role) && !verVendasGerais;
+  const ownSalesOnly =
+    isCorretorLike(user?.role) &&
+    !verVendasGerais &&
+    !canImportVendasPlanilha(user?.role ?? "corretor", user?.permissions);
   const showTeamFilters = !isSolo && !ownSalesOnly;
   const canView = canViewModule(user, "vendas");
   const canEdit = user?.role === "admin";
