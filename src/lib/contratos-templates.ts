@@ -162,8 +162,8 @@ export const CONTRATO_TEMPLATES: ContratoTemplate[] = [
         key: "rg",
         label: "RG",
         type: "rg",
-        required: true,
-        placeholder: "00.000.000-0",
+        required: false,
+        placeholder: "00.000.000-0 ou com letras",
       },
       { key: "cpf", label: "CPF", type: "cpf", required: true },
       {
@@ -369,7 +369,7 @@ export const CONTRATO_TEMPLATES: ContratoTemplate[] = [
         label: "Contratante — RG",
         type: "rg",
         required: false,
-        placeholder: "00.000.000-0",
+        placeholder: "00.000.000-0 ou com letras",
       },
       {
         key: "contratanteRgOrgao",
