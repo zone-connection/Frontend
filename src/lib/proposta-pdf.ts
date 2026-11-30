@@ -2,7 +2,7 @@ import { jsPDF } from "jspdf";
 import { brl } from "@/lib/crm-types";
 import type { TenantBranding } from "@/lib/auth";
 import { phoneDigits, formatPhone } from "@/lib/phone";
-import { formatCpfCnpj } from "@/lib/utils";
+import { formatCep, formatCpfCnpj, formatRg } from "@/lib/utils";
 import {
   formatPropostaDate,
   PROPOSTA_COMPOSICAO_LABEL,
@@ -969,8 +969,85 @@ async function buildPropostaPdfDescritivo(
  * Versão documental da proposta: impressão limpa, sem identidade cromática
  * ou elementos decorativos, preparada para preenchimento/assinatura.
  */
+function textoCadastro(value?: string | null) {
+  const text = value?.trim() ?? "";
+  if (!text) return "";
+  const norm = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (norm === "nao informado" || norm === "sem email" || norm === "-")
+    return "";
+  if (norm.endsWith("@sem-email.local") || norm.endsWith("@sememail.local")) {
+    return "";
+  }
+  return text;
+}
+
+type FichaProposta = Proposta & {
+  clienteTipoRenda?: string | null;
+  clienteOrigem?: string | null;
+};
+
+/** Completa a ficha com o cadastro atual do lead/cliente. */
+async function propostaComCadastroLead(p: Proposta): Promise<FichaProposta> {
+  if (!p.leadId) return p;
+  try {
+    const { fetchLeadById, mapApiLead } = await import("@/lib/leads-api");
+    const lead = mapApiLead(await fetchLeadById(p.leadId));
+    const prefer = (fromLead?: string | null, current?: string | null) =>
+      textoCadastro(fromLead) || textoCadastro(current) || null;
+    return {
+      ...p,
+      clienteNome: prefer(lead.nome, p.clienteNome) || p.clienteNome,
+      clienteTelefone: prefer(
+        lead.telefone ? formatPhone(lead.telefone) : null,
+        p.clienteTelefone,
+      ),
+      clienteEmail: prefer(lead.email, p.clienteEmail),
+      clienteCpf: prefer(
+        lead.cpf ? formatCpfCnpj(lead.cpf) : null,
+        p.clienteCpf,
+      ),
+      clienteRg: prefer(lead.rg ? formatRg(lead.rg) : null, p.clienteRg),
+      clienteEstadoCivil: prefer(lead.estadoCivil, p.clienteEstadoCivil),
+      clienteRenda: lead.renda ?? p.clienteRenda,
+      clienteTipoRenda: textoCadastro(lead.tipoRenda) || null,
+      clienteOrigem: textoCadastro(lead.origem) || null,
+      clienteEnderecoResidencial: prefer(
+        lead.endereco,
+        p.clienteEnderecoResidencial,
+      ),
+      clienteBairroResidencial: prefer(lead.bairro, p.clienteBairroResidencial),
+      clienteCidadeResidencial: prefer(lead.cidade, p.clienteCidadeResidencial),
+      clienteCepResidencial: prefer(
+        lead.cep ? formatCep(lead.cep) : null,
+        p.clienteCepResidencial,
+      ),
+      corretor:
+        p.corretor ??
+        (lead.corretor && lead.corretor !== "—"
+          ? { id: lead.corretorId ?? lead.id, name: lead.corretor }
+          : null),
+      construtora:
+        p.construtora ??
+        (lead.construtora
+          ? { id: lead.construtora.id, nome: lead.construtora.nome, cor: null }
+          : null),
+      empreendimento:
+        p.empreendimento ??
+        (lead.empreendimento
+          ? {
+              id: lead.empreendimento.id,
+              nome: lead.empreendimento.nome,
+              cidade: lead.empreendimento.cidade ?? null,
+            }
+          : null),
+    };
+  } catch {
+    return p;
+  }
+}
+
 async function buildPropostaPdfFormulario(
-  p: Proposta,
+  p: FichaProposta,
   brand?: PropostaPdfBrand,
 ) {
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
@@ -1174,6 +1251,11 @@ async function buildPropostaPdfFormulario(
     { label: "Telefone", value: p.clienteTelefoneFixo, fraction: 0.25 },
     { label: "E-mail", value: p.clienteEmail, fraction: 0.25 },
   ]);
+  y = row(y, [
+    { label: "Tipo de renda", value: p.clienteTipoRenda, fraction: 0.34 },
+    { label: "Origem", value: p.clienteOrigem, fraction: 0.33 },
+    { label: "Corretor", value: p.corretor?.name, fraction: 0.33 },
+  ]);
 
   y = section("ENDEREÇO", y + 7);
   y = row(y, [
@@ -1357,7 +1439,10 @@ export async function downloadPropostaPdfCorretor(
   brand?: PropostaPdfBrand,
 ) {
   const filename = `proposta-corretor-${safeFilename(p.codigo)}.pdf`;
-  const pdf = await buildPropostaPdfFormulario(p, brand);
+  const pdf = await buildPropostaPdfFormulario(
+    await propostaComCadastroLead(p),
+    brand,
+  );
   savePdfBlob(pdf, filename);
 }
 
