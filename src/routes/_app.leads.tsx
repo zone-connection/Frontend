@@ -1205,7 +1205,7 @@ function LeadsPage() {
         filteredLeads,
         sort,
         (l) => l.nome,
-        (l) => l.createdAt,
+        (l) => (l.origemBaseFria ? l.updatedAtIso ?? l.createdAt : l.createdAt),
       ),
     [filteredLeads, sort],
   );

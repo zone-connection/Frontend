@@ -81,7 +81,7 @@ export function distribuirLeadsFrios(input: {
   alocacoes: Array<{ corretorId: string; quantidade: number }>;
 }) {
   return touch(
-    apiFetch<{ updated: number }>("/leads-frios/distribuir", {
+    apiFetch<{ updated: number; leads?: ApiLead[] }>("/leads-frios/distribuir", {
       method: "POST",
       body: input,
     }),
@@ -90,7 +90,7 @@ export function distribuirLeadsFrios(input: {
 
 export function puxarLeadsFrios(ids: string[]) {
   return touch(
-    apiFetch<{ updated: number }>("/leads-frios/puxar", {
+    apiFetch<{ updated: number; leads?: ApiLead[] }>("/leads-frios/puxar", {
       method: "POST",
       body: { ids },
     }),

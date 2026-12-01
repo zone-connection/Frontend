@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { useLeads } from "@/lib/leads-store";
+import { mapApiLead } from "@/lib/leads-api";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,7 +92,7 @@ function pageKey(page: number, pageSize: PageSize, q: string) {
 }
 
 function LeadsFriosPage() {
-  const { refresh: refreshLeads } = useLeads();
+  const { refresh: refreshLeads, applyLead } = useLeads();
   const session = getSession();
   const role = session?.role;
   const podeImportar =
@@ -294,6 +295,7 @@ function LeadsFriosPage() {
       );
       setSelected(new Set());
       setDistribuirAberto(false);
+      for (const lead of result.leads ?? []) applyLead(mapApiLead(lead));
       recarregar();
       void refreshLeads({ silent: true });
     } catch (err) {
@@ -315,6 +317,7 @@ function LeadsFriosPage() {
           : `${result.updated} leads puxados para a sua carteira.`,
       );
       setSelected(new Set());
+      for (const lead of result.leads ?? []) applyLead(mapApiLead(lead));
       recarregar();
       void refreshLeads({ silent: true });
     } catch (err) {
