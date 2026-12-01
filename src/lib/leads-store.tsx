@@ -18,6 +18,7 @@ import {
   fetchLeadAssignees,
   fetchLeads,
   mapApiLead,
+  notifyLeadsChanged,
   markLeadLostApi,
   markLeadsLostBulkApi,
   updateLeadApi,
@@ -39,6 +40,29 @@ const LEADS_PAGE_SIZE = 200;
 const LEADS_FETCH_CONCURRENCY = 2;
 
 export type { LeadAssignee };
+
+function leadsSignature(rows: Lead[]): string {
+  return rows
+    .map((lead) =>
+      [
+        lead.id,
+        lead.stage,
+        lead.corretorId ?? "",
+        lead.equipeId ?? "",
+        lead.prioridade ?? "",
+        lead.baseFria ? 1 : 0,
+        lead.origemBaseFria ? 1 : 0,
+        lead.origemAtrasoLiberacao ?? "",
+        lead.triagemOrigemHerdada ?? "",
+        lead.roletaRedistribuido ? 1 : 0,
+        lead.perdidoAt ?? "",
+        lead.updatedAt ?? "",
+        lead.nome,
+        lead.telefone ?? "",
+      ].join("\u001f"),
+    )
+    .join("\u001e");
+}
 
 async function fetchRemainingLeadPages(totalPages: number) {
   if (totalPages <= 1) return [] as PaginatedLeads[];
@@ -171,6 +195,8 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   const [liveWatchers, setLiveWatchers] = useState(0);
   const lostIdsRef = useRef(new Set<string>());
   const refreshSeq = useRef(0);
+  const leadsSigRef = useRef("");
+  const assigneesSigRef = useRef("");
   const inflightRef = useRef(false);
 
   const withoutLost = useCallback(
@@ -191,18 +217,29 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
         fetchLeadAssignees(),
       ]);
       if (seq !== refreshSeq.current) return;
-      setAssignees(
-        [...team].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
-      );
-      setLeads(withoutLost(first.data.map(mapApiLead)));
-      setLoading(false);
-
       const totalPages = Math.max(1, first.meta.totalPages);
       const rest = await fetchRemainingLeadPages(totalPages);
       if (seq !== refreshSeq.current) return;
       const all = [...first.data];
       for (const page of rest) all.push(...(page?.data ?? []));
-      setLeads(withoutLost(all.map(mapApiLead)));
+      const nextLeads = withoutLost(all.map(mapApiLead));
+      const nextSig = leadsSignature(nextLeads);
+      const teamSorted = [...team].sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR"),
+      );
+      const nextTeamSig = teamSorted
+        .map((a) => `${a.id}:${a.name}:${a.role ?? ""}`)
+        .join("|");
+      if (nextTeamSig !== assigneesSigRef.current) {
+        assigneesSigRef.current = nextTeamSig;
+        setAssignees(teamSorted);
+      }
+      if (nextSig !== leadsSigRef.current) {
+        leadsSigRef.current = nextSig;
+        setLeads(nextLeads);
+        if (opts?.silent) notifyLeadsChanged();
+      }
+      setLoading(false);
     } catch (err) {
       if (seq !== refreshSeq.current) return;
       const message =
@@ -235,7 +272,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   }, [wanted, refresh]);
 
   useEffect(() => {
-    if (!wanted || liveWatchers < 1) return;
+    if (!wanted) return;
     const tick = () => {
       if (document.visibilityState !== "visible") return;
       void refresh({ silent: true });
@@ -246,7 +283,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [wanted, liveWatchers, refresh]);
+  }, [wanted, refresh]);
 
   const resolveCorretorId = useCallback(
     (nome: string) => assignees.find((a) => a.name === nome)?.id,

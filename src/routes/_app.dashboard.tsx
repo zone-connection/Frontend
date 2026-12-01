@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { InlineSpinner } from "@/components/inline-spinner";
 import { PagePanel } from "@/components/page-panel";
 import { EvolucaoBadge, FinanceKpiCard } from "@/components/finance-kpi-card";
@@ -844,6 +845,10 @@ function DashboardAdminView() {
     window.addEventListener("crm-leads-changed", refresh);
     return () => window.removeEventListener("crm-leads-changed", refresh);
   }, [load]);
+
+  useVisiblePoll(() => {
+    void load(true);
+  });
 
   const funnelData = useMemo(() => {
     if (!summary) return [];
@@ -2074,6 +2079,10 @@ function DashboardCorretorView() {
     window.addEventListener("crm-leads-changed", refresh);
     return () => window.removeEventListener("crm-leads-changed", refresh);
   }, [load]);
+
+  useVisiblePoll(() => {
+    void load(true);
+  });
 
   const funnelData = useMemo(() => {
     if (!summary) return [];

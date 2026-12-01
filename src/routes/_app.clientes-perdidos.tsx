@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { Card } from "@/components/ui/card";
 import { TablePager } from "@/components/table-pager";
 import { useTablePager } from "@/lib/use-table-pager";
@@ -119,6 +120,10 @@ function ClientesPerdidos() {
     void refresh({ silent: Boolean(cached) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useVisiblePoll(() => {
+    void refresh({ silent: true });
+  });
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
