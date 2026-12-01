@@ -222,7 +222,13 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       if (seq !== refreshSeq.current) return;
       const all = [...first.data];
       for (const page of rest) all.push(...(page?.data ?? []));
-      const nextLeads = withoutLost(all.map(mapApiLead));
+      const seen = new Set<string>();
+      const unique = all.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      const nextLeads = withoutLost(unique.map(mapApiLead));
       const nextSig = leadsSignature(nextLeads);
       const teamSorted = [...team].sort((a, b) =>
         a.name.localeCompare(b.name, "pt-BR"),

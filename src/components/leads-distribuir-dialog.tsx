@@ -371,8 +371,10 @@ function FilaDistribuicaoPainel({
                   key={membro.id}
                   className="flex items-center gap-2 rounded-xl border px-2 py-2"
                 >
-                  <span className="w-5 text-center text-xs font-semibold text-[#079ed4]">
-                    {membro.ordem}
+                  <span className="w-6 text-center text-xs font-semibold tabular-nums text-[#079ed4]">
+                    {painel.membros
+                      .filter((item) => item.tipo !== "equipe")
+                      .findIndex((item) => item.id === membro.id) + 1}
                   </span>
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#079ed4]/15 text-xs font-semibold text-[#075a82]">
                     {iniciais(membro.nome)}
