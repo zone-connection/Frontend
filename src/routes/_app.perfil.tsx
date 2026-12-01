@@ -414,7 +414,9 @@ function Perfil() {
             </p>
           </CardContent>
         </Card>
-        <WhatsappNotificacoesCard />
+        {user?.role === "admin" || user?.role === "super_admin" ? (
+          <WhatsappNotificacoesCard />
+        ) : null}
         <Card className="lg:col-span-3">
           <CardHeader>
             <CardTitle className="text-base">Preferências</CardTitle>
