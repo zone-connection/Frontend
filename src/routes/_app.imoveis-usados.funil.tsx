@@ -8,6 +8,7 @@ import {
 import { VendaUsadoDetalheDialog } from "@/components/venda-usado-detalhe-dialog";
 import { SkeletonKanban } from "@/components/skeletons";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
+import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -110,8 +111,8 @@ function UsadosFunilPage() {
     setCanScroll(state);
   }, []);
 
-  async function load() {
-    setLoading(true);
+  async function load(quiet = false) {
+    if (!quiet) setLoading(true);
     try {
       const [funilAtivo, vendas, funilComercial, contatos] = await Promise.all([
         fetchFunilAtivo("venda_usados").catch(() => null),
@@ -133,13 +134,17 @@ function UsadosFunilPage() {
           : "Não foi possível carregar o funil de venda de usados.",
       );
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }
 
   useEffect(() => {
     void load();
   }, []);
+
+  useVisiblePoll(() => {
+    void load(true);
+  });
 
   const decoratedItems = useMemo(() => {
     if (!funil) return items;

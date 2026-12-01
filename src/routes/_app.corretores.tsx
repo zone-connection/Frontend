@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { TablePager } from "@/components/table-pager";
 import { useTablePager } from "@/lib/use-table-pager";
 import { EvolucaoBadge, FinanceKpiCard } from "@/components/finance-kpi-card";
@@ -256,20 +257,24 @@ function Page() {
     } as const;
   }, [faixa, de, ate, mes, ano, granularidade]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     if (!canView) {
       setLoading(false);
       return;
     }
     if (faixa === "personalizado" && (!de || !ate)) {
       setLoading(false);
-      setData(null);
-      setCategoriaData(null);
+      if (!quiet) {
+        setData(null);
+        setCategoriaData(null);
+      }
       return;
     }
-    setLoading(true);
-    setData(null);
-    setCategoriaData(null);
+    if (!quiet) {
+      setLoading(true);
+      setData(null);
+      setCategoriaData(null);
+    }
     try {
       if (categoria === "lancamentos") {
         setCategoriaData(null);
@@ -289,16 +294,22 @@ function Page() {
           ? err.message
           : "Não foi possível carregar o ranking.",
       );
-      setData(null);
-      setCategoriaData(null);
+      if (!quiet) {
+        setData(null);
+        setCategoriaData(null);
+      }
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
-  }, [canView, categoria, periodoFiltros]);
+  }, [canView, categoria, periodoFiltros, faixa, de, ate]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useVisiblePoll(() => {
+    void load(true);
+  });
 
   const gerentesPager = useTablePager(data?.gerentes ?? []);
 

@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { EvolucaoBadge, FinanceKpiCard } from "@/components/finance-kpi-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -212,12 +213,12 @@ function Page() {
     return list;
   }, [agora.ano]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     if (!canView) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const filtros = { mes, ano, granularidade };
       if (isPlatformAdmin) {
@@ -237,16 +238,22 @@ function Page() {
           ? err.message
           : "Não foi possível carregar a taxa de conversão.",
       );
-      setAdmin(null);
-      setRanking(null);
+      if (!quiet) {
+        setAdmin(null);
+        setRanking(null);
+      }
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [canView, isPlatformAdmin, mes, ano, granularidade]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useVisiblePoll(() => {
+    void load(true);
+  });
 
   const equipes = useMemo(() => {
     if (!ranking) return [];

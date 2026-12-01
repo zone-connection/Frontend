@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { PagePanel } from "@/components/page-panel";
 import {
   LostLeadsMotivoKpis,
@@ -178,6 +179,10 @@ function LeadsPerdidos() {
     // Só no mount — refresh cobre o sync em background.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useVisiblePoll(() => {
+    void refresh({ silent: true });
+  });
 
   const motivosFiltro = useMemo(() => {
     const fromLeads = leads
