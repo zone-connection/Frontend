@@ -276,7 +276,7 @@ function Page() {
                 painel.membros.filter((membro) => membro.tipo !== "equipe").map((membro, index) => (
                   <li key={membro.id} className="flex flex-wrap items-center gap-3 p-3">
                     <span className="w-8 text-center text-sm font-semibold tabular-nums text-primary">
-                      {membro.ordem}
+                      {index + 1}
                     </span>
                     <Avatar className="size-9">
                       {membro.avatar ? <AvatarImage src={membro.avatar} alt="" /> : null}
