@@ -700,6 +700,7 @@ export function ComercialFunilBoard({
     const etapaInicialId =
       funnelStages.find((stage) => stage.papel === "inicial")?.id ?? null;
     let list = allLeads.filter((l) => {
+      if (l.baseFria) return false;
       if (
         l.stage === lostStageSlug ||
         l.stage === LOST_STAGE_SLUG_FALLBACK ||

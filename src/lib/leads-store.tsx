@@ -411,7 +411,13 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   );
 
   const applyLead = useCallback((lead: Lead) => {
-    setLeads((prev) => prev.map((l) => (l.id === lead.id ? lead : l)));
+    setLeads((prev) => {
+      const index = prev.findIndex((item) => item.id === lead.id);
+      if (index < 0) return [lead, ...prev];
+      const next = prev.slice();
+      next[index] = lead;
+      return next;
+    });
   }, []);
 
   const markLeadLost = useCallback(async (id: string, motivo: string) => {
