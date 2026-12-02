@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -637,6 +638,28 @@ function Usuarios() {
     sorted,
     `${search}|${roleFilter}|${statusFilter}|${creciFilter}|${sort}`,
   );
+  const canSelectUsers = canManageUsers || isGerente;
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deletingBulk, setDeletingBulk] = useState(false);
+  const [codigosOpen, setCodigosOpen] = useState(false);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectableUsers = useMemo(
+    () => sorted.filter((user) => user.id !== session?.id),
+    [sorted, session?.id],
+  );
+  const allListedSelected =
+    selectableUsers.length > 0 &&
+    selectableUsers.every((user) => selectedSet.has(user.id));
+  const someListedSelected = selectableUsers.some((user) => selectedSet.has(user.id));
+
+  useEffect(() => {
+    const allowed = new Set(selectableUsers.map((user) => user.id));
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => allowed.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [selectableUsers]);
 
   const adminStats = useMemo(() => {
     const corretores = users.filter(isBrokerForStats);
@@ -921,6 +944,39 @@ function Usuarios() {
     window.setTimeout(() => setDeleteTarget(u), 0);
   }
 
+  async function confirmBulkDelete() {
+    const targets = users.filter((user) => selectedSet.has(user.id) && user.id !== session?.id);
+    if (targets.length === 0) return;
+    setDeletingBulk(true);
+    const removed: ApiUser[] = [];
+    const failed: ApiUser[] = [];
+    for (const target of targets) {
+      if (!isAdmin && !isPlatformAdmin && !(isGerente && isCorretorLike(target.role))) {
+        failed.push(target);
+        continue;
+      }
+      try {
+        await deleteUser(target.id);
+        removed.push(target);
+      } catch {
+        failed.push(target);
+      }
+    }
+    if (removed.length > 0) {
+      const gone = new Set(removed.map((user) => user.id));
+      setUsers((prev) => prev.filter((user) => !gone.has(user.id)));
+      void syncTeam();
+    }
+    setSelectedIds(failed.map((user) => user.id));
+    setBulkDeleteOpen(false);
+    setDeletingBulk(false);
+    if (failed.length === 0) {
+      toast.success(`${removed.length} usuário(s) excluído(s).`);
+    } else {
+      toast.error(`${removed.length} excluído(s). ${failed.length} não puderam ser apagados.`);
+    }
+  }
+
   async function confirmDelete() {
     const target = deleteTargetRef.current ?? deleteTarget;
     if (!target) return;
@@ -1130,6 +1186,14 @@ function Usuarios() {
                   if (file) void handleImportFile(file);
                 }}
               />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setCodigosOpen(true)}
+              >
+                Identificadores
+              </Button>
               {!isPlatformAdmin ? (
               <Button
                 type="button"
@@ -1283,12 +1347,39 @@ function Usuarios() {
       </div>
 
       <Card className="min-w-0 overflow-hidden rounded-2xl">
+        {canSelectUsers && selectedIds.length > 0 ? (
+          <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              {selectedIds.length} selecionado(s)
+            </p>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => setBulkDeleteOpen(true)}
+            >
+              <Trash2 className="mr-1.5 size-3.5" />
+              Excluir selecionados
+            </Button>
+          </div>
+        ) : null}
         <Table
           containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
           className="w-full min-w-7xl table-fixed [&_th]:px-3 [&_td]:overflow-hidden [&_td]:px-3 [&_th]:whitespace-nowrap [&_th]:text-[11px] [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground"
         >
           <TableHeader>
             <TableRow>
+              {canSelectUsers ? (
+                <TableHead className="w-10">
+                  <Checkbox
+                    checked={allListedSelected ? true : someListedSelected ? "indeterminate" : false}
+                    onCheckedChange={(checked) => {
+                      setSelectedIds(checked ? selectableUsers.map((user) => user.id) : []);
+                    }}
+                    aria-label="Selecionar todos os usuários"
+                  />
+                </TableHead>
+              ) : null}
               <TableHead className="w-[16%]">Nome</TableHead>
               <TableHead className="w-[18%]">Email</TableHead>
               <TableHead className="w-[10%]">Telefone</TableHead>
@@ -1305,7 +1396,7 @@ function Usuarios() {
             {loading ? (
               <TableRow>
                 <TableCell
-                  colSpan={10}
+                  colSpan={canSelectUsers ? 11 : 10}
                   className="h-24 text-center text-sm text-muted-foreground"
                 >
                   Carregando usuários...
@@ -1314,7 +1405,7 @@ function Usuarios() {
             ) : sorted.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={10}
+                  colSpan={canSelectUsers ? 11 : 10}
                   className="h-24 text-center text-sm text-muted-foreground"
                 >
                   Nenhum usuário encontrado.
@@ -1323,6 +1414,20 @@ function Usuarios() {
             ) : (
               pager.pageItems.map((u) => (
                 <TableRow key={u.id} className="hover:bg-muted/40">
+                  {canSelectUsers ? (
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedSet.has(u.id)}
+                        disabled={u.id === session?.id}
+                        onCheckedChange={(checked) => {
+                          setSelectedIds((prev) =>
+                            checked ? [...prev, u.id] : prev.filter((id) => id !== u.id),
+                          );
+                        }}
+                        aria-label={`Selecionar ${u.name}`}
+                      />
+                    </TableCell>
+                  ) : null}
                   <TableCell className="min-w-0">
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar className="w-8 h-8 shrink-0">
@@ -2391,6 +2496,82 @@ function Usuarios() {
           </>
         )}
       </FormDialogShell>
+
+      <Dialog open={codigosOpen} onOpenChange={setCodigosOpen}>
+        <DialogContent className="flex max-h-[85vh] max-w-lg flex-col">
+          <DialogHeader>
+            <DialogTitle>Identificadores</DialogTitle>
+            <DialogDescription>
+              Código de cada usuário. Use esse valor na coluna Identificador da planilha de vendas.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-muted/80">
+                <tr className="border-b text-left text-muted-foreground">
+                  <th className="p-2 font-medium">Identificador</th>
+                  <th className="p-2 font-medium">Nome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...users]
+                  .sort((a, b) => (a.codigo ?? "").localeCompare(b.codigo ?? "", "pt-BR"))
+                  .map((user) => (
+                    <tr key={user.id} className="border-b last:border-0">
+                      <td className="p-2 font-medium">{user.codigo || "—"}</td>
+                      <td className="p-2">{user.name}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const texto = [...users]
+                  .sort((a, b) => (a.codigo ?? "").localeCompare(b.codigo ?? "", "pt-BR"))
+                  .map((user) => `${user.codigo || "—"}	${user.name}`)
+                  .join("\n");
+                void navigator.clipboard.writeText(texto);
+                toast.success("Identificadores copiados.");
+              }}
+            >
+              Copiar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!deletingBulk) setBulkDeleteOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir {selectedIds.length} usuário(s)?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A seleção vale para todos os usuários da lista, não só os desta página. A própria conta fica de fora. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingBulk}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deletingBulk}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmBulkDelete();
+              }}
+            >
+              {deletingBulk ? "Excluindo..." : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={!!deleteTarget}
