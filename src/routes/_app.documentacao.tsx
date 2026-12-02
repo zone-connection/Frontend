@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/app-shell";
 import { FinanceKpiCard } from "@/components/finance-kpi-card";
 import { PagePanel, PanelLink } from "@/components/page-panel";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { SkeletonTableRows } from "@/components/skeletons";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
 import { Badge } from "@/components/ui/badge";
@@ -717,6 +718,9 @@ function DocumentacaoPage() {
   }, [open]);
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deletingBulk, setDeletingBulk] = useState(false);
 
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickNome, setQuickNome] = useState("");
@@ -1033,6 +1037,18 @@ function DocumentacaoPage() {
     [filteredItems, sort],
   );
   const docsPager = useTablePager(sortedItems, sort);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allListedSelected =
+    sortedItems.length > 0 && sortedItems.every((doc) => selectedSet.has(doc.id));
+  const someListedSelected = sortedItems.some((doc) => selectedSet.has(doc.id));
+
+  useEffect(() => {
+    const allowed = new Set(sortedItems.map((doc) => doc.id));
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => allowed.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [sortedItems]);
 
   const pipelineSummary = useMemo(() => {
     const base = filteredItems.reduce(
@@ -1563,12 +1579,38 @@ function DocumentacaoPage() {
     try {
       await deleteDocumentacao(deleteId);
       toast.success("Documentação excluída.");
+      setSelectedIds((prev) => prev.filter((id) => id !== deleteId));
       setDeleteId(null);
       await loadItems();
     } catch (err) {
       toast.error(
         err instanceof ApiError ? err.message : "Não foi possível excluir.",
       );
+    }
+  }
+
+  async function handleBulkDelete() {
+    if (selectedIds.length === 0) return;
+    setDeletingBulk(true);
+    const ids = [...selectedIds];
+    let apagadas = 0;
+    let falhas = 0;
+    for (const id of ids) {
+      try {
+        await deleteDocumentacao(id);
+        apagadas += 1;
+      } catch {
+        falhas += 1;
+      }
+    }
+    setSelectedIds([]);
+    setBulkDeleteOpen(false);
+    setDeletingBulk(false);
+    await loadItems();
+    if (falhas === 0) {
+      toast.success(`${apagadas} documentação(ões) excluída(s).`);
+    } else {
+      toast.error(`${apagadas} excluída(s). ${falhas} não puderam ser apagadas.`);
     }
   }
 
@@ -2685,6 +2727,7 @@ function DocumentacaoPage() {
             >
               <TableHeader>
                 <TableRow>
+                  {canMutateDocs ? <TableHead className="w-10" /> : null}
                   <TableHead className="w-48">Nome</TableHead>
                   <TableHead className="w-40">Construtora</TableHead>
                   <TableHead className="w-40">Empreend.</TableHead>
@@ -2700,7 +2743,7 @@ function DocumentacaoPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                <SkeletonTableRows rows={8} cols={isSolo ? 9 : 10} />
+                <SkeletonTableRows rows={8} cols={(isSolo ? 9 : 10) + (canMutateDocs ? 1 : 0)} />
               </TableBody>
             </Table>
           ) : items.length === 0 ? (
@@ -2723,12 +2766,39 @@ function DocumentacaoPage() {
             </div>
           ) : (
             <>
+            {canMutateDocs && selectedIds.length > 0 ? (
+              <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
+                <p className="text-sm text-muted-foreground">
+                  {selectedIds.length} selecionada(s)
+                </p>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setBulkDeleteOpen(true)}
+                >
+                  <Trash2 className="mr-1.5 size-3.5" />
+                  Excluir selecionadas
+                </Button>
+              </div>
+            ) : null}
             <Table
               containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
               className="w-full min-w-376 table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:whitespace-nowrap [&_td]:overflow-hidden [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-left [&_td]:align-middle"
             >
               <TableHeader>
                 <TableRow>
+                  {canMutateDocs ? (
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={allListedSelected ? true : someListedSelected ? "indeterminate" : false}
+                        onCheckedChange={(checked) => {
+                          setSelectedIds(checked ? sortedItems.map((doc) => doc.id) : []);
+                        }}
+                        aria-label="Selecionar todos os registros"
+                      />
+                    </TableHead>
+                  ) : null}
                   <TableHead className="w-48">Nome</TableHead>
                   <TableHead className="w-40">Construtora</TableHead>
                   <TableHead className="w-40">Empreend.</TableHead>
@@ -2750,6 +2820,21 @@ function DocumentacaoPage() {
                     className="cursor-pointer hover:bg-muted/40"
                     onClick={() => openView(doc)}
                   >
+                    {canMutateDocs ? (
+                      <TableCell onClick={(event) => event.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedSet.has(doc.id)}
+                          onCheckedChange={(checked) => {
+                            setSelectedIds((prev) =>
+                              checked
+                                ? [...prev, doc.id]
+                                : prev.filter((id) => id !== doc.id),
+                            );
+                          }}
+                          aria-label={`Selecionar ${doc.nome}`}
+                        />
+                      </TableCell>
+                    ) : null}
                     <TableCell>
                       <div
                         className="table-person-name truncate text-[13.5px]"
@@ -4040,6 +4125,36 @@ function DocumentacaoPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Continuar criando</AlertDialogCancel>
             <AlertDialogAction onClick={closeDocDialog}>Sair</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!deletingBulk) setBulkDeleteOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Excluir {selectedIds.length} documentação(ões)?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              A seleção vale para todos os registros da lista, não só os desta página. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingBulk}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deletingBulk}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleBulkDelete();
+              }}
+            >
+              {deletingBulk ? "Excluindo..." : "Excluir"}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
