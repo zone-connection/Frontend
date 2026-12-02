@@ -101,6 +101,7 @@ export type ApiUser = {
   dataNascimento: string | null;
   cargo: string | null;
   creci: string | null;
+  comissaoPercentual?: number | string | null;
   codigo?: string | null;
   cpf?: string | null;
   rg?: string | null;
@@ -136,6 +137,7 @@ export type CreateUserInput = {
   dataNascimento?: string | null;
   cargo?: string;
   creci?: string | null;
+  comissaoPercentual?: number | null;
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;
@@ -160,6 +162,7 @@ export type UpdateUserInput = {
   dataNascimento?: string | null;
   cargo?: string | null;
   creci?: string | null;
+  comissaoPercentual?: number | null;
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;

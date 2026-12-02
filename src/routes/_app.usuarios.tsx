@@ -242,6 +242,7 @@ type FormState = {
   cargo: string;
   creciStatus: CreciProcessoStatus;
   creci: string;
+  comissaoPercentual: string;
   cpf: string;
   rg: string;
   endereco: string;
@@ -266,6 +267,7 @@ const emptyForm = (): FormState => ({
   cargo: "",
   creciStatus: "nao_iniciado",
   creci: "",
+  comissaoPercentual: "",
   cpf: "",
   rg: "",
   endereco: "",
@@ -302,6 +304,10 @@ function userToForm(u: ApiUser): FormState {
     cargo: u.cargo ?? "",
     creciStatus: normalizeCreciStatus(u.creciStatus, u.creci),
     creci: u.creci ?? "",
+    comissaoPercentual:
+      u.comissaoPercentual == null || u.comissaoPercentual === ""
+        ? ""
+        : String(Number(u.comissaoPercentual)),
     cpf: u.cpf ?? "",
     rg: u.rg ?? "",
     endereco: u.endereco ?? "",
@@ -815,6 +821,18 @@ function Usuarios() {
     const creciStatus = form.creciStatus;
     const creci =
       creciStatus === "nao_iniciado" ? "" : form.creci.trim();
+    const comissaoInformada = form.comissaoPercentual.trim().replace(",", ".");
+    const comissaoPercentual =
+      comissaoInformada === "" ? null : Number(comissaoInformada);
+    if (
+      comissaoPercentual != null &&
+      (!Number.isFinite(comissaoPercentual) ||
+        comissaoPercentual < 0 ||
+        comissaoPercentual > 100)
+    ) {
+      toast.error("A comissão padrão deve ficar entre 0 e 100.");
+      return;
+    }
     const cor = form.cor.trim();
 
     if (!name || !email) {
@@ -851,6 +869,7 @@ function Usuarios() {
           dataNascimento: form.dataNascimento || null,
           cargo: cargo || undefined,
           creci: creci || undefined,
+          comissaoPercentual,
           cpf: form.cpf.trim() || undefined,
           rg: form.rg.trim() || undefined,
           endereco: form.endereco.trim() || undefined,
@@ -891,6 +910,7 @@ function Usuarios() {
           dataNascimento: form.dataNascimento || null,
           cargo: cargo || null,
           creci: creci || null,
+          comissaoPercentual,
           cpf: form.cpf.trim() || null,
           rg: form.rg.trim() || null,
           endereco: form.endereco.trim() || null,
@@ -1805,6 +1825,25 @@ function Usuarios() {
                   />
                 </div>
               ) : null}
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="usr-comissao"
+                  className="text-xs text-muted-foreground"
+                >
+                  Comissão padrão (%)
+                </Label>
+                <Input
+                  id="usr-comissao"
+                  inputMode="decimal"
+                  value={form.comissaoPercentual}
+                  onChange={(e) => setField("comissaoPercentual", e.target.value)}
+                  placeholder="Ex.: 5"
+                  className="h-10 bg-background"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Entra automaticamente no lançamento da comissão. Dá para alterar na hora.
+                </p>
+              </div>
             </FormSection>
             </div>
             <div
@@ -2205,6 +2244,15 @@ function Usuarios() {
                   <DetailField label="Código" value={detail.codigo || "—"} />
                   <DetailField label="Cargo" value={detail.cargo || "—"} />
                   <DetailField label="CRECI" value={detail.creci || "—"} />
+                  <DetailField
+                    label="Comissão padrão"
+                    value={
+                      detail.comissaoPercentual == null ||
+                      detail.comissaoPercentual === ""
+                        ? "—"
+                        : `${Number(detail.comissaoPercentual)}%`
+                    }
+                  />
                   <DetailField
                     label="Andamento CRECI"
                     value={<CreciAndamentoBadge user={detail} />}

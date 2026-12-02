@@ -310,6 +310,19 @@ export function ComissaoLancamentoDialog({
           fetchEmpreendimentos({ ativo: true }),
         ]);
       setCorretores(nextCorretores);
+      if (isSolo && session?.id && mode !== "edit") {
+        const me = nextCorretores.find((item) => item.id === session.id);
+        if (me?.comissaoPercentual != null) {
+          setForm((current) =>
+            current.percentualCorretor
+              ? current
+              : {
+                  ...current,
+                  percentualCorretor: String(Number(me.comissaoPercentual)),
+                },
+          );
+        }
+      }
       setConstrutoras(nextConstrutoras);
       setEmpreendimentos(nextEmpreendimentos);
     } catch (err) {
@@ -321,7 +334,7 @@ export function ComissaoLancamentoDialog({
     } finally {
       setLoadingCatalogs(false);
     }
-  }, []);
+  }, [isSolo, mode, session?.id]);
 
   useEffect(() => {
     if (!open) {
@@ -899,7 +912,27 @@ export function ComissaoLancamentoDialog({
                         id: item.id,
                         label: corretorLabel(item),
                       }))}
-                      onChange={(id) => setField("corretorId", id)}
+                      onChange={(id) => {
+                        const pessoa = corretores.find((item) => item.id === id);
+                        setForm((current) => ({
+                          ...current,
+                          corretorId: id,
+                          ...(pessoa?.comissaoPercentual != null
+                            ? {
+                                percentualCorretor: String(
+                                  Number(pessoa.comissaoPercentual),
+                                ),
+                              }
+                            : {}),
+                          ...(pessoa?.gerente?.comissaoPercentual != null
+                            ? {
+                                percentualGerente: String(
+                                  Number(pessoa.gerente.comissaoPercentual),
+                                ),
+                              }
+                            : {}),
+                        }));
+                      }}
                       placeholder="Selecione o corretor"
                       searchPlaceholder="Pesquisar corretor…"
                       emptyLabel="Nenhum corretor cadastrado"
