@@ -69,6 +69,7 @@ export interface AuthUser {
   whatsapp?: string | null;
   cargo?: string | null;
   creci?: string | null;
+  codigo?: string | null;
   notifyEmail?: string | null;
   creciStatus?: string | null;
   avatar?: string | null;

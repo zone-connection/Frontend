@@ -2023,13 +2023,15 @@ function VendasTodosPanel({
 function erroLinhaVenda(linha: {
   lead: string;
   corretor: string;
+  identificador: string;
   dataVenda: string;
   construtora: string;
   empreendimento: string;
   vgv: number;
 }) {
   if (!linha.lead) return "Lead obrigatório";
-  if (!linha.corretor) return "Corretor obrigatório";
+  if (!linha.corretor) return "Nome do usuário obrigatório";
+  if (!/^USR\d+$/i.test(linha.identificador.trim())) return "Identificador obrigatório (USR01)";
   if (!linha.dataVenda) return "Data de venda inválida";
   if (!linha.construtora) return "Construtora obrigatória";
   if (!linha.empreendimento) return "Empreendimento obrigatório";
@@ -2144,7 +2146,8 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
                   <thead>
                     <tr className="bg-[#079ed4]/10 text-left text-[#075a82]">
                       <th className="px-3 py-2 font-medium">Lead</th>
-                      <th className="px-3 py-2 font-medium">Corretor</th>
+                      <th className="px-3 py-2 font-medium">Nome do usuário</th>
+                      <th className="px-3 py-2 font-medium">Identificador</th>
                       <th className="px-3 py-2 font-medium">Equipe</th>
                       <th className="px-3 py-2 font-medium">Data de venda</th>
                       <th className="px-3 py-2 font-medium">Construtora</th>
@@ -2156,6 +2159,7 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
                     <tr className="border-t">
                       <td className="px-3 py-2.5">Eduardo Cliente</td>
                       <td className="px-3 py-2.5">Marina Alves</td>
+                      <td className="px-3 py-2.5">USR01</td>
                       <td className="px-3 py-2.5">Equipe Centro</td>
                       <td className="px-3 py-2.5 tabular-nums">24/11/2026</td>
                       <td className="px-3 py-2.5">Construtora Alfa</td>
@@ -2174,11 +2178,11 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
               <ul className="space-y-3 px-4 py-3 text-muted-foreground">
                 <li className="flex gap-2">
                   <Check className="mt-0.5 size-4 shrink-0 text-[#079ed4]" />
-                  <span>Lead, corretor, data de venda, construtora, empreendimento e VGV são obrigatórios. Equipe é opcional.</span>
+                  <span>Lead, nome do usuário, identificador, data de venda, construtora, empreendimento e VGV são obrigatórios. Equipe é opcional.</span>
                 </li>
                 <li className="flex gap-2">
                   <Users className="mt-0.5 size-4 shrink-0 text-[#079ed4]" />
-                  <span>Lead, corretor, construtora e empreendimento são criados se ainda não existirem. O lead entra no funil como cliente aprovado e vendido.</span>
+                  <span>A venda vincula pelo identificador (USR01), não pelo nome. Usuário e equipe precisam já existir. Construtora e empreendimento são criados se faltarem.</span>
                 </li>
                 <li className="flex gap-2">
                   <Building2 className="mt-0.5 size-4 shrink-0 text-[#079ed4]" />
@@ -2219,7 +2223,7 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
             <DialogTitle>Confirmar importação</DialogTitle>
             <DialogDescription>
               {arquivo ? `Arquivo: ${arquivo}. ` : ""}
-              Formato: Lead, Corretor, Equipe, Data de venda, Construtora, Empreendimento e VGV.
+              Formato: Lead, Nome do usuário, Identificador, Equipe, Data de venda, Construtora, Empreendimento e VGV.
             </DialogDescription>
           </DialogHeader>
           <p className="text-xs text-muted-foreground">
@@ -2231,7 +2235,8 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
                 <tr className="border-b text-left text-muted-foreground">
                   <th className="p-2 font-medium">#</th>
                   <th className="p-2 font-medium">Lead</th>
-                  <th className="p-2 font-medium">Corretor</th>
+                  <th className="p-2 font-medium">Nome do usuário</th>
+                  <th className="p-2 font-medium">Identificador</th>
                   <th className="p-2 font-medium">Equipe</th>
                   <th className="p-2 font-medium">Data</th>
                   <th className="p-2 font-medium">Construtora</th>
@@ -2248,6 +2253,7 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
                       <td className="p-2 tabular-nums text-muted-foreground">{index + 1}</td>
                       <td className="p-2">{linha.lead || "—"}</td>
                       <td className="p-2">{linha.corretor || "—"}</td>
+                      <td className="p-2">{linha.identificador || "—"}</td>
                       <td className="p-2">{linha.equipe || "—"}</td>
                       <td className="p-2 tabular-nums">{dataBr(linha.dataVenda)}</td>
                       <td className="p-2">{linha.construtora || "—"}</td>
