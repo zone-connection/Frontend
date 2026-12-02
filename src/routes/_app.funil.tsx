@@ -460,10 +460,10 @@ const FUNIL_FILTER =
 const FUNIL_FILTER_ON = "border-primary/50 bg-primary/10 text-primary";
 
 function rotuloProposta(item: Proposta) {
+  const cliente = item.lead?.nome?.trim() || item.clienteNome?.trim() || "Sem cliente";
   const empreendimento = item.empreendimento?.nome?.trim() || "Sem empreendimento";
-  const lead = item.lead?.nome?.trim() || item.clienteNome?.trim() || "Sem lead";
-  const unidade = item.unidade?.trim() || "Sem unidade";
-  return `${empreendimento} · ${lead} · ${unidade}`;
+  const construtora = item.construtora?.nome?.trim() || "Sem construtora";
+  return `${cliente} · ${empreendimento} · ${construtora}`;
 }
 
 export const Route = createFileRoute("/_app/funil")({
@@ -2938,7 +2938,7 @@ export function ComercialFunilBoard({
                   <SelectContent>
                     {propostasDiretas.map((item) => (
                       <SelectItem key={item.id} value={item.id}>
-                        {item.codigo} · {item.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                        {rotuloProposta(item)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -3074,7 +3074,7 @@ export function ComercialFunilBoard({
                           {propostasDiretas.map((item) => (
                             <CommandItem
                               key={item.id}
-                              value={`${item.empreendimento?.nome ?? ""} ${item.lead?.nome ?? item.clienteNome} ${item.unidade ?? ""} ${item.codigo}`}
+                              value={`${item.clienteNome ?? ""} ${item.lead?.nome ?? ""} ${item.empreendimento?.nome ?? ""} ${item.construtora?.nome ?? ""}`}
                               onSelect={() => {
                                 setPropostaId(item.id);
                                 setPropostaPickerOpen(false);

@@ -3596,11 +3596,9 @@ function DocumentacaoPage() {
                           .map((item) => (
                             <SelectItem key={item.id} value={item.id}>
                               {[
-                                item.codigo,
                                 item.clienteNome,
-                                item.construtora?.nome,
                                 item.empreendimento?.nome,
-                                item.unidade?.trim(),
+                                item.construtora?.nome,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}

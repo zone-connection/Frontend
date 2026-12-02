@@ -126,7 +126,7 @@ export function DocumentacaoPropostaPainel({
           <SelectContent>
             {lista.map((item) => (
               <SelectItem key={item.id} value={item.id}>
-                {item.codigo} · {brl(propostaValorLiquido(item))}
+                {[item.clienteNome, item.empreendimento?.nome, item.construtora?.nome].filter(Boolean).join(" · ")}
               </SelectItem>
             ))}
           </SelectContent>
