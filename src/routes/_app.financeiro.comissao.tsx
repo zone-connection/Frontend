@@ -499,7 +499,13 @@ function Page() {
                 ? "Recebidas"
                 : commissionValueLabel
           }
-          value={kpis.total}
+          value={
+            recebimento === "recebidas"
+              ? kpis.paid
+              : recebimento === "nao_recebidas" || !isFinanceTeam
+                ? kpis.pending + kpis.released
+                : kpis.total
+          }
           icon={Percent}
           variant="dash"
           tone="emerald"
