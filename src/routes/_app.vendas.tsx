@@ -1593,7 +1593,7 @@ function VendasDocumentacaoPage() {
               <Badge variant="outline">Venda em · {dateBr(fluxo.dataVenda) || "—"}</Badge>
               {propostaAceita ? (
                 <Badge className="border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                  Proposta aceita · {propostaAceita.codigo} · {brl(propostaAceita.valor)}
+                  Proposta aceita · {propostaAceita.clienteNome} · {brl(propostaAceita.valor)}
                 </Badge>
               ) : (
                 <Badge variant="outline">Sem proposta aceita</Badge>

@@ -1637,7 +1637,6 @@ export function PropostasPage() {
                 return false;
               if (!q) return true;
               const hay = [
-                p.codigo,
                 p.clienteNome,
                 p.clienteTelefone,
                 p.empreendimento?.nome,
@@ -2715,7 +2714,6 @@ export function PropostasPage() {
         <Table className="[&_th]:px-4 [&_td]:px-4 [&_th]:text-[11px] [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
           <TableHeader>
             <TableRow>
-              <TableHead>Código</TableHead>
               <TableHead>Cliente</TableHead>
               <TableHead>Empreendimento</TableHead>
               <TableHead>Vínculos</TableHead>
@@ -2729,11 +2727,11 @@ export function PropostasPage() {
           </TableHeader>
           <TableBody>
             {showPropostaSkeleton ? (
-              <SkeletonTableRows rows={8} cols={10} />
+              <SkeletonTableRows rows={8} cols={9} />
             ) : sortedRows.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={10}
+                  colSpan={9}
                   className="h-24 text-center text-sm text-muted-foreground"
                 >
                   Nenhuma proposta para os filtros selecionados.
@@ -2754,19 +2752,12 @@ export function PropostasPage() {
                   const complemento = [imovel?.bairro, imovel?.cidade]
                     .filter(Boolean)
                     .join(" · ");
-                  const codigo = `PROP-${new Date(p.createdAt).getFullYear()}-${p.id
-                    .replace(/-/g, "")
-                    .slice(0, 4)
-                    .toUpperCase()}`;
                   return (
                     <TableRow
                       key={linha.id}
                       className="cursor-pointer hover:bg-muted/40"
                       onClick={() => void abrirPropostaUsado(p)}
                     >
-                      <TableCell className="font-mono text-xs font-medium">
-                        {codigo}
-                      </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <Avatar className="h-8 w-8">
@@ -2904,9 +2895,6 @@ export function PropostasPage() {
                   className="cursor-pointer hover:bg-muted/40"
                   onClick={() => setSelected(p)}
                 >
-                  <TableCell className="font-mono text-xs font-medium">
-                    {p.codigo}
-                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-3">
                       <Avatar className="h-8 w-8">
