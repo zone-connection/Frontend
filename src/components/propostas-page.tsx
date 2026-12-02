@@ -1905,7 +1905,13 @@ export function PropostasPage() {
     setResponsaveisUsado(responsaveis);
   }
 
-  async function interessadoDaPessoa(pessoa: ApiLead) {
+  async function interessadoDaPessoa(pessoa: {
+    nome: string;
+    telefone?: string | null;
+    email?: string | null;
+    cidade?: string | null;
+    bairro?: string | null;
+  }) {
     const digitos = (value: string) => value.replace(/\D/g, "");
     const telefone = digitos(pessoa.telefone);
     const nome = pessoa.nome.trim().toLocaleLowerCase("pt-BR");
@@ -2025,17 +2031,12 @@ export function PropostasPage() {
       toast.error("Selecione o responsável.");
       return;
     }
-    const pessoa = contatosProposta.find((item) => item.id === usadoForm.leadId);
-    if (!pessoa) {
-      setUsadoSecao("proponente");
-      toast.error("Selecione o lead.");
-      return;
-    }
     if (usadoForm.nome.trim().length < 2) {
       setUsadoSecao("proponente");
       toast.error("Informe o nome do proponente.");
       return;
     }
+    const pessoa = contatosProposta.find((item) => item.id === usadoForm.leadId);
     if (valor == null || valor <= 0) {
       setUsadoSecao("valores");
       toast.error("Informe o valor total do imóvel.");
@@ -2044,10 +2045,11 @@ export function PropostasPage() {
     setUsadoSaving(true);
     try {
       const interessadoId = await interessadoDaPessoa({
-        ...pessoa,
         nome: usadoForm.nome.trim(),
-        telefone: usadoForm.telefone || pessoa.telefone,
-        email: usadoForm.email || pessoa.email,
+        telefone: usadoForm.telefone || pessoa?.telefone,
+        email: usadoForm.email || pessoa?.email,
+        cidade: usadoForm.cidade || pessoa?.cidade,
+        bairro: usadoForm.bairro || pessoa?.bairro,
       });
       const {
         vendaId: _venda,
@@ -4761,7 +4763,7 @@ export function PropostasPage() {
               <FormSection title="Proponente">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label>Lead *</Label>
+                    <Label>Lead</Label>
                     <Select
                       value={usadoForm.leadId || undefined}
                       onValueChange={(leadId) => {
@@ -4790,7 +4792,7 @@ export function PropostasPage() {
                       }}
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="Selecione o lead" />
+                        <SelectValue placeholder="Opcional" />
                       </SelectTrigger>
                       <SelectContent>
                         {contatosProposta.map((item) => (
