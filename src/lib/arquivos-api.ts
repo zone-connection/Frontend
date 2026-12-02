@@ -109,6 +109,7 @@ export async function uploadArquivo(params: {
   nome: string;
   categoria: ArquivoCategoria;
   tagIds: string[];
+  titular?: "proponente" | "conjuge";
   extraEntityType?: ArquivoVinculoTipo;
   extraEntityId?: string;
 }) {
@@ -119,6 +120,7 @@ export async function uploadArquivo(params: {
   data.append("nome", params.nome);
   data.append("categoria", params.categoria);
   data.append("tagIds", JSON.stringify(params.tagIds));
+  if (params.titular) data.append("titular", params.titular);
   if (params.extraEntityType && params.extraEntityId) {
     data.append("extraEntityType", params.extraEntityType);
     data.append("extraEntityId", params.extraEntityId);
