@@ -2277,6 +2277,14 @@ function DashboardCorretorView() {
               format="number"
               variant="dash"
             />
+            <FinanceKpiCard
+              label="VGV do mês"
+              value={summary.documentacao.vgvVendidoMes}
+              icon={Banknote}
+              tone="teal"
+              format="money"
+              variant="dash"
+            />
           </div>
         </PagePanel>
         ) : null}
