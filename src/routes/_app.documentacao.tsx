@@ -677,6 +677,8 @@ function DocumentacaoPage() {
     useState<DocCampoData>("createdAt");
   const [filterDataDe, setFilterDataDe] = useState("");
   const [filterDataAte, setFilterDataAte] = useState("");
+  const [filterVendaDe, setFilterVendaDe] = useState("");
+  const [filterVendaAte, setFilterVendaAte] = useState("");
   const [filterSomenteVgv, setFilterSomenteVgv] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -1013,6 +1015,12 @@ function DocumentacaoPage() {
   const filteredItems = useMemo(() => {
     return items.filter((doc) => {
       if (!matchesDocMeta(doc)) return false;
+      if (filterVendaDe || filterVendaAte) {
+        const venda = toDateInput(doc.dataVenda);
+        if (!venda) return false;
+        if (filterVendaDe && venda < filterVendaDe) return false;
+        if (filterVendaAte && venda > filterVendaAte) return false;
+      }
       if (filterSomenteVgv) {
         if (!isStatusVendido(doc.status2) || doc.vgv == null) return false;
         return dayInRange(docVendaDay(doc), periodRange);
@@ -1023,11 +1031,19 @@ function DocumentacaoPage() {
       if (filterCampoData !== "createdAt") {
         // Com "todo o período", Data por Análise/Venda ainda restringe
         // às fichas que têm essa data preenchida.
-        return Boolean(docDateDay(doc, filterCampoData));
+        if (!docDateDay(doc, filterCampoData)) return false;
       }
       return true;
     });
-  }, [items, matchesDocMeta, periodRange, filterCampoData, filterSomenteVgv]);
+  }, [
+    items,
+    matchesDocMeta,
+    periodRange,
+    filterCampoData,
+    filterSomenteVgv,
+    filterVendaDe,
+    filterVendaAte,
+  ]);
 
   const vgvVendidoNoPeriodo = useMemo(() => {
     return items
@@ -1106,6 +1122,7 @@ function DocumentacaoPage() {
     if (filterEmpreendimentoId !== "__all__") n += 1;
     if (filterCorretorId !== "__all__") n += 1;
     if (filterGerenteId !== "__all__") n += 1;
+    if (filterVendaDe || filterVendaAte) n += 1;
     return n;
   }, [
     filterStatus1,
@@ -1116,6 +1133,8 @@ function DocumentacaoPage() {
     filterEmpreendimentoId,
     filterCorretorId,
     filterGerenteId,
+    filterVendaDe,
+    filterVendaAte,
   ]);
 
   const activeFilterChips = useMemo(() => {
@@ -1147,6 +1166,18 @@ function DocumentacaoPage() {
         id: "campo-data",
         label: `Só com data de ${campo.toLowerCase()}`,
         onClear: () => setFilterCampoData("createdAt"),
+      });
+    }
+    if (filterVendaDe || filterVendaAte) {
+      const de = filterVendaDe ? formatDayBr(filterVendaDe) : "…";
+      const ate = filterVendaAte ? formatDayBr(filterVendaAte) : "…";
+      chips.push({
+        id: "data-venda",
+        label: `Venda: ${de} – ${ate}`,
+        onClear: () => {
+          setFilterVendaDe("");
+          setFilterVendaAte("");
+        },
       });
     }
     if (filterSomenteVgv) {
@@ -1235,6 +1266,8 @@ function DocumentacaoPage() {
     filterCampoData,
     filterDataDe,
     filterDataAte,
+    filterVendaDe,
+    filterVendaAte,
     filterSomenteVgv,
     filterStatus1,
     filterStatus2,
@@ -1268,6 +1301,8 @@ function DocumentacaoPage() {
     setFilterCampoData("createdAt");
     setFilterDataDe("");
     setFilterDataAte("");
+    setFilterVendaDe("");
+    setFilterVendaAte("");
     setFilterSomenteVgv(false);
     void navigate({ to: "/documentacao", search: {}, replace: true });
   }
@@ -2428,6 +2463,28 @@ function DocumentacaoPage() {
                             </div>
                           </>
                         ) : null}
+                        <div className="space-y-1.5">
+                          <Label className="text-xs text-muted-foreground">
+                            Venda de
+                          </Label>
+                          <Input
+                            type="date"
+                            value={filterVendaDe}
+                            onChange={(e) => setFilterVendaDe(e.target.value)}
+                            className={FILTER_CONTROL}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs text-muted-foreground">
+                            Venda até
+                          </Label>
+                          <Input
+                            type="date"
+                            value={filterVendaAte}
+                            onChange={(e) => setFilterVendaAte(e.target.value)}
+                            className={FILTER_CONTROL}
+                          />
+                        </div>
                       </div>
                     </div>
                     <div className="space-y-2.5">
