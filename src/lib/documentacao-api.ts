@@ -162,8 +162,9 @@ export type DocumentacaoCorretor = {
   name: string;
   role: string;
   cor: string | null;
+  comissaoPercentual?: number | null;
   gerenteId: string | null;
-  gerente: { id: string; name: string } | null;
+  gerente: { id: string; name: string; comissaoPercentual?: number | null } | null;
 };
 
 export async function fetchDocumentacaoCorretores(): Promise<
