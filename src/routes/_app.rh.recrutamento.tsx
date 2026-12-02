@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DocumentosPanel } from "@/components/documentos-panel";
 import { ApiError } from "@/lib/api";
 import {
   converterCandidato,
@@ -143,6 +144,15 @@ function Page() {
             {ficha.creci ? ` · CRECI ${ficha.creci}` : ""}
           </p>
           <p className="mt-2 text-sm">{ficha.experiencia}</p>
+          <div className="mt-4">
+            <DocumentosPanel
+              entityType="rh_candidato"
+              entityId={ficha.id}
+              title="Documentos do candidato"
+              allowUpload
+              embedded
+            />
+          </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
               type="button"
