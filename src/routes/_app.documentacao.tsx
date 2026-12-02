@@ -75,6 +75,7 @@ import {
 } from "@/lib/money-input";
 import { getSession } from "@/lib/auth";
 import { canViewTeamData, isCorretorLike } from "@/lib/permissions";
+import { canUserAction } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -608,13 +609,25 @@ function DocumentacaoPage() {
   const isGerente = user?.role === "gerente";
   const canOwnCarteira = isAdmin || isGerente;
 
+  const docPermitido = (verb: "view" | "create" | "edit" | "delete") =>
+    Boolean(
+      user &&
+        canUserAction(
+          user.role,
+          user.permissions,
+          `documentacao.${verb}`,
+          user.tenant?.plano,
+        ),
+    );
   const canCreateDoc =
     user?.role === "admin" ||
     user?.role === "analista" ||
     user?.role === "gerente" ||
-    user?.role === "treinee";
-  const canMutateDocs = user?.role === "admin" || user?.role === "analista";
-  const canEditDocs = canMutateDocs || user?.role === "gerente";
+    user?.role === "treinee" ||
+    docPermitido("create");
+  const canMutateDocs =
+    user?.role === "admin" || user?.role === "analista" || docPermitido("delete");
+  const canEditDocs = canMutateDocs || user?.role === "gerente" || docPermitido("edit");
   const { assignees, leads, requestLeads } = useLeads();
   const {
     documentacaoFontes,
@@ -1313,7 +1326,7 @@ function DocumentacaoPage() {
     } else if (user?.role === "gerente") {
       base.gerenteId = user.id;
     }
-    if (!isSolo && (user?.role === "gerente" || user?.role === "treinee")) {
+    if (!isSolo && user && (user.role === "gerente" || isCorretorLike(user.role))) {
       base.corretorId = user.id;
       if (!base.gerenteId) {
         base.gerenteId = gerenteIdOfCorretor(user.id);
