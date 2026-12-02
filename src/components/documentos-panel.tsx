@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -123,9 +123,11 @@ export function DocumentosPanel({
   const [open, setOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [nome, setNome] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
+  const [conjuge, setConjuge] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [newTag, setNewTag] = useState("");
   const [email, setEmail] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -179,43 +181,79 @@ export function DocumentosPanel({
     );
   }, [items, filterTag]);
 
-  function pickFile(next: File | null) {
-    setFile(next);
-    if (next && !nome.trim()) {
-      setNome(next.name.replace(/\.[^.]+$/, ""));
+  const ehConjuge = (item: ArquivoDocumento) =>
+    item.tags.some((tag) => {
+      const nome = tag.nome
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      return nome === "conjuge";
+    });
+  const tagsManuais = tags.filter(
+    (tag) =>
+      tag.nome
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase() !== "conjuge",
+  );
+  const docsProponente = visible.filter((item) => !ehConjuge(item));
+  const docsConjuge = visible.filter((item) => ehConjuge(item));
+  const docsOrdenados = [...docsProponente, ...docsConjuge];
+
+  function pickFiles(list: FileList | File[] | null) {
+    const next = Array.from(list ?? []);
+    if (next.length === 0) return;
+    setFiles(next);
+    if (next.length === 1 && !nome.trim()) {
+      setNome(next[0].name.replace(/\.[^.]+$/, ""));
     }
+    if (next.length > 1) setNome("");
   }
 
   async function enviar() {
-    if (!file) {
-      toast.error("Selecione um arquivo.");
-      return;
-    }
-    if (tagIds.length === 0) {
-      toast.error("Selecione pelo menos uma tag.");
+    if (files.length === 0) {
+      toast.error("Selecione um ou mais arquivos.");
       return;
     }
     setBusy(true);
+    let enviados = 0;
     try {
-      await uploadArquivo({
-        file,
-        entityType,
-        entityId,
-        nome: nome.trim() || file.name.replace(/\.[^.]+$/, ""),
-        categoria,
-        tagIds,
-        extraEntityType: extraVinculo?.entityType,
-        extraEntityId: extraVinculo?.entityId,
-      });
-      toast.success("Documento enviado.");
+      for (const file of files) {
+        await uploadArquivo({
+          file,
+          entityType,
+          entityId,
+          nome:
+            files.length === 1
+              ? nome.trim() || file.name.replace(/\.[^.]+$/, "")
+              : file.name.replace(/\.[^.]+$/, ""),
+          categoria,
+          tagIds,
+          titular: conjuge ? "conjuge" : "proponente",
+          extraEntityType: extraVinculo?.entityType,
+          extraEntityId: extraVinculo?.entityId,
+        });
+        enviados += 1;
+      }
+      toast.success(
+        enviados === 1 ? "Documento enviado." : `${enviados} documentos enviados.`,
+      );
       onActivity?.();
       setOpen(false);
-      setFile(null);
+      setFiles([]);
       setNome("");
       setTagIds([]);
+      setConjuge(false);
       await load();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Falha no envio.");
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : enviados > 0
+            ? `${enviados} enviado(s). Os demais falharam.`
+            : "Falha no envio.",
+      );
+      if (enviados > 0) await load();
     } finally {
       setBusy(false);
     }
@@ -405,13 +443,24 @@ export function DocumentosPanel({
           <p className="text-sm font-medium text-[#0B3148]">Nenhum arquivo nesta seção</p>
           <p className="text-xs text-[#5C6B76]">
             {allowUpload
-              ? "Envie o arquivo e marque as tags do documento."
+              ? "Arraste vários arquivos. A tag é opcional."
               : "Os arquivos cadastrados no processo aparecem aqui."}
           </p>
         </div>
       ) : (
         <ul className="divide-y divide-[#E6EDF2] overflow-hidden rounded-2xl border border-[#E2E8EC]">
-          {visible.map((item) => (
+          {docsOrdenados.map((item, index) => (
+            <Fragment key={item.id}>
+            {docsConjuge.length > 0 && index === 0 ? (
+              <li key="grupo-proponente" className="bg-[#F7FBFD] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[#079ED4]">
+                Proponente
+              </li>
+            ) : null}
+            {docsConjuge.length > 0 && index === docsProponente.length ? (
+              <li key="grupo-conjuge" className="bg-[#F7FBFD] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[#079ED4]">
+                Cônjuge
+              </li>
+            ) : null}
             <li key={item.id} className="bg-white px-3 py-3 transition hover:bg-[#F3FAFD]">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3">
@@ -482,7 +531,7 @@ export function DocumentosPanel({
               </div>
               {editId === item.id ? (
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#E6EDF2] pt-3">
-                  {tags.map((tag) => {
+                  {tagsManuais.map((tag) => {
                     const on = item.tags.some((t) => t.id === tag.id);
                     return (
                       <TagChip
@@ -502,6 +551,7 @@ export function DocumentosPanel({
                 </div>
               ) : null}
             </li>
+            </Fragment>
           ))}
         </ul>
       )}
@@ -548,14 +598,15 @@ export function DocumentosPanel({
         onOpenChange={(next) => {
           setOpen(next);
           if (!next) {
-            setFile(null);
+            setFiles([]);
             setNome("");
             setTagIds([]);
+            setConjuge(false);
           }
         }}
         icon={<Upload className="h-5 w-5" />}
         title="Enviar arquivo"
-        description="PDF ou imagem (JPG, PNG, WEBP ou GIF), até 5 MB. Escolha as tags do documento."
+        description="PDF ou imagem, até 5 MB cada. Vários arquivos de uma vez. A tag é opcional."
         footer={
           <FormDialogActions hint="As tags ajudam o gerente a identificar o que falta.">
             <Button
@@ -586,36 +637,68 @@ export function DocumentosPanel({
             <input
               ref={fileRef}
               type="file"
+              multiple
               accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
               className="hidden"
-              onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                pickFiles(e.target.files);
+                e.target.value = "";
+              }}
             />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-primary/30 bg-primary/[0.04] px-4 py-8 text-center transition hover:border-primary/50 hover:bg-primary/[0.07]"
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                pickFiles(e.dataTransfer.files);
+              }}
+              className={cn(
+                "flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-8 text-center transition",
+                dragOver
+                  ? "border-primary bg-primary/10"
+                  : "border-primary/30 bg-primary/[0.04] hover:border-primary/50 hover:bg-primary/[0.07]",
+              )}
             >
               <span className="flex size-11 items-center justify-center rounded-2xl border border-primary/20 bg-white text-primary shadow-sm dark:bg-[#1c2430]">
                 <Upload className="h-5 w-5" />
               </span>
-              {file ? (
+              {files.length > 0 ? (
                 <>
-                  <p className="text-sm font-medium">{file.name}</p>
+                  <p className="text-sm font-medium">
+                    {files.length === 1
+                      ? files[0].name
+                      : `${files.length} arquivos selecionados`}
+                  </p>
                   <p className="text-xs text-muted-foreground">
-                    {formatBytes(file.size)} · clique para trocar
+                    {formatBytes(files.reduce((sum, item) => sum + item.size, 0))} · clique ou arraste para trocar
                   </p>
                 </>
               ) : (
                 <>
                   <p className="text-sm font-medium">
-                    Clique para escolher o arquivo
+                    Arraste os arquivos ou clique para selecionar
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Ou selecione o arquivo no computador
+                    Vários PDFs ou imagens de uma vez
                   </p>
                 </>
               )}
             </button>
+            <Button
+              type="button"
+              variant={conjuge ? "default" : "outline"}
+              className="w-full"
+              onClick={() => setConjuge((atual) => !atual)}
+            >
+              {conjuge ? "Documentação do cônjuge ligada" : "Ativar documentação do cônjuge"}
+            </Button>
+            {files.length <= 1 ? (
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">Nome do documento</Label>
               <Input
@@ -624,14 +707,15 @@ export function DocumentosPanel({
                 placeholder="Ex.: RG frente e verso"
               />
             </div>
+            ) : null}
           </FormSection>
           <FormSection
             icon={<Tags className="h-4 w-4" />}
             title="Tags"
-            description="Obrigatório. Marque o tipo do documento."
+            description="Opcional. Marque o tipo do documento se quiser."
           >
             <div className="flex flex-wrap gap-1.5">
-              {tags.map((tag) => (
+              {tagsManuais.map((tag) => (
                 <TagChip
                   key={tag.id}
                   active={tagIds.includes(tag.id)}
