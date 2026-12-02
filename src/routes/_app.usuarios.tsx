@@ -1347,20 +1347,33 @@ function Usuarios() {
       </div>
 
       <Card className="min-w-0 overflow-hidden rounded-2xl">
-        {canSelectUsers && selectedIds.length > 0 ? (
-          <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
+        {canSelectUsers ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2">
             <p className="text-sm text-muted-foreground">
-              {selectedIds.length} selecionado(s)
+              {selectedIds.length > 0
+                ? `${selectedIds.length} selecionado(s)`
+                : "Marque os usuários para excluir, ou abra todos os identificadores."}
             </p>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={() => setBulkDeleteOpen(true)}
-            >
-              <Trash2 className="mr-1.5 size-3.5" />
-              Excluir selecionados
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCodigosOpen(true)}
+              >
+                Ver identificadores
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={selectedIds.length === 0}
+                onClick={() => setBulkDeleteOpen(true)}
+              >
+                <Trash2 className="mr-1.5 size-3.5" />
+                Excluir selecionados
+              </Button>
+            </div>
           </div>
         ) : null}
         <Table
@@ -2538,7 +2551,7 @@ function Usuarios() {
                 toast.success("Identificadores copiados.");
               }}
             >
-              Copiar
+              Copiar todos
             </Button>
           </DialogFooter>
         </DialogContent>
