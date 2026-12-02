@@ -1,10 +1,11 @@
 import * as XLSX from "xlsx";
 
-const COLUNAS = ["Lead", "Corretor", "Equipe", "Data de venda", "Construtora", "Empreendimento", "VGV"] as const;
+const COLUNAS = ["Lead", "Nome do usuário", "Identificador", "Equipe", "Data de venda", "Construtora", "Empreendimento", "VGV"] as const;
 
 export type LinhaVendaPlanilha = {
   lead: string;
   corretor: string;
+  identificador: string;
   equipe: string;
   dataVenda: string;
   construtora: string;
@@ -44,7 +45,7 @@ function vgvInteiro(value: unknown) {
 export function baixarModeloVendas() {
   const sheet = XLSX.utils.aoa_to_sheet([
     [...COLUNAS],
-    ["Eduardo Cliente", "Marina Alves", "Equipe Centro", "24/11/2026", "Construtora Alfa", "Residencial Vida", 250000],
+    ["Eduardo Cliente", "Marina Alves", "USR01", "Equipe Centro", "24/11/2026", "Construtora Alfa", "Residencial Vida", 250000],
   ]);
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "Vendas");
@@ -62,7 +63,8 @@ export async function lerPlanilhaVendas(file: File): Promise<LinhaVendaPlanilha[
       for (const [key, value] of Object.entries(row)) by.set(norm(key), value);
       return {
         lead: String(by.get("lead") ?? by.get("cliente") ?? "").trim(),
-        corretor: String(by.get("corretor") ?? "").trim(),
+        corretor: String(by.get("nome do usuario") ?? by.get("corretor") ?? "").trim(),
+        identificador: String(by.get("identificador") ?? by.get("codigo") ?? "").trim().toUpperCase(),
         equipe: String(by.get("equipe") ?? "").trim(),
         dataVenda: dataIso(by.get("data de venda") ?? by.get("data venda")),
         construtora: String(by.get("construtora") ?? "").trim(),

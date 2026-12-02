@@ -319,6 +319,13 @@ function Perfil() {
               </p>
             </div>
             <div className="space-y-1.5">
+              <Label>Código</Label>
+              <Input value={user?.codigo ?? ""} disabled readOnly placeholder="USR01" />
+              <p className="text-xs text-muted-foreground">
+                Gerado pelo sistema. Não pode ser alterado nem apagado. Use na coluna Corretor da planilha de vendas.
+              </p>
+            </div>
+            <div className="space-y-1.5">
               <Label>Cargo</Label>
               <Input defaultValue={user?.cargo ?? ""} />
             </div>

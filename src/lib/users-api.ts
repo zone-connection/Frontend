@@ -101,6 +101,7 @@ export type ApiUser = {
   dataNascimento: string | null;
   cargo: string | null;
   creci: string | null;
+  codigo?: string | null;
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;

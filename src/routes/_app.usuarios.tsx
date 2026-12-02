@@ -612,7 +612,7 @@ function Usuarios() {
     return users.filter((u) => {
       if (q) {
         const hay =
-          `${u.name} ${u.email} ${u.phone ?? ""} ${u.cargo ?? ""} ${u.creci ?? ""}`.toLowerCase();
+          `${u.name} ${u.email} ${u.phone ?? ""} ${u.cargo ?? ""} ${u.creci ?? ""} ${u.codigo ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       if (roleFilter !== "all" && u.role !== roleFilter) return false;
@@ -1221,7 +1221,7 @@ function Usuarios() {
         <div className="relative min-w-0 flex-1">
           <Search className={FILTER_SEARCH_ICON} />
           <Input
-            placeholder="Buscar por nome, e-mail, telefone ou CRECI..."
+            placeholder="Buscar por nome, e-mail, telefone, CRECI ou código..."
             className={cn("pl-9 h-9", FILTER_CONTROL)}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -1332,11 +1332,18 @@ function Usuarios() {
                           {initials(u.name)}
                         </AvatarFallback>
                       </Avatar>
-                      <span
-                        className="table-person-name min-w-0 truncate text-sm"
-                        title={u.name}
-                      >
-                        {u.name}
+                      <span className="min-w-0">
+                        <span
+                          className="table-person-name block min-w-0 truncate text-sm"
+                          title={u.name}
+                        >
+                          {u.name}
+                        </span>
+                        {u.codigo ? (
+                          <span className="block truncate text-[11px] font-medium text-muted-foreground">
+                            {u.codigo}
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                   </TableCell>
@@ -2077,6 +2084,7 @@ function Usuarios() {
                     label="Nascimento"
                     value={formatBirthDate(detail.dataNascimento)}
                   />
+                  <DetailField label="Código" value={detail.codigo || "—"} />
                   <DetailField label="Cargo" value={detail.cargo || "—"} />
                   <DetailField label="CRECI" value={detail.creci || "—"} />
                   <DetailField

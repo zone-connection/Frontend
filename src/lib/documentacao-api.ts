@@ -188,6 +188,7 @@ export async function abrirFichaGuiada(input: {
 export async function importarVendasPlanilha(linhas: {
   lead: string;
   corretor: string;
+  identificador: string;
   equipe?: string;
   dataVenda: string;
   construtora: string;
