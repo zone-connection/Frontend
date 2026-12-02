@@ -187,9 +187,20 @@ function Page() {
 
   async function save() {
     if (!selected || !draft) return;
+    const permissions: UserPermissions = {
+      modules: { ...draft.modules },
+      actions: { ...draft.actions },
+    };
+    for (const mod of PERMISSION_MODULES) {
+      if (permissions.modules[mod.key] !== true) continue;
+      for (const verb of ["view", "create", "edit", "delete"] as const) {
+        const key = `${mod.key}.${verb}`;
+        if (permissions.actions[key] !== false) permissions.actions[key] = true;
+      }
+    }
     setSaving(true);
     try {
-      const updated = await updateUser(selected.id, { permissions: draft });
+      const updated = await updateUser(selected.id, { permissions });
       setUsers((prev) =>
         prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)),
       );
