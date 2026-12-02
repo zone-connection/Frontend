@@ -11,7 +11,8 @@ export type ArquivoVinculoTipo =
   | "proposta"
   | "processo"
   | "financeiro_titulo"
-  | "financeiro_comissao";
+  | "financeiro_comissao"
+  | "rh_candidato";
 
 export type ArquivoCategoria = "ficha" | "proposta" | "outro";
 
