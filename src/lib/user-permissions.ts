@@ -533,6 +533,20 @@ export function defaultsFromRole(
     "muralChaves.identificador": role === "admin" || role === "super_admin",
   };
 
+  for (const item of PERMISSION_MODULES) {
+    if (modules[item.key] !== true) continue;
+    const view = `${item.key}.view`;
+    const create = `${item.key}.create`;
+    const edit = `${item.key}.edit`;
+    const remove = `${item.key}.delete`;
+    if (actions[view] === undefined) actions[view] = true;
+    if (actions[create] === undefined) actions[create] = true;
+    if (actions[edit] === undefined) actions[edit] = true;
+    if (actions[remove] === undefined) {
+      actions[remove] = role === "admin" || role === "super_admin";
+    }
+  }
+
   return { modules, actions };
 }
 
@@ -604,6 +618,27 @@ export function canUserAction(
   plano?: string | null,
 ): boolean {
   return effectivePermissions(role, stored, plano).actions[action] === true;
+}
+
+/** Igual ao backend: false explícito bloqueia; módulo salvo como ligado libera o verbo. */
+export function hasModuleVerb(
+  role: Role,
+  stored: UserPermissions | null | undefined,
+  moduleKey: string,
+  verb: "view" | "create" | "edit" | "delete",
+  plano?: string | null,
+): boolean {
+  if (moduleKey === "conexoes" && verb !== "view") return false;
+  const key = `${moduleKey}.${verb}`;
+  if (stored?.actions?.[key] === false) return false;
+  const effective = effectivePermissions(role, stored, plano);
+  if (effective.actions[key] === true) return true;
+  if (moduleKey === "documentacao" && stored?.modules?.documentacao === true) {
+    return true;
+  }
+  if (effective.actions[key] === false) return false;
+  if (verb === "view" && effective.modules[moduleKey] === true) return true;
+  return stored?.modules?.[moduleKey] === true;
 }
 
 export function hasUserModule(

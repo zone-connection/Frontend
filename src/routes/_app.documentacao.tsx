@@ -75,7 +75,7 @@ import {
 } from "@/lib/money-input";
 import { getSession } from "@/lib/auth";
 import { canViewTeamData, isCorretorLike } from "@/lib/permissions";
-import { canUserAction } from "@/lib/user-permissions";
+import { hasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -612,10 +612,11 @@ function DocumentacaoPage() {
   const docPermitido = (verb: "view" | "create" | "edit" | "delete") =>
     Boolean(
       user &&
-        canUserAction(
+        hasModuleVerb(
           user.role,
           user.permissions,
-          `documentacao.${verb}`,
+          "documentacao",
+          verb,
           user.tenant?.plano,
         ),
     );
