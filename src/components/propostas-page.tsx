@@ -4697,12 +4697,52 @@ export function PropostasPage() {
       <FormDialogShell
         open={usadoCreateOpen}
         onOpenChange={setUsadoCreateOpen}
+        className="max-w-7xl"
         icon={<Home className="size-5" />}
         title="Nova proposta de usado"
         description="Proposta de imóvel pronto. Nome e valor total são obrigatórios."
+        footer={
+          <FormDialogActions>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                void downloadPropostaPdfCliente(propostaDoUsado(), pdfBrand).then(() =>
+                  toast.success("Relatório visual baixado"),
+                )
+              }
+            >
+              <Download className="mr-1 h-4 w-4" />
+              Relatório visual
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                void downloadPropostaPdfCorretor(propostaDoUsado(), pdfBrand).then(() =>
+                  toast.success("Ficha para assinatura baixada"),
+                )
+              }
+            >
+              <Download className="mr-1 h-4 w-4" />
+              Ficha para assinatura
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setUsadoCreateOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              form="proposta-usado-form"
+              loading={usadoSaving}
+              loadingText="Criando..."
+            >
+              Criar proposta
+            </Button>
+          </FormDialogActions>
+        }
       >
-          <form onSubmit={(e) => void salvarPropostaUsado(e)}>
-            <FormDialogBody className="lg:grid lg:grid-cols-[minmax(28rem,1fr)_minmax(24rem,1fr)] lg:items-start lg:gap-5 lg:space-y-0">
+          <FormDialogBody className="lg:grid lg:grid-cols-[minmax(28rem,1fr)_minmax(28rem,1.25fr)] lg:items-start lg:gap-5 lg:space-y-0">
+          <form id="proposta-usado-form" className="min-w-0 space-y-5" onSubmit={(e) => void salvarPropostaUsado(e)}>
             <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-2 sm:grid-cols-4">
               {USADO_SECOES.map((item) => (
                 <Button
@@ -4872,6 +4912,7 @@ export function PropostasPage() {
                 </div>
               </FormSection>
             ) : null}
+          </form>
             <div className="hidden lg:block lg:self-start">
               <PropostaFormPreview
                 form={formularioDoUsado(usadoForm)}
@@ -4891,43 +4932,6 @@ export function PropostasPage() {
               />
             </div>
             </FormDialogBody>
-            <FormDialogActions>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  void downloadPropostaPdfCliente(propostaDoUsado(), pdfBrand).then(() =>
-                    toast.success("Relatório visual baixado"),
-                  )
-                }
-              >
-                <Download className="mr-1 h-4 w-4" />
-                Relatório visual
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  void downloadPropostaPdfCorretor(propostaDoUsado(), pdfBrand).then(() =>
-                    toast.success("Ficha para assinatura baixada"),
-                  )
-                }
-              >
-                <Download className="mr-1 h-4 w-4" />
-                Ficha para assinatura
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setUsadoCreateOpen(false)}>
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                loading={usadoSaving}
-                loadingText="Criando..."
-              >
-                Criar proposta
-              </Button>
-            </FormDialogActions>
-          </form>
       </FormDialogShell>
 
       <FormDialogShell
