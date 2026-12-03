@@ -720,6 +720,15 @@ export type RemoveLeadsBulkResult = {
   failedIds: string[];
 };
 
+export async function restaurarLeadApi(id: string, corretorId: string) {
+  const lead = await apiFetch<ApiLead>(`/leads/${id}/restaurar`, {
+    method: "POST",
+    body: { corretorId },
+  });
+  notifyLeadsChanged();
+  return lead;
+}
+
 export async function deleteLeadsBulkApi(
   ids: string[],
 ): Promise<RemoveLeadsBulkResult> {
