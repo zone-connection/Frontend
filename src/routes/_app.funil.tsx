@@ -2596,7 +2596,7 @@ export function ComercialFunilBoard({
                         className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                         aria-hidden
                       />
-                      <span className="text-sm font-semibold text-primary">
+                      <span className="text-sm font-semibold leading-tight text-primary">
                         {rendaExibicao(l)}
                       </span>
                     </div>
