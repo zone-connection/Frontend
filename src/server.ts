@@ -1,5 +1,6 @@
 import "./lib/error-capture";
 
+import { isApiPath, proxyApiRequest } from "./lib/api-proxy";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 
@@ -96,6 +97,20 @@ function missingAsset(pathname: string): Response {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     const pathname = new URL(request.url).pathname;
+    if (isApiPath(pathname)) {
+      try {
+        return await proxyApiRequest(request, env);
+      } catch (error) {
+        console.error(error);
+        return new Response(
+          JSON.stringify({ message: "API indisponível." }),
+          {
+            status: 502,
+            headers: { "content-type": "application/json; charset=utf-8" },
+          },
+        );
+      }
+    }
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
