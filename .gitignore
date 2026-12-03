@@ -5,6 +5,7 @@ node_modules/
 dist/
 build/
 .output/
+.wrangler/
 .nitro/
 .vinxi/
 .vercel/
