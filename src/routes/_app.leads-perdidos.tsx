@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -58,6 +59,7 @@ import {
 import {
   Search,
   Eye,
+  RotateCcw,
   Trash2,
   UserX,
   Sparkles,
@@ -75,7 +77,8 @@ import {
   sortByTableOrder,
   type TableSort,
 } from "@/lib/table-sort";
-import { deleteLeadApi, deleteLeadsBulkApi, fetchLostLeadsKpis, type LostLeadsKpis } from "@/lib/leads-api";
+import { deleteLeadApi, deleteLeadsBulkApi, fetchLostLeadsKpis, restaurarLeadApi, type LostLeadsKpis } from "@/lib/leads-api";
+import { fetchDocumentacaoCorretores, type DocumentacaoCorretor } from "@/lib/documentacao-api";
 import {
   corretorNaPerda,
   getLostLeadsCache,
@@ -146,6 +149,10 @@ function LeadsPerdidos() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkPurgeOpen, setBulkPurgeOpen] = useState(false);
   const [bulkPurging, setBulkPurging] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<LostLead | null>(null);
+  const [restoreCorretorId, setRestoreCorretorId] = useState("");
+  const [corretores, setCorretores] = useState<DocumentacaoCorretor[]>([]);
+  const [restoring, setRestoring] = useState(false);
 
   const refresh = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent ?? Boolean(getLostLeadsCache()?.length);
@@ -595,6 +602,25 @@ function LeadsPerdidos() {
                       >
                         <Eye className="w-4 h-4" />
                       </Button>
+                      {isPlatformAdmin ? null : (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Restaurar lead"
+                        onClick={() => {
+                          setRestoreTarget(l);
+                          setRestoreCorretorId("");
+                          if (corretores.length === 0) {
+                            void fetchDocumentacaoCorretores()
+                              .then(setCorretores)
+                              .catch(() => setCorretores([]));
+                          }
+                        }}
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                      </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -715,6 +741,82 @@ function LeadsPerdidos() {
             </FormDialogActions>
           </>
         )}
+      </FormDialogShell>
+
+      <FormDialogShell
+        open={!!restoreTarget}
+        onOpenChange={(open) => {
+          if (!open) setRestoreTarget(null);
+        }}
+        icon={<RotateCcw className="h-5 w-5" />}
+        title="Restaurar lead"
+        description={
+          restoreTarget
+            ? `${restoreTarget.nome} volta para o início do funil, no corretor escolhido.`
+            : undefined
+        }
+        footer={
+          <FormDialogActions>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRestoreTarget(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={restoring || !restoreCorretorId}
+              onClick={() => {
+                if (!restoreTarget || !restoreCorretorId) return;
+                setRestoring(true);
+                void restaurarLeadApi(restoreTarget.id, restoreCorretorId)
+                  .then(async () => {
+                    toast.success("Lead restaurado.");
+                    setRestoreTarget(null);
+                    setDetail(null);
+                    await refresh({ silent: true });
+                  })
+                  .catch((err) => {
+                    toast.error(
+                      err instanceof ApiError
+                        ? err.message
+                        : "Não foi possível restaurar o lead.",
+                    );
+                  })
+                  .finally(() => setRestoring(false));
+              }}
+            >
+              {restoring ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : null}
+              Restaurar
+            </Button>
+          </FormDialogActions>
+        }
+      >
+        <FormDialogBody>
+          <FormSection title="Corretor">
+            <div className="space-y-1.5">
+              <Label>Quem recebe o lead</Label>
+              <Select
+                value={restoreCorretorId || undefined}
+                onValueChange={setRestoreCorretorId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione o corretor" />
+                </SelectTrigger>
+                <SelectContent>
+                  {corretores.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </FormSection>
+        </FormDialogBody>
       </FormDialogShell>
 
       <AlertDialog
