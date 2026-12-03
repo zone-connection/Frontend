@@ -235,37 +235,30 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
             </p>
             {assets && assets.pages.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                A Meta não enviou a lista de Páginas neste login. Na tela do
-                Facebook, marque cada Fan Page pelo nome (não só o perfil). Se
-                a lista continuar vazia, cole o ID numérico da Página (em
-                facebook.com/sua-pagina, o número aparece na URL ou em Sobre).
+                Nenhuma Página chegou neste login. Clique em Conectar de novo
+                e, na Meta, marque a Página dos anúncios pelo nome.
               </p>
             ) : null}
             {assets ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="meta-page">Página</Label>
-                  {assets.pages.length > 0 ? (
-                    <select
-                      id="meta-page"
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                      value={pageId}
-                      onChange={(e) => setPageId(e.target.value)}
-                    >
-                      {assets.pages.map((page) => (
-                        <option key={page.id} value={page.id}>
-                          {page.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <Input
-                      id="meta-page"
-                      value={pageId}
-                      onChange={(e) => setPageId(e.target.value)}
-                      placeholder="ID da Página, ex. 1669377936684138"
-                    />
-                  )}
+                  <select
+                    id="meta-page"
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={pageId}
+                    onChange={(e) => setPageId(e.target.value)}
+                    disabled={assets.pages.length === 0}
+                  >
+                    {assets.pages.length === 0 ? (
+                      <option value="">Nenhuma página encontrada</option>
+                    ) : null}
+                    {assets.pages.map((page) => (
+                      <option key={page.id} value={page.id}>
+                        {page.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="meta-ad">Conta de anúncios</Label>
@@ -296,6 +289,16 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
                 ) : null}
                 Concluir conexão
               </Button>
+              {assets && assets.pages.length === 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => window.location.assign(metaOAuthConnectHref())}
+                >
+                  Conectar de novo
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"
