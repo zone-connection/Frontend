@@ -246,15 +246,27 @@ export function brl(n: number) {
 /** Faixa vinda do formulário da Meta, quando a renda não é um valor único. */
 export function rendaFaixaLead(tags: string[] | null | undefined) {
   const tag = (tags ?? []).find((item) => item.startsWith("Faixa de renda:"));
-  return tag ? tag.slice("Faixa de renda:".length).trim() : null;
+  if (!tag) return null;
+  return formatarFaixaRenda(tag.slice("Faixa de renda:".length).trim());
+}
+
+/** "R$ 2.850_à_4.700" e "R$ 2.850 a R$ 4.700" viram "R$ 2.850 a R$ 4.700". */
+export function formatarFaixaRenda(raw: string) {
+  const limpa = raw.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  const partes = limpa.match(/\d{1,3}(?:\.\d{3})+|\d+/g) ?? [];
+  if (partes.length >= 2) {
+    const nums = partes
+      .slice(0, 2)
+      .map((parte) => Number(parte.replace(/\./g, "")));
+    if (nums.every((n) => Number.isFinite(n) && n > 0)) {
+      return `${reaisInteiros(nums[0]!)} a ${reaisInteiros(nums[1]!)}`;
+    }
+  }
+  return limpa;
 }
 
 function reaisInteiros(n: number) {
-  return n.toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-    maximumFractionDigits: 0,
-  });
+  return `R$ ${Math.trunc(n).toLocaleString("pt-BR")}`;
 }
 
 /**
