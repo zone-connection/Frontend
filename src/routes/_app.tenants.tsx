@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -120,8 +120,15 @@ import {
 import { toast } from "sonner";
 import { PROSPECCAO_CADASTRO_KEY } from "@/lib/prospeccao";
 
+type TenantsSearch = { novo?: boolean };
+
 export const Route = createFileRoute("/_app/tenants")({
   head: () => ({ meta: [{ title: "Clientes — Zone Connection" }] }),
+  validateSearch: (search: Record<string, unknown>): TenantsSearch => {
+    const raw = search.novo;
+    if (raw === true || raw === "true" || raw === "1") return { novo: true };
+    return {};
+  },
   component: TenantsPage,
 });
 
@@ -193,6 +200,8 @@ function formatDate(value: string) {
 }
 
 function TenantsPage() {
+  const { novo } = Route.useSearch();
+  const navigate = useNavigate();
   const [items, setItems] = useState<Tenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [listFilter, setListFilter] = useState<TenantListFilter>("reais");
@@ -350,10 +359,18 @@ function TenantsPage() {
 
   useEffect(() => {
     const nome = sessionStorage.getItem(PROSPECCAO_CADASTRO_KEY);
-    if (!nome) return;
-    sessionStorage.removeItem(PROSPECCAO_CADASTRO_KEY);
-    openCreate(nome);
-  }, []);
+    if (nome) {
+      sessionStorage.removeItem(PROSPECCAO_CADASTRO_KEY);
+      openCreate(nome);
+    } else if (novo) {
+      openCreate();
+    } else {
+      return;
+    }
+    if (novo) {
+      void navigate({ to: "/tenants", search: {}, replace: true });
+    }
+  }, [novo, navigate]);
 
   async function openEdit(item: Tenant) {
     setFormMode("edit");
@@ -976,7 +993,7 @@ function TenantsPage() {
         title="Clientes"
         description="Separe clientes reais dos ambientes de teste. Plano, documento e conexões."
         actions={
-          <Button onClick={openCreate}>
+          <Button onClick={() => openCreate()}>
             <Plus className="h-4 w-4" />
             Novo cliente
           </Button>
@@ -1050,7 +1067,7 @@ function TenantsPage() {
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-muted-foreground">
               <Building2 className="h-10 w-10 opacity-40" />
               <p>Nenhum cliente cadastrado.</p>
-              <Button variant="outline" size="sm" onClick={openCreate}>
+              <Button variant="outline" size="sm" onClick={() => openCreate()}>
                 <Plus className="h-4 w-4" />
                 Criar primeiro cliente
               </Button>

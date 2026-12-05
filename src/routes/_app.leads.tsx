@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { dashCardTone, type FinanceKpiTone } from "@/components/finance-kpi-card";
@@ -2193,6 +2193,19 @@ function LeadsPage() {
               </DropdownMenu>
               ) : null}
             </div>
+            {isPlatformAdmin ? (
+              <Button
+                size="sm"
+                asChild
+                variant="outline"
+                className={cn(LEADS_SECONDARY_BTN, "shrink-0")}
+              >
+                <Link to="/tenants" search={{ novo: true }}>
+                  <Plus className="mr-1.5 size-3.5" />
+                  Novo cliente
+                </Link>
+              </Button>
+            ) : null}
             <Button
               size="sm"
               onClick={openCreate}
@@ -2200,7 +2213,7 @@ function LeadsPage() {
               data-guia="leads-novo"
             >
               <Plus className="mr-1.5 size-3.5" />
-              Novo lead
+              {isPlatformAdmin ? "Nova empresa" : "Novo lead"}
             </Button>
           </div>
         }
