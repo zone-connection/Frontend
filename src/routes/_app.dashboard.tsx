@@ -586,7 +586,7 @@ function DashboardPlataformaView() {
               </SelectContent>
             </Select>
             <Button asChild size="sm" className="gap-2">
-              <Link to="/tenants">
+              <Link to="/tenants" search={{ novo: true }}>
                 <Plus className="h-4 w-4" />
                 Novo cliente
               </Link>
@@ -1394,8 +1394,8 @@ function DashboardAdminView() {
             summary.comissao.papel === "admin"
               ? `Comissão líquida lançada nas vendas de ${mesLabel}.`
               : summary.comissao.papel === "gerente"
-                ? `Valor a receber nas vendas de ${mesLabel} (sua fatia de gerente).`
-                : `Quanto você recebe nas vendas de ${mesLabel}.`
+                ? `O que falta receber e o que já foi pago em ${mesLabel} (sua fatia de gerente).`
+                : `O que falta receber e o que já foi pago em ${mesLabel}.`
           }
           action={<PanelLink to="/financeiro/comissao">Ver comissões</PanelLink>}
         >
@@ -1426,12 +1426,12 @@ function DashboardAdminView() {
               variant="dash"
             />
             <FinanceKpiCard
-              label="Pendentes"
-              value={summary.comissao.pendente.valor}
-              evolucaoPct={summary.comissao.pendente.evolucaoPct}
-              valorMesAnterior={summary.comissao.pendente.valorMesAnterior}
-              icon={Clock3}
-              tone="orange"
+              label="Pagas"
+              value={summary.comissao.paga.valor}
+              evolucaoPct={summary.comissao.paga.evolucaoPct}
+              valorMesAnterior={summary.comissao.paga.valorMesAnterior}
+              icon={CheckCircle2}
+              tone="emerald"
               variant="dash"
             />
           </div>

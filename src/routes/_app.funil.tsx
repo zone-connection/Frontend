@@ -2303,6 +2303,19 @@ export function ComercialFunilBoard({
               </Select>
               </div>
               </FiltrosPainel>
+              {isPlatformAdmin ? (
+                <Button
+                  size="sm"
+                  asChild
+                  className={cn("h-9 gap-1.5 rounded-full px-4", FUNIL_GRADIENT_BTN)}
+                  style={FUNIL_GRADIENT_STYLE}
+                >
+                  <Link to="/tenants" search={{ novo: true }}>
+                    <Plus className="size-3.5" />
+                    Novo cliente
+                  </Link>
+                </Button>
+              ) : null}
               {!isCorretor && (
                 <Button
                   size="sm"
