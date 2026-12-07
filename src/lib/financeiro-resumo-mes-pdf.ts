@@ -4,6 +4,7 @@ import {
   despesaNaturezaLabel,
   formatDate,
   statusLabel,
+  tituloInadimplente,
   type TituloFinanceiro,
 } from "@/lib/financeiro-mock";
 
@@ -58,6 +59,22 @@ function noMes(titulo: TituloFinanceiro, ano: number, mes: number) {
   return String(titulo.vencimento ?? "").slice(0, 7) === competencia(ano, mes);
 }
 
+function selecionarTitulos(
+  titulos: TituloFinanceiro[],
+  ano: number,
+  mes: number,
+  incluirInadimplencias: boolean,
+) {
+  return titulos
+    .filter((titulo) => {
+      const doMes = noMes(titulo, ano, mes);
+      const inadimplente = tituloInadimplente(titulo);
+      if (incluirInadimplencias) return doMes || inadimplente;
+      return doMes && !inadimplente;
+    })
+    .sort(ordenar);
+}
+
 function entraNoResultado(titulo: TituloFinanceiro) {
   return titulo.status !== "cancelado";
 }
@@ -72,7 +89,9 @@ function descricaoLinha(titulo: TituloFinanceiro) {
 function condicaoLinha(titulo: TituloFinanceiro) {
   if (titulo.status === "cancelado") return "Cancelado";
   const forma = titulo.formaPagamento?.trim();
-  const status = statusLabel(titulo.status);
+  const status = tituloInadimplente(titulo)
+    ? "Atrasado"
+    : statusLabel(titulo.status);
   return forma ? `${forma} - ${status}` : status;
 }
 
@@ -190,17 +209,22 @@ function moneyTable(
 export function downloadResumoFinanceiroMes(input: {
   ano: number;
   mes: number;
+  incluirInadimplencias: boolean;
   entradas: TituloFinanceiro[];
   despesas: TituloFinanceiro[];
 }) {
-  const entradas = input.entradas
-    .filter((titulo) => noMes(titulo, input.ano, input.mes))
-    .sort(ordenar);
-  const despesas = input.despesas
-    .filter(
-      (titulo) => !titulo.comissaoId && noMes(titulo, input.ano, input.mes),
-    )
-    .sort(ordenar);
+  const entradas = selecionarTitulos(
+    input.entradas,
+    input.ano,
+    input.mes,
+    input.incluirInadimplencias,
+  );
+  const despesas = selecionarTitulos(
+    input.despesas.filter((titulo) => !titulo.comissaoId),
+    input.ano,
+    input.mes,
+    input.incluirInadimplencias,
+  );
 
   const totalEntradas = entradas
     .filter(entraNoResultado)
@@ -224,7 +248,11 @@ export function downloadResumoFinanceiroMes(input: {
   doc.text("RELATÓRIO FINANCEIRO - ZONE CONNECTION", 14, 12);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.text(`${mesLabel}/${input.ano} — ${hoje}`, 14, 20);
+  doc.text(
+    `${mesLabel}/${input.ano} - ${hoje} - ${input.incluirInadimplencias ? "com inadimplências" : "sem inadimplências"}`,
+    14,
+    20,
+  );
 
   let y = 38;
   y = sectionTitle(doc, y, "1. Resumo financeiro");
@@ -260,6 +288,7 @@ export function downloadResumoFinanceiroMes(input: {
     formatDate(titulo.vencimento),
     titulo.parceiro?.trim() || "—",
     descricaoLinha(titulo),
+    formatDate(titulo.dataPagamento ?? ""),
     pdfMoney(toCents(titulo.valor)),
     condicaoLinha(titulo),
   ]);
@@ -267,15 +296,16 @@ export function downloadResumoFinanceiroMes(input: {
     "",
     "",
     "Total de entradas no mês",
+    "",
     pdfMoney(apuracao.entradasCents),
     "",
   ]);
   y = moneyTable(
     doc,
     y,
-    ["Data", "Cliente", "Descrição", "Valor", "Condição"],
+    ["Data", "Cliente", "Descrição", "Recebimento", "Valor", "Condição"],
     entradasBody,
-    { 3: { halign: "right", cellWidth: 28 } },
+    { 4: { halign: "right", cellWidth: 28 } },
     true,
   );
   if (entradas.some((titulo) => titulo.status === "cancelado")) {
@@ -295,6 +325,7 @@ export function downloadResumoFinanceiroMes(input: {
     formatDate(titulo.vencimento),
     descricaoLinha(titulo),
     titulo.centro?.trim() || titulo.categoria?.trim() || "—",
+    formatDate(titulo.dataPagamento ?? ""),
     pdfMoney(toCents(titulo.valor)),
     condicaoLinha(titulo),
     despesaNaturezaLabel(titulo.natureza) ?? "—",
@@ -303,6 +334,7 @@ export function downloadResumoFinanceiroMes(input: {
     "",
     "Total de gastos no mês",
     "",
+    "",
     pdfMoney(apuracao.despesasCents),
     "",
     "",
@@ -310,9 +342,17 @@ export function downloadResumoFinanceiroMes(input: {
   y = moneyTable(
     doc,
     y,
-    ["Data", "Descrição", "Categoria", "Valor", "Condição", "Fixa/Variável"],
+    [
+      "Data",
+      "Descrição",
+      "Categoria",
+      "Pagamento",
+      "Valor",
+      "Condição",
+      "Fixa/Variável",
+    ],
     despesasBody,
-    { 3: { halign: "right", cellWidth: 26 } },
+    { 4: { halign: "right", cellWidth: 24 } },
     true,
   );
   if (despesas.some((titulo) => titulo.status === "cancelado")) {
@@ -336,7 +376,9 @@ export function downloadResumoFinanceiroMes(input: {
   doc.setFontSize(9);
   doc.setTextColor(...INK);
   const regra = doc.splitTextToSize(
-    "Considerando a regra de 40% para os sócios e 60% para a empresa, esses valores são distribuídos a partir do valor líquido do mês. O valor dos sócios é dividido em partes iguais.",
+    input.incluirInadimplencias
+      ? "Considerando a regra de 40% para os sócios e 60% para a empresa, esses valores são distribuídos a partir do valor líquido do mês, com as inadimplências em aberto, inclusive as vencidas em outros meses. O valor dos sócios é dividido em partes iguais."
+      : "Considerando a regra de 40% para os sócios e 60% para a empresa, esses valores são distribuídos a partir do valor líquido do mês, sem as inadimplências. O valor dos sócios é dividido em partes iguais.",
     182,
   );
   doc.text(regra, 14, y);
@@ -407,6 +449,6 @@ export function downloadResumoFinanceiroMes(input: {
   }
 
   doc.save(
-    `relatorio-financeiro-zone-connection-${competencia(input.ano, input.mes)}.pdf`,
+    `relatorio-financeiro-zone-connection-${competencia(input.ano, input.mes)}-${input.incluirInadimplencias ? "com" : "sem"}-inadimplencias.pdf`,
   );
 }

@@ -37,11 +37,18 @@ import {
 } from "@/lib/financeiro-mock";
 import { SOFT_BTN, SOFT_BTN_ACTIVE } from "@/lib/soft-btn";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
   ArrowDownRight,
   Banknote,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleDashed,
@@ -409,7 +416,7 @@ function Page() {
     };
   }, [ano, mes]);
 
-  async function baixarResumoMes() {
+  async function baixarResumoMes(incluirInadimplencias: boolean) {
     if (mes === "todos") {
       toast.error("Selecione um mês para baixar o resumo.");
       return;
@@ -423,6 +430,7 @@ function Page() {
       downloadResumoFinanceiroMes({
         ano,
         mes,
+        incluirInadimplencias,
         entradas: receber,
         despesas: pagar.filter((titulo) => !titulo.comissaoId),
       });
@@ -511,22 +519,38 @@ function Page() {
           <div className="flex flex-wrap items-center gap-2">
             <HideFinanceValuesButton />
             {podeResumoMes ? (
-              <Button
-                type="button"
-                variant="outline"
-                loading={baixandoResumo}
-                loadingText="Baixando resumo"
-                disabled={mes === "todos"}
-                title={
-                  mes === "todos"
-                    ? "Selecione um mês para baixar o resumo"
-                    : "Baixar o resumo financeiro do mês"
-                }
-                onClick={() => void baixarResumoMes()}
-              >
-                <Download className="w-4 h-4 mr-1" />
-                Resumo do mês
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    loading={baixandoResumo}
+                    loadingText="Baixando resumo"
+                    disabled={mes === "todos"}
+                    title={
+                      mes === "todos"
+                        ? "Selecione um mês para baixar o resumo"
+                        : "Baixar o resumo financeiro do mês"
+                    }
+                  >
+                    <Download className="w-4 h-4 mr-1" />
+                    Resumo do mês
+                    <ChevronDown className="w-4 h-4 ml-1" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64">
+                  <DropdownMenuItem
+                    onClick={() => void baixarResumoMes(true)}
+                  >
+                    Baixar com inadimplências
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => void baixarResumoMes(false)}
+                  >
+                    Baixar sem inadimplências
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : null}
             {canCreateFin ? (
               <Button
