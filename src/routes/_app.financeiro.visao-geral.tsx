@@ -19,6 +19,8 @@ import {
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { fetchTitulos, fetchVisaoGeral } from "@/lib/financeiro-api";
+import { downloadResumoFinanceiroMes } from "@/lib/financeiro-resumo-mes-pdf";
+import { isContaAdmZoneConnection } from "@/lib/platform-tenant";
 import { canFinanceiroAction } from "@/lib/permissions";
 import { HideFinanceValuesButton } from "@/components/hide-finance-values-button";
 import { useHideFinanceiroValues } from "@/lib/financeiro-prefs";
@@ -43,6 +45,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDashed,
+  Download,
   Eye,
   Percent,
   PieChart as PieChartIcon,
@@ -235,9 +238,12 @@ function ResponsiveChartShell({ children }: { children: ReactNode }) {
 
 function Page() {
   const navigate = useNavigate();
-  const canCreateFin = canFinanceiroAction(getSession(), "create");
+  const session = getSession();
+  const canCreateFin = canFinanceiroAction(session, "create");
+  const podeResumoMes = isContaAdmZoneConnection(session);
   const [hideValues] = useHideFinanceiroValues();
   const [loading, setLoading] = useState(true);
+  const [baixandoResumo, setBaixandoResumo] = useState(false);
   const [kpis, setKpis] = useState(EMPTY_KPIS);
   const showSkeleton = useDeferredLoading(loading && kpis === EMPTY_KPIS);
   const [mesesResumo, setMesesResumo] = useState<MesResumo[]>([]);
@@ -403,6 +409,34 @@ function Page() {
     };
   }, [ano, mes]);
 
+  async function baixarResumoMes() {
+    if (mes === "todos") {
+      toast.error("Selecione um mês para baixar o resumo.");
+      return;
+    }
+    setBaixandoResumo(true);
+    try {
+      const [receber, pagar] = await Promise.all([
+        fetchTitulos("receber", undefined, "sem_comissao"),
+        fetchTitulos("pagar"),
+      ]);
+      downloadResumoFinanceiroMes({
+        ano,
+        mes,
+        entradas: receber,
+        despesas: pagar.filter((titulo) => !titulo.comissaoId),
+      });
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível baixar o resumo do mês.",
+      );
+    } finally {
+      setBaixandoResumo(false);
+    }
+  }
+
   const k = kpis;
   const chartData = useMemo(() => {
     const rows = Array.isArray(mesesResumo) ? mesesResumo : [];
@@ -476,6 +510,24 @@ function Page() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <HideFinanceValuesButton />
+            {podeResumoMes ? (
+              <Button
+                type="button"
+                variant="outline"
+                loading={baixandoResumo}
+                loadingText="Baixando resumo"
+                disabled={mes === "todos"}
+                title={
+                  mes === "todos"
+                    ? "Selecione um mês para baixar o resumo"
+                    : "Baixar o resumo financeiro do mês"
+                }
+                onClick={() => void baixarResumoMes()}
+              >
+                <Download className="w-4 h-4 mr-1" />
+                Resumo do mês
+              </Button>
+            ) : null}
             {canCreateFin ? (
               <Button
                 type="button"
