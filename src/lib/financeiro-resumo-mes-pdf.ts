@@ -8,11 +8,11 @@ import {
   type TituloFinanceiro,
 } from "@/lib/financeiro-mock";
 
-/** Sócios da operação Zone Connection, em partes iguais sobre os 40% do líquido. */
+/** Sócios da operação Zone Connection. Os 60% do líquido são divididos em partes iguais. */
 const SOCIOS = ["Alexandre", "Eduardo", "Priscilla"] as const;
 
-const PCT_SOCIOS = 40;
-const PCT_EMPRESA = 60;
+const PCT_SOCIOS = 60;
+const PCT_EMPRESA = 40;
 
 const MESES = [
   "Janeiro",
@@ -111,7 +111,7 @@ export type ApuracaoMes = {
   socios: { nome: string; cents: number }[];
 };
 
-/** 40% do líquido para os sócios (partes iguais) e 60% para a empresa. */
+/** 60% do líquido para os sócios (33,33% para cada) e 40% para a empresa. */
 export function apurarResultadoMes(
   entradas: number,
   despesas: number,
@@ -261,7 +261,7 @@ export function downloadResumoFinanceiroMes(input: {
     ["Total de despesas", pdfMoney(apuracao.despesasCents)],
     ["Resultado do mês", pdfMoney(apuracao.liquidoCents)],
     [
-      "Total de distribuição para sócios (40%)",
+      "Total de distribuição para sócios (60%)",
       pdfMoney(apuracao.sociosTotalCents),
     ],
   ];
@@ -276,7 +276,7 @@ export function downloadResumoFinanceiroMes(input: {
     }
   }
   resumo.push([
-    "Lucro para a empresa (60%)",
+    "Lucro para a empresa (40%)",
     pdfMoney(apuracao.empresaCents),
   ]);
   y = moneyTable(doc, y, ["Indicador", "Valor"], resumo, {
@@ -377,8 +377,8 @@ export function downloadResumoFinanceiroMes(input: {
   doc.setTextColor(...INK);
   const regra = doc.splitTextToSize(
     input.incluirInadimplencias
-      ? "Considerando a regra de 40% para os sócios e 60% para a empresa, esses valores são distribuídos a partir do valor líquido do mês, com as inadimplências em aberto, inclusive as vencidas em outros meses. O valor dos sócios é dividido em partes iguais."
-      : "Considerando a regra de 40% para os sócios e 60% para a empresa, esses valores são distribuídos a partir do valor líquido do mês, sem as inadimplências. O valor dos sócios é dividido em partes iguais.",
+      ? "Considerando a regra de 60% para os sócios e 40% para a empresa, esses valores são distribuídos a partir do valor líquido do mês, com as inadimplências em aberto, inclusive as vencidas em outros meses. O valor dos sócios é dividido igualmente, 33,33% para cada."
+      : "Considerando a regra de 60% para os sócios e 40% para a empresa, esses valores são distribuídos a partir do valor líquido do mês, sem as inadimplências. O valor dos sócios é dividido igualmente, 33,33% para cada.",
     182,
   );
   doc.text(regra, 14, y);
@@ -402,7 +402,7 @@ export function downloadResumoFinanceiroMes(input: {
   );
   y += 6;
 
-  const pctSocio = (PCT_SOCIOS / SOCIOS.length).toLocaleString("pt-BR", {
+  const pctSocio = (100 / SOCIOS.length).toLocaleString("pt-BR", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
