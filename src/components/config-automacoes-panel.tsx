@@ -59,12 +59,30 @@ function sortEtapas(etapas: FunilEtapa[]): FunilEtapa[] {
   );
 }
 
+function foldEtapaNome(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .trim()
+    .toLowerCase();
+}
+
+/** Perdido pelo papel, pelo nome ou pelo identificador da etapa. */
+function isEtapaPerdida(
+  etapa: Pick<FunilEtapa, "papel" | "label" | "slug">,
+): boolean {
+  if (etapa.papel === "perdido") return true;
+  const nome = foldEtapaNome(etapa.label);
+  const id = foldEtapaNome(etapa.slug);
+  return /perdid|perda/.test(nome) || /perdid|perda/.test(id);
+}
+
 function isEtapaTerminal(etapa: FunilEtapa): boolean {
   return (
     etapa.papel === "venda" ||
     etapa.papel === "captado" ||
-    etapa.papel === "perdido" ||
-    etapa.papel === "concluido"
+    etapa.papel === "concluido" ||
+    isEtapaPerdida(etapa)
   );
 }
 
@@ -90,7 +108,7 @@ export function ConfigAutomacoesPanel() {
   >("inatividade");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [savingEtapaId, setSavingEtapaId] = useState<string | null>(null);
+  const [savingPrazos, setSavingPrazos] = useState(false);
 
   const [notificarAtraso, setNotificarAtraso] = useState(true);
   const [inatividadeValor, setInatividadeValor] = useState("48");
@@ -284,33 +302,74 @@ export function ConfigAutomacoesPanel() {
     }
   }
 
-  async function handleSaveEtapa(etapa: FunilEtapa) {
-    if (!selected) return;
-    const draft = etapaDraft[etapa.id];
-    if (!draft) return;
-    const prazoRaw = draft.prazo.trim();
-    const prazoValor = prazoRaw === "" ? null : Number(prazoRaw);
-    if (prazoRaw !== "" && (!Number.isInteger(prazoValor) || (prazoValor ?? 0) < 1)) {
-      toast.error("Informe um prazo válido ou deixe em branco.");
-      return;
-    }
-    const alertaPercent = Number(draft.alerta);
-    setSavingEtapaId(etapa.id);
-    try {
-      const updated = await updateFunilEtapa(selected.id, etapa.id, {
+  async function handleSavePrazos() {
+    if (!selected || savingPrazos) return;
+    const payloads: Array<{
+      etapa: FunilEtapa;
+      prazoValor: number | null;
+      unidade: PrazoUnidade;
+      alertaPercent: number;
+    }> = [];
+    for (const etapa of etapas) {
+      if (isEtapaPerdida(etapa)) {
+        payloads.push({
+          etapa,
+          prazoValor: null,
+          unidade: etapa.prazoUnidade ?? "horas",
+          alertaPercent: etapa.alertaAntecedenciaPercent ?? 20,
+        });
+        continue;
+      }
+      if (isEtapaTerminal(etapa)) continue;
+      const draft = etapaDraft[etapa.id];
+      if (!draft) continue;
+      const prazoRaw = draft.prazo.trim();
+      const prazoValor = prazoRaw === "" ? null : Number(prazoRaw);
+      if (
+        prazoRaw !== "" &&
+        (!Number.isInteger(prazoValor) || (prazoValor ?? 0) < 1)
+      ) {
+        toast.error(
+          `Prazo de ${etapa.label} inválido. Use um número ou deixe em branco.`,
+        );
+        return;
+      }
+      const alertaPercent = Number(draft.alerta);
+      payloads.push({
+        etapa,
         prazoValor,
-        prazoUnidade: draft.unidade,
-        alertaAntecedenciaPercent:
+        unidade: draft.unidade,
+        alertaPercent:
           Number.isInteger(alertaPercent) && alertaPercent >= 1
             ? alertaPercent
             : 20,
       });
-      applyFunil(updated);
-      toast.success(`Prazo de ${etapa.label} atualizado.`);
-    } catch (err) {
-      toast.error(errorMessage(err, "Não foi possível salvar o prazo."));
+    }
+    if (payloads.length === 0) return;
+    setSavingPrazos(true);
+    try {
+      let updated: Funil | null = null;
+      for (const item of payloads) {
+        try {
+          updated = await updateFunilEtapa(selected.id, item.etapa.id, {
+            prazoValor: item.prazoValor,
+            prazoUnidade: item.unidade,
+            alertaAntecedenciaPercent: item.alertaPercent,
+          });
+        } catch (err) {
+          toast.error(
+            errorMessage(
+              err,
+              `Não foi possível salvar o prazo de ${item.etapa.label}.`,
+            ),
+          );
+          return;
+        }
+      }
+      if (updated) applyFunil(updated);
+      toast.success("Prazos das etapas atualizados.");
     } finally {
-      setSavingEtapaId(null);
+      setSavingPrazos(false);
     }
   }
 
@@ -629,6 +688,7 @@ export function ConfigAutomacoesPanel() {
                             placeholder="—"
                             aria-label={`Prazo de ${etapa.label}`}
                             className="h-8 w-16"
+                            disabled={savingPrazos}
                             value={draft?.prazo ?? ""}
                             onChange={(e) =>
                               setEtapaDraft((current) => ({
@@ -644,6 +704,7 @@ export function ConfigAutomacoesPanel() {
                           <select
                             aria-label={`Unidade de ${etapa.label}`}
                             className="h-8 rounded-md border bg-background px-2 text-xs"
+                            disabled={savingPrazos}
                             value={draft?.unidade ?? "horas"}
                             onChange={(e) =>
                               setEtapaDraft((current) => ({
@@ -668,6 +729,7 @@ export function ConfigAutomacoesPanel() {
                             max={90}
                             aria-label={`Alerta % de ${etapa.label}`}
                             className="h-8 w-16"
+                            disabled={savingPrazos}
                             value={draft?.alerta ?? "20"}
                             onChange={(e) =>
                               setEtapaDraft((current) => ({
@@ -683,26 +745,25 @@ export function ConfigAutomacoesPanel() {
                           <span className="text-[11px] text-muted-foreground">
                             % alerta
                           </span>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-8"
-                            disabled={savingEtapaId === etapa.id}
-                            onClick={() => void handleSaveEtapa(etapa)}
-                          >
-                            {savingEtapaId === etapa.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              "Salvar"
-                            )}
-                          </Button>
                         </div>
                       )}
                     </div>
                   );
                 })
               )}
+              {etapas.some((etapa) => !isEtapaTerminal(etapa)) ? (
+                <div className="flex justify-end pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    loading={savingPrazos}
+                    loadingText="Salvando..."
+                    onClick={() => void handleSavePrazos()}
+                  >
+                    Salvar
+                  </Button>
+                </div>
+              ) : null}
               <p className="pt-1 text-xs text-muted-foreground">
                 Nomes e ordem das etapas ficam em{" "}
                 <Link

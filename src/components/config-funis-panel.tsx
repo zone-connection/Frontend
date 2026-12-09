@@ -41,6 +41,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ColorSwatchButton } from "@/components/color-swatch-button";
 import { ApiError } from "@/lib/api";
 import { useCatalog } from "@/lib/catalog-store";
 import { useLeads } from "@/lib/leads-store";
@@ -49,6 +50,7 @@ import {
   DEFAULT_CATALOG_COLOR,
   catalogColorBadgeClass,
   catalogColorBadgeStyle,
+  catalogColorName,
   catalogColorSwatchStyle,
   nextCatalogColor,
   normalizeCatalogColor,
@@ -218,12 +220,10 @@ function ColorSwatchPicker({
         {CATALOG_COLORS.map((color) => {
           const selected = sameCatalogColor(value, color);
           return (
-            <button
+            <ColorSwatchButton
               key={color}
-              type="button"
-              title={color}
-              aria-label={`Selecionar cor ${color}`}
-              aria-pressed={selected}
+              name={catalogColorName(color)}
+              selected={selected}
               onClick={() => onChange(color)}
               className={cn(
                 "h-7 w-7 rounded-md border-2 transition",
