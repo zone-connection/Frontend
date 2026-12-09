@@ -27,6 +27,8 @@ import {
 import { getWhatsAppUrl } from "@/lib/env";
 import { PROSPECCAO_CADASTRO_KEY } from "@/lib/prospeccao";
 import { FunilColumnShell } from "@/components/funil-column-shell";
+import { ColorSwatchButton } from "@/components/color-swatch-button";
+import { catalogColorName } from "@/lib/catalog-colors";
 
 export const Route = createFileRoute("/_app/prospeccao")({
   head: () => ({ meta: [{ title: "Prospecção — Zone Connection" }] }),
@@ -423,7 +425,8 @@ function ProspeccaoPage() {
                   <GripVertical className="h-4 w-4" style={{ color: etapa.color }} />
                   <input
                     type="color"
-                    aria-label={`Cor de ${etapa.nome}`}
+                    aria-label={`Cor de ${etapa.nome}: ${catalogColorName(etapa.color)}`}
+                    title={catalogColorName(etapa.color)}
                     value={etapa.color}
                     onChange={(e) => atualizarEtapa(etapa.id, { color: e.target.value })}
                     className="absolute inset-0 cursor-pointer opacity-0"
@@ -484,10 +487,10 @@ function ProspeccaoPage() {
             />
             <div className="flex justify-center gap-3 py-1">
               {CORES.map((cor) => (
-                <button
+                <ColorSwatchButton
                   key={cor}
-                  type="button"
-                  aria-label={cor}
+                  name={catalogColorName(cor)}
+                  selected={novaCor === cor}
                   className="h-6 w-6 rounded-full"
                   style={{
                     background: cor,

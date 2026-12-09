@@ -47,9 +47,11 @@ import {
   DEFAULT_CATALOG_COLOR,
   catalogColorBadgeClass,
   catalogColorBadgeStyle,
+  catalogColorName,
   catalogColorSwatchStyle,
   sameCatalogColor,
 } from "@/lib/catalog-colors";
+import { ColorSwatchButton } from "@/components/color-swatch-button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -246,12 +248,10 @@ function TagColorPicker({
       {CATALOG_COLORS.map((color) => {
         const selected = sameCatalogColor(value, color);
         return (
-          <button
+          <ColorSwatchButton
             key={color}
-            type="button"
-            title={color}
-            aria-label="Escolher cor"
-            aria-pressed={selected}
+            name={catalogColorName(color)}
+            selected={selected}
             onClick={() => onChange(color)}
             className={cn(
               "h-6 w-6 rounded-md border-2 transition",

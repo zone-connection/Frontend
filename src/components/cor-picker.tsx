@@ -1,11 +1,12 @@
-import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ColorSwatchButton } from "@/components/color-swatch-button";
 import {
   catalogColorBadgeClass,
   catalogColorBadgeStyle,
+  catalogColorName,
 } from "@/lib/catalog-colors";
 import { CONSTRUTORA_CORES_PRESET } from "@/lib/construtoras-api";
 
@@ -36,6 +37,8 @@ export function CorPicker({
           value={value || "#3b82f6"}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}
+          title={catalogColorName(value || "#3b82f6")}
+          aria-label={`Cor atual: ${catalogColorName(value || "#3b82f6")}`}
           className="h-10 w-14 cursor-pointer p-1"
         />
         <Input
@@ -71,20 +74,17 @@ export function CorPicker({
           {CONSTRUTORA_CORES_PRESET.map((hex) => {
             const selected = value?.toLowerCase() === hex.toLowerCase();
             return (
-              <motion.button
+              <ColorSwatchButton
                 key={hex}
-                type="button"
-                title={hex}
-                className="h-7 w-7 rounded-full border border-border"
+                name={catalogColorName(hex)}
+                selected={selected}
+                disabled={disabled}
+                onClick={() => onChange(hex)}
+                className="h-7 w-7 rounded-full border border-border transition-transform hover:scale-110"
                 style={{
                   backgroundColor: hex,
                   boxShadow: selected ? "0 0 0 2px #fff, 0 0 0 4px #079ED4" : undefined,
                 }}
-                onClick={() => onChange(hex)}
-                disabled={disabled}
-                whileHover={{ scale: 1.12 }}
-                whileTap={{ scale: 0.92 }}
-                animate={{ scale: selected ? 1.08 : 1 }}
               />
             );
           })}

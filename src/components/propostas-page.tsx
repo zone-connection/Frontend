@@ -106,6 +106,8 @@ import {
 } from "@/lib/table-sort";
 import { useLeads } from "@/lib/leads-store";
 import { CorPicker } from "@/components/cor-picker";
+import { ColorSwatchButton } from "@/components/color-swatch-button";
+import { catalogColorName } from "@/lib/catalog-colors";
 import {
   CONSTRUTORA_CORES_PRESET,
   construtoraBadgeStyle,
@@ -4595,6 +4597,8 @@ export function PropostasPage() {
                     type="color"
                     value={quickCor || "#3b82f6"}
                     onChange={(e) => setQuickCor(e.target.value)}
+                    title={catalogColorName(quickCor || "#3b82f6")}
+                    aria-label={`Cor atual: ${catalogColorName(quickCor || "#3b82f6")}`}
                     className="h-10 w-14 cursor-pointer p-1"
                   />
                   <Input
@@ -4616,10 +4620,10 @@ export function PropostasPage() {
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {CONSTRUTORA_CORES_PRESET.map((hex) => (
-                    <button
+                    <ColorSwatchButton
                       key={hex}
-                      type="button"
-                      title={hex}
+                      name={catalogColorName(hex)}
+                      selected={quickCor?.toLowerCase() === hex.toLowerCase()}
                       className="h-6 w-6 rounded-md border border-border"
                       style={{ backgroundColor: hex }}
                       onClick={() => setQuickCor(hex)}

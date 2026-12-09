@@ -147,6 +147,28 @@ export function hexBadgeTextClass(hex: string): string {
     : "text-white";
 }
 
+/** Nome falado de cada tom da paleta de catálogo. */
+const CATALOG_BG_NAMES: Record<string, string> = {
+  "bg-slate-500": "Cinza",
+  "bg-blue-500": "Azul",
+  "bg-indigo-500": "Índigo",
+  "bg-violet-500": "Violeta",
+  "bg-purple-500": "Roxo",
+  "bg-fuchsia-500": "Fúcsia",
+  "bg-pink-500": "Rosa",
+  "bg-rose-500": "Rosa escuro",
+  "bg-red-500": "Vermelho",
+  "bg-orange-500": "Laranja",
+  "bg-amber-500": "Âmbar",
+  "bg-yellow-400": "Amarelo",
+  "bg-lime-500": "Lima",
+  "bg-green-500": "Verde",
+  "bg-emerald-500": "Esmeralda",
+  "bg-teal-500": "Verde-azulado",
+  "bg-cyan-500": "Ciano",
+  "bg-sky-500": "Azul-céu",
+};
+
 /** Extrai a classe de fundo para o swatch (ex.: bg-blue-500). */
 export function catalogColorSwatch(color: string | null | undefined): string {
   const normalized = normalizeCatalogColor(color);
@@ -398,6 +420,76 @@ export function catalogColorToChartHex(
   if (isHexColor(normalized)) return normalized;
   const bg = catalogColorSwatch(normalized);
   return CATALOG_BG_TO_CHART_HEX[bg] ?? "#64748b";
+}
+
+const HEX_COLOR_NAMES: Record<string, string> = Object.fromEntries(
+  Object.entries(CATALOG_BG_TO_CHART_HEX).map(([bg, hex]) => [
+    hex.toLowerCase(),
+    CATALOG_BG_NAMES[bg] ?? "Cor",
+  ]),
+);
+
+function hueColorName(r: number, g: number, b: number): string {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2 / 255;
+  const delta = max - min;
+  if (delta < 18) {
+    if (lightness > 0.92) return "Branco";
+    if (lightness < 0.12) return "Preto";
+    if (lightness > 0.72) return "Cinza claro";
+    if (lightness < 0.35) return "Cinza escuro";
+    return "Cinza";
+  }
+  let hue = 0;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  hue = Math.round(hue * 60);
+  if (hue < 0) hue += 360;
+
+  let base: string;
+  if (hue < 15 || hue >= 345) base = "Vermelho";
+  else if (hue < 40) base = "Laranja";
+  else if (hue < 55) base = "Âmbar";
+  else if (hue < 75) base = "Amarelo";
+  else if (hue < 95) base = "Lima";
+  else if (hue < 150) base = "Verde";
+  else if (hue < 170) base = "Esmeralda";
+  else if (hue < 190) base = "Verde-azulado";
+  else if (hue < 205) base = "Ciano";
+  else if (hue < 230) base = "Azul-céu";
+  else if (hue < 255) base = "Azul";
+  else if (hue < 275) base = "Índigo";
+  else if (hue < 295) base = "Violeta";
+  else if (hue < 320) base = "Roxo";
+  else if (hue < 335) base = "Fúcsia";
+  else base = "Rosa";
+
+  if (lightness > 0.82) return `${base} claro`;
+  if (lightness < 0.28) return `${base} escuro`;
+  return base;
+}
+
+/** Nome em português de um hex, para tooltip e leitores de tela. */
+export function hexColorName(hex: string | null | undefined): string {
+  if (!hex || !isHexColor(hex)) return "Cor";
+  const known = HEX_COLOR_NAMES[hex.toLowerCase()];
+  if (known) return known;
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return "Cor";
+  return hueColorName(rgb.r, rgb.g, rgb.b);
+}
+
+/**
+ * Nome da cor para quem não distingue o tom: paleta do catálogo ou hex.
+ */
+export function catalogColorName(color: string | null | undefined): string {
+  const normalized = normalizeCatalogColor(color);
+  if (isHexColor(normalized)) return hexColorName(normalized);
+  const bg = normalized.split(/\s+/).find((part) => part.startsWith("bg-"));
+  if (bg && CATALOG_BG_NAMES[bg]) return CATALOG_BG_NAMES[bg];
+  return "Cinza";
 }
 
 /** Tons progressivos derivados do aside (#032b43), da 1ª → última coluna. */
