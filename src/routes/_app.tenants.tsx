@@ -51,6 +51,7 @@ import {
   deleteOzapConnection,
   deleteTenant,
   deleteTenantLogo,
+  purgeTenantData,
   fetchTenant,
   fetchTenants,
   populateTenantDemoData,
@@ -103,6 +104,7 @@ import {
   Check,
   Copy,
   DatabaseZap,
+  Eraser,
   KeyRound,
   LayoutGrid,
   LayoutList,
@@ -249,6 +251,8 @@ function TenantsPage() {
     null,
   );
   const [deletingTenant, setDeletingTenant] = useState(false);
+  const [purgeTarget, setPurgeTarget] = useState<Tenant | null>(null);
+  const [purgingTenant, setPurgingTenant] = useState(false);
   const [demoTarget, setDemoTarget] = useState<Tenant | null>(null);
   const [demoLimparAntes, setDemoLimparAntes] = useState(false);
   const [demoVolumeExtra, setDemoVolumeExtra] = useState(true);
@@ -724,6 +728,26 @@ function TenantsPage() {
     }
   }
 
+  async function confirmPurgeTenant() {
+    if (!purgeTarget) return;
+    setPurgingTenant(true);
+    try {
+      await purgeTenantData(purgeTarget.id);
+      toast.success(`Dados de "${purgeTarget.name}" apagados.`);
+      setPurgeTarget(null);
+      if (detail?.id === purgeTarget.id) {
+        await reloadDetail(purgeTarget.id);
+      }
+      await loadItems();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Falha ao limpar os dados.",
+      );
+    } finally {
+      setPurgingTenant(false);
+    }
+  }
+
   async function confirmPopulateDemo() {
     if (!demoTarget) return;
     setPopulatingDemo(true);
@@ -1154,6 +1178,9 @@ function TenantsPage() {
                         <Button type="button" variant="ghost" size="icon" title="Popular com dados de demonstração" disabled={populatingDemo} onClick={() => { setDemoLimparAntes(false); setDemoTarget(item); }}>
                           <DatabaseZap className="h-4 w-4" />
                         </Button>
+                        <Button type="button" variant="ghost" size="icon" title="Limpar dados" className="text-destructive hover:text-destructive" disabled={purgingTenant} onClick={() => setPurgeTarget(item)}>
+                          <Eraser className="h-4 w-4" />
+                        </Button>
                         <Button type="button" variant="ghost" size="icon" title="Excluir" className="text-destructive hover:text-destructive" onClick={() => setDeleteTenantTarget(item)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -1283,6 +1310,17 @@ function TenantsPage() {
                           }}
                         >
                           <DatabaseZap className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          title="Limpar dados"
+                          className="text-destructive hover:text-destructive"
+                          disabled={purgingTenant}
+                          onClick={() => setPurgeTarget(item)}
+                        >
+                          <Eraser className="h-4 w-4" />
                         </Button>
                         <Button
                           type="button"
@@ -2425,6 +2463,40 @@ function TenantsPage() {
               }}
             >
               {deletingTenant ? "Excluindo…" : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(purgeTarget)}
+        onOpenChange={(open) => !open && !purgingTenant && setPurgeTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Limpar todos os dados?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Apaga usuários, leads, imóveis, financeiro, funis e qualquer outro
+              dado de <strong>{purgeTarget?.name}</strong> (
+              <code>{purgeTarget?.slug}</code>). O cadastro da imobiliária e as
+              integrações conectadas permanecem: Meta, OZap, Órulo, Grupo ZAP e
+              a API. Esta ação não pode ser desfeita. Depois, gere o
+              administrador de novo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={purgingTenant}>
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={purgingTenant}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmPurgeTenant();
+              }}
+            >
+              {purgingTenant ? "Limpando…" : "Limpar dados"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

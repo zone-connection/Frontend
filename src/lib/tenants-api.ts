@@ -305,6 +305,13 @@ export async function deleteTenant(
   return apiFetch(`/tenants/${id}`, { method: "DELETE" });
 }
 
+/** Apaga os dados do tenant e mantém o cadastro e as integrações conectadas. */
+export async function purgeTenantData(
+  id: string,
+): Promise<{ id: string; name: string; slug: string }> {
+  return apiFetch(`/tenants/${id}/purge-data`, { method: "POST" });
+}
+
 /** Gera dados fictícios completos (leads, imóveis, agenda, financeiro…) no tenant. */
 export async function populateTenantDemoData(
   id: string,
