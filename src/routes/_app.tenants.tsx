@@ -1894,9 +1894,36 @@ function TenantsPage() {
                         </div>
                       </div>
                     ) : (
-                      <p className="text-sm text-muted-foreground">
-                        Nenhum administrador encontrado para este cliente.
-                      </p>
+                      <div className="space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          Nenhum administrador encontrado para este cliente.
+                          Gere um para liberar o login em /login (slug:{" "}
+                          <code className="rounded bg-muted px-1">
+                            {form.slug}
+                          </code>
+                          ).
+                        </p>
+                        <Button
+                          type="button"
+                          disabled={savingAdmin || !editingId}
+                          onClick={() => {
+                            if (!editingId) return;
+                            void handleCreateInitialAdmin(editingId, form.slug);
+                          }}
+                        >
+                          {savingAdmin ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Gerando…
+                            </>
+                          ) : (
+                            <>
+                              <UserPlus className="h-4 w-4" />
+                              Gerar administrador
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     )}
                   </FormSection>
                 ) : (
@@ -1957,7 +1984,7 @@ function TenantsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              {detail.userCount === 0 && (
+              {!detail.admin && (
                 <FormSection title="Administrador">
                   <p className="text-xs text-muted-foreground -mt-1">
                     Este tenant ainda não tem usuários. Gere o admin para
