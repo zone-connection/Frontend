@@ -2476,12 +2476,12 @@ function TenantsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Limpar todos os dados?</AlertDialogTitle>
             <AlertDialogDescription>
-              Apaga usuários, leads, imóveis, financeiro, funis e qualquer outro
-              dado de <strong>{purgeTarget?.name}</strong> (
-              <code>{purgeTarget?.slug}</code>). O cadastro da imobiliária e as
-              integrações conectadas permanecem: Meta, OZap, Órulo, Grupo ZAP e
-              a API. Esta ação não pode ser desfeita. Depois, gere o
-              administrador de novo.
+              Apaga leads, imóveis, financeiro, funis e qualquer outro dado de{" "}
+              <strong>{purgeTarget?.name}</strong> (
+              <code>{purgeTarget?.slug}</code>), menos o administrador. O
+              cadastro da imobiliária e as integrações conectadas permanecem:
+              Meta, OZap, Órulo, Grupo ZAP e a API. Esta ação não pode ser
+              desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
