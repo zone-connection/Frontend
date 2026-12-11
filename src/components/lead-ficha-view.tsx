@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/select";
 import { DocumentacoesLeadPanel } from "@/components/documentacoes-lead-panel";
 import { LeadAtendimentoPanel } from "@/components/lead-atendimento-panel";
+import { LeadChamadasPanel } from "@/components/lead-chamadas-panel";
 import { DocumentacaoPropostaPainel } from "@/components/documentacao-proposta-painel";
 import { catalogColorToChartHex } from "@/lib/catalog-colors";
 import { fetchPropostas } from "@/lib/propostas-api";
@@ -77,7 +78,7 @@ type FichaAction = {
   disabled?: boolean;
 };
 
-const TABS = ["Dados", "Atendimento", "Atividade", "Triagem", "WhatsApp", "Proposta", "Documentações", "Distribuição"] as const;
+const TABS = ["Dados", "Ligações", "Atendimento", "Atividade", "Triagem", "WhatsApp", "Proposta", "Documentações", "Distribuição"] as const;
 
 const FILTERS = [
   { id: "todos", label: "Todos" },
@@ -761,6 +762,8 @@ export function LeadFichaView({
               </div>
             </div>
           ) : null}
+
+          {tab === "Ligações" ? <LeadChamadasPanel leadId={lead.id} /> : null}
 
           {tab === "Atendimento" ? <LeadAtendimentoPanel leadId={lead.id} /> : null}
 

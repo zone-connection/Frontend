@@ -78,6 +78,11 @@ function IntegracoesPage() {
   const [erro, setErro] = useState("");
   const [segredo, setSegredo] = useState("");
   const [nome, setNome] = useState("");
+  const [discadorSlug, setDiscadorSlug] = useState("edu-imob");
+  const [discadorDominio, setDiscadorDominio] = useState("eduimoveis");
+  const [discadorCampanha, setDiscadorCampanha] = useState("305535");
+  const [discadorToken, setDiscadorToken] = useState("");
+  const [discadorOk, setDiscadorOk] = useState("");
   const [tenantId, setTenantId] = useState("");
   const [scopes, setScopes] = useState<string[]>(["leads:read", "webhooks:manage"]);
   const [escolhida, setEscolhida] = useState("");
@@ -213,6 +218,29 @@ function IntegracoesPage() {
     }
   }
 
+  async function salvarDiscador() {
+    setEnviando(true);
+    setErro("");
+    setDiscadorOk("");
+    try {
+      await apiFetch("/discador-3c/conexao", {
+        method: "POST",
+        body: {
+          tenantSlug: discadorSlug,
+          dominio: discadorDominio,
+          campanhaId: discadorCampanha,
+          token: discadorToken,
+        },
+      });
+      setDiscadorToken("");
+      setDiscadorOk("Discador salvo. As ligações passam a entrar no lead a cada 3 minutos.");
+    } catch (e) {
+      setErro(mensagem(e));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
       <PageHeader
@@ -229,6 +257,34 @@ function IntegracoesPage() {
           </a>
         }
       />
+      <Card className="space-y-3 p-4">
+        <p className="text-sm font-medium">Discador 3C</p>
+        <p className="text-sm text-muted-foreground">
+          O CRM lê as ligações da campanha e mostra resultado, resumo e áudio na aba Ligações do lead.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>Slug da imobiliária</Label>
+            <Input value={discadorSlug} onChange={(event) => setDiscadorSlug(event.target.value)} />
+          </div>
+          <div>
+            <Label>Domínio 3C</Label>
+            <Input value={discadorDominio} onChange={(event) => setDiscadorDominio(event.target.value)} />
+          </div>
+          <div>
+            <Label>Campanha</Label>
+            <Input value={discadorCampanha} onChange={(event) => setDiscadorCampanha(event.target.value)} />
+          </div>
+          <div>
+            <Label>Token de serviço</Label>
+            <Input type="password" value={discadorToken} onChange={(event) => setDiscadorToken(event.target.value)} />
+          </div>
+        </div>
+        <Button type="button" disabled={enviando || !discadorToken} onClick={() => void salvarDiscador()}>
+          Salvar discador
+        </Button>
+        {discadorOk ? <p className="text-sm text-emerald-700">{discadorOk}</p> : null}
+      </Card>
       {erro ? <p className="text-sm text-red-600">{erro}</p> : null}
       {segredo ? (
         <Card className="space-y-2 p-4">
