@@ -67,6 +67,7 @@ export type Meta = {
   } | null;
   criador: { id: string; name: string };
   titulo: string;
+  recorrente?: boolean;
   ciclo?: "atual" | "anterior";
   anterior?: {
     valor: number;
@@ -90,6 +91,7 @@ export type CreateMetaInput = {
   periodo: MetaPeriodo;
   titulo: string;
   valor: number;
+  recorrente?: boolean;
 };
 
 export function fetchMetas() {
@@ -107,6 +109,8 @@ export function updateMeta(
     titulo?: string;
     tipo?: MetaTipo;
     periodo?: MetaPeriodo;
+    recorrente?: boolean;
+    aplicar?: "proximos" | "gerados";
   },
 ) {
   return apiFetch<Meta>(`/metas/${id}`, {

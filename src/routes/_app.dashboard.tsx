@@ -154,6 +154,28 @@ function money(n: number) {
   return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+function formatMetaValor(tipo: string | null | undefined, valor: number) {
+  if (tipo === "vgv") return money(valor);
+  return valor.toLocaleString("pt-BR");
+}
+
+function tipoAgregado(
+  informado: string | null | undefined,
+  tipos: string[],
+) {
+  if (informado) return informado;
+  if (informado === null) return null;
+  const unicos = [...new Set(tipos)];
+  if (unicos.length === 1) return unicos[0];
+  if (unicos.length > 1) return null;
+  return undefined;
+}
+
+function metaTipoLabel(tipo: string | null | undefined) {
+  if (!tipo) return tipo === null ? "Tipos mistos" : null;
+  return META_TIPO_LABEL[tipo] ?? tipo;
+}
+
 const META_PERIODO_CURTO: Record<string, string> = {
   diaria: "Hoje",
   semanal: "Esta semana",
@@ -1934,12 +1956,39 @@ function DashboardAdminView() {
                   {isPlatformAdmin ? "Empresa" : "Imobiliária"}
                 </h3>
                 <div>
-                  <div className="mb-1.5 flex justify-between gap-3 text-sm">
-                    <span className="font-medium">Meta do mês</span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {summary.metas.imobiliaria.atual.toLocaleString("pt-BR")} /{" "}
-                      {summary.metas.imobiliaria.meta.toLocaleString("pt-BR")} (
-                      {summary.metas.imobiliaria.percentual}%)
+                  <div className="mb-1 flex items-start justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <span className="font-medium">Meta do mês</span>
+                      <p className="text-xs text-muted-foreground">
+                        {metaTipoLabel(
+                          tipoAgregado(
+                            summary.metas.imobiliaria.tipo,
+                            metasCorretores.map((m) => m.tipo),
+                          ),
+                        )}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-right tabular-nums text-muted-foreground">
+                      <span className="block">
+                        {formatMetaValor(
+                          tipoAgregado(
+                            summary.metas.imobiliaria.tipo,
+                            metasCorretores.map((m) => m.tipo),
+                          ),
+                          summary.metas.imobiliaria.atual,
+                        )}{" "}
+                        /{" "}
+                        {formatMetaValor(
+                          tipoAgregado(
+                            summary.metas.imobiliaria.tipo,
+                            metasCorretores.map((m) => m.tipo),
+                          ),
+                          summary.metas.imobiliaria.meta,
+                        )}
+                      </span>
+                      <span className="block text-xs">
+                        {summary.metas.imobiliaria.percentual}%
+                      </span>
                     </span>
                   </div>
                   <Progress value={summary.metas.imobiliaria.percentual} />
@@ -1959,10 +2008,57 @@ function DashboardAdminView() {
                     <>
                       {metasEquipesPage.pageItems.map((eq) => (
                         <div key={eq.equipeId}>
-                          <div className="mb-1 flex justify-between text-sm">
-                            <span>{eq.nome}</span>
-                            <span className="tabular-nums text-muted-foreground">
-                              {eq.percentual}%
+                          <div className="mb-1 flex items-start justify-between gap-2 text-sm">
+                            <div className="min-w-0">
+                              <div className="truncate">{eq.nome}</div>
+                              <div className="truncate text-xs text-muted-foreground">
+                                {metaTipoLabel(
+                                  tipoAgregado(
+                                    eq.tipo,
+                                    metasCorretores
+                                      .filter(
+                                        (m) =>
+                                          (m.equipeId ?? "sem-equipe") ===
+                                          eq.equipeId,
+                                      )
+                                      .map((m) => m.tipo),
+                                  ),
+                                )}
+                              </div>
+                            </div>
+                            <span className="shrink-0 text-right tabular-nums text-muted-foreground">
+                              <span className="block">
+                                {formatMetaValor(
+                                  tipoAgregado(
+                                    eq.tipo,
+                                    metasCorretores
+                                      .filter(
+                                        (m) =>
+                                          (m.equipeId ?? "sem-equipe") ===
+                                          eq.equipeId,
+                                      )
+                                      .map((m) => m.tipo),
+                                  ),
+                                  eq.atual,
+                                )}{" "}
+                                /{" "}
+                                {formatMetaValor(
+                                  tipoAgregado(
+                                    eq.tipo,
+                                    metasCorretores
+                                      .filter(
+                                        (m) =>
+                                          (m.equipeId ?? "sem-equipe") ===
+                                          eq.equipeId,
+                                      )
+                                      .map((m) => m.tipo),
+                                  ),
+                                  eq.meta,
+                                )}
+                              </span>
+                              <span className="block text-xs">
+                                {eq.percentual}%
+                              </span>
                             </span>
                           </div>
                           <Progress value={eq.percentual} />
@@ -2002,8 +2098,14 @@ function DashboardAdminView() {
                                 {m.equipeNome ? ` · ${m.equipeNome}` : ""}
                               </div>
                             </div>
-                            <span className="shrink-0 tabular-nums text-muted-foreground">
-                              {m.percentual}%
+                            <span className="shrink-0 text-right tabular-nums text-muted-foreground">
+                              <span className="block">
+                                {formatMetaValor(m.tipo, m.atual)} /{" "}
+                                {formatMetaValor(m.tipo, m.valor)}
+                              </span>
+                              <span className="block text-xs">
+                                {m.percentual}%
+                              </span>
                             </span>
                           </div>
                           <Progress value={m.percentual} className="h-1.5" />

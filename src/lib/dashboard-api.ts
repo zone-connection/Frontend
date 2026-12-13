@@ -193,11 +193,13 @@ export type DashboardAdmin = {
       meta: number;
       atual: number;
       percentual: number;
+      tipo?: string | null;
     }>;
     imobiliaria: {
       meta: number;
       atual: number;
       percentual: number;
+      tipo?: string | null;
     };
   };
 };

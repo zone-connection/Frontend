@@ -32,6 +32,7 @@ import { FlowTrack, type FlowBarTone } from "@/components/flow-bar";
 import {
   Building2,
   CalendarDays,
+  Check,
   FileText,
   Loader2,
   Pencil,
@@ -436,6 +437,7 @@ function MetasTable({
                   {(meta.ciclo ?? "atual") === "anterior"
                     ? "Período anterior"
                     : "Período atual"}
+                  {meta.recorrente ? " · Recorrente" : ""}
                 </p>
               </TableCell>
               <TableCell className="min-w-40">
@@ -581,6 +583,14 @@ function MetaCard({
                 ? "Anterior"
                 : "Atual"}
             </Badge>
+            {meta.recorrente ? (
+              <Badge
+                className="h-5 border-transparent px-1.5 text-[10px]"
+                variant="secondary"
+              >
+                Recorrente
+              </Badge>
+            ) : null}
             {!hideEscopo && meta.escopo !== "corretor" && meta.escopo !== "imobiliaria" ? (
               <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">
                 {META_ESCOPO_LABEL[meta.escopo]}
@@ -967,7 +977,12 @@ export function MetaTipoPicker({
   tipos?: readonly MetaTipo[];
 }) {
   return (
-    <div className={cn("grid grid-cols-1 gap-2 sm:grid-cols-3", disabled && "opacity-80")}>
+    <div
+      className={cn(
+        "grid grid-cols-2 gap-2 sm:grid-cols-3",
+        disabled && "opacity-80",
+      )}
+    >
       {tipos.map((tipo) => {
         const Icon = META_TIPO_ICON[tipo];
         const selected = value === tipo;
@@ -978,26 +993,29 @@ export function MetaTipoPicker({
             disabled={disabled}
             onClick={() => onChange(tipo)}
             className={cn(
-              "flex items-center gap-2 rounded-xl border-2 px-2.5 py-2 text-left transition",
+              "flex min-h-14 items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition",
               selected
-                ? cn(META_TIPO_SOFT[tipo], "shadow-sm")
-                : "border-transparent bg-muted/50 text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground",
+                ? "border-primary bg-background shadow-sm"
+                : cn(META_TIPO_SOFT[tipo], "border-transparent hover:brightness-[0.98]"),
               disabled && "cursor-not-allowed",
             )}
           >
             <span
               className={cn(
-                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm",
-                selected
-                  ? META_TIPO_WELL[tipo]
-                  : "bg-background text-muted-foreground",
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-sm",
+                META_TIPO_WELL[tipo],
               )}
             >
               <Icon className="h-4 w-4" />
             </span>
-            <span className="text-sm font-semibold leading-tight">
+            <span className="min-w-0 flex-1 text-sm font-semibold leading-tight">
               {META_TIPO_LABEL[tipo]}
             </span>
+            {selected ? (
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                <Check className="h-3 w-3" />
+              </span>
+            ) : null}
           </button>
         );
       })}
