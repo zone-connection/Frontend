@@ -2,6 +2,12 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { FLOW_BAR_GRADIENTS, type FlowBarTone } from "@/components/flow-bar";
 import { Button } from "@/components/ui/button";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   META_TIPO_LABEL,
   metaTitulo,
   type Meta,
@@ -160,7 +166,7 @@ export function MetasDesempenho({
         ) : null}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_336px]">
       <section className="space-y-3">
           <header className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold">Desempenho por corretor</h2>
@@ -248,15 +254,10 @@ export function MetasDesempenho({
                               </span>
                             </div>
                           </td>
-                          <td className="px-3 py-3 tabular-nums">{formatValor(tipo, item.previsto)}</td>
-                          <td className="px-3 py-3 tabular-nums">{formatValor(tipo, item.realizado)}</td>
-                          <td className="px-3 py-3">
-                            <div className="flex items-center gap-2">
-                              <div className="h-2 w-24 overflow-hidden rounded-full bg-muted">
-                                <div className="h-full rounded-full bg-[#079ED4]" style={{ width: `${item.percentual}%` }} />
-                              </div>
-                              <span className="tabular-nums">{item.percentual}%</span>
-                            </div>
+                          <td className="px-3 py-3">{formatValor(tipo, item.previsto)}</td>
+                          <td className="px-3 py-3">{formatValor(tipo, item.realizado)}</td>
+                          <td className="min-w-44 px-3 py-3">
+                            <Barra percentual={item.percentual} />
                           </td>
                           <td className="px-2 py-3">
                             <button
@@ -281,7 +282,7 @@ export function MetasDesempenho({
                                 {grupo.metas.map((meta) => (
                                   <li key={meta.id} className="flex items-center justify-between gap-3 text-sm">
                                     <span>{metaTitulo(meta)}</span>
-                                    <span className="tabular-nums text-muted-foreground">
+                                    <span className="text-muted-foreground">
                                       {formatValor(meta.tipo, meta.atual)} / {formatValor(meta.tipo, meta.valor)}
                                     </span>
                                   </li>
@@ -308,19 +309,22 @@ export function MetasDesempenho({
         <ul className="mt-4 space-y-2 text-sm">
           <li className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-primary" />Realizado</span>
-            <span className="tabular-nums">{formatValor(tipo, totais.realizado)}</span>
+            <span>{formatValor(tipo, totais.realizado)}</span>
           </li>
           <li className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-muted" />Falta atingir</span>
-            <span className="tabular-nums">{formatValor(tipo, totais.falta)}</span>
+            <span>{formatValor(tipo, totais.falta)}</span>
           </li>
         </ul>
         {equipes.length > 0 ? (
-          <ul className="mt-4 space-y-2 border-t pt-3">
+          <ul className="mt-4 space-y-3 border-t pt-3">
             {equipes.map((equipe) => (
-              <li key={equipe.nome} className="flex items-center justify-between gap-2 text-xs">
-                <span className="truncate">{equipe.nome}</span>
-                <span className="font-semibold tabular-nums text-primary">{equipe.percentual}%</span>
+              <li key={equipe.nome} className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-medium">{equipe.nome}</span>
+                  <span>Falta {formatValor(tipo, equipe.falta)}</span>
+                </div>
+                <Barra percentual={equipe.percentual} />
               </li>
             ))}
           </ul>
@@ -347,7 +351,10 @@ function Barra({ percentual, mostrarNumero = true }: { percentual: number; mostr
   const { tone, cor } = tomDoAvanco(percentual);
   const gradiente = FLOW_BAR_GRADIENTS[tone];
   return (
-    <div className="flex items-center gap-3">
+    <TooltipProvider delayDuration={200}>
+    <Tooltip>
+    <TooltipTrigger asChild>
+    <div className="flex min-w-0 flex-1 cursor-help items-center gap-3">
       <div className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
         <div
           className="funil-bar-flow absolute inset-0 opacity-70"
@@ -362,11 +369,30 @@ function Barra({ percentual, mostrarNumero = true }: { percentual: number; mostr
         />
       </div>
       {mostrarNumero ? (
-        <span className="w-14 text-right text-sm font-semibold tabular-nums" style={{ color: cor }}>
+        <span className="w-14 text-right text-sm font-semibold" style={{ color: cor }}>
           {percentual.toLocaleString("pt-BR")}%
         </span>
       ) : null}
     </div>
+    </TooltipTrigger>
+    <TooltipContent side="top" className="bg-white px-3 py-2 text-foreground shadow-md">
+      <ul className="space-y-1.5 text-xs">
+        <li className="flex items-center gap-2">
+          <span className="size-2.5 shrink-0 rounded-full bg-[#e11d48]" />
+          <span>0% a 44%</span>
+        </li>
+        <li className="flex items-center gap-2">
+          <span className="size-2.5 shrink-0 rounded-full bg-[#d97706]" />
+          <span>45% a 99%</span>
+        </li>
+        <li className="flex items-center gap-2">
+          <span className="size-2.5 shrink-0 rounded-full bg-[#059669]" />
+          <span>100%</span>
+        </li>
+      </ul>
+    </TooltipContent>
+    </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -384,7 +410,7 @@ function Donut({
   const circ = 2 * Math.PI * r;
   const realizadoLen = total <= 0 ? 0 : (realizado / total) * circ;
   return (
-    <div className="relative mx-auto size-40">
+    <div className="relative mx-auto size-48">
       <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
         <circle cx="60" cy="60" r={r} fill="none" stroke="#E6EEF3" strokeWidth="14" />
         <circle
@@ -398,7 +424,7 @@ function Donut({
         />
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-xl font-bold tabular-nums">{percentual}%</span>
+        <span className="text-xl font-bold">{percentual}%</span>
       </div>
     </div>
   );
@@ -425,7 +451,7 @@ function Kpi({
         </span>
         {label}
       </div>
-      <p className="text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
+      <p className="text-2xl font-semibold">{value}</p>
     </article>
   );
 }
@@ -449,7 +475,7 @@ function Anel({ percentual, cor }: { percentual: number; cor: string }) {
           strokeDasharray={`${len} ${circ - len}`}
         />
       </svg>
-      <span className="absolute inset-0 grid place-items-center text-xs font-bold tabular-nums">
+      <span className="absolute inset-0 grid place-items-center text-xs font-bold">
         {percentual}%
       </span>
     </div>
@@ -460,7 +486,7 @@ function Metrica({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className="font-semibold tabular-nums">{value}</p>
+      <p className="font-semibold">{value}</p>
     </div>
   );
 }

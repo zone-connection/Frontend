@@ -413,7 +413,7 @@ function MetasTable({
                       {iniciais(responsavel.name)}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold leading-tight">
+                      <p className="truncate font-semiboldleading-tight">
                         {responsavel.name}
                       </p>
                       {responsavel.subtitle ? (
@@ -449,7 +449,7 @@ function MetasTable({
                   />
                   <span
                     className={cn(
-                      "w-10 shrink-0 text-right text-sm font-semibold tabular-nums",
+                      "w-10 shrink-0 text-right text-sm font-semibold",
                       tone.pct,
                     )}
                   >
@@ -457,7 +457,7 @@ function MetasTable({
                   </span>
                 </div>
               </TableCell>
-              <TableCell className="tabular-nums">
+              <TableCell>
                 <p className="font-medium">
                   {formatValor(meta.atual, meta.tipo)} /{" "}
                   {formatValor(meta.valor, meta.tipo)}
@@ -568,7 +568,7 @@ function MetaCard({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="min-w-0 truncate text-sm font-semibold leading-tight">
+            <p className="min-w-0 truncate text-sm font-semiboldleading-tight">
               {metaTitulo(meta)}
             </p>
             <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
@@ -598,7 +598,7 @@ function MetaCard({
             ) : null}
             <span
               className={cn(
-                "ml-auto shrink-0 text-sm font-semibold tabular-nums",
+                "ml-auto shrink-0 text-sm font-semibold",
                 tone.pct,
               )}
             >
@@ -798,12 +798,12 @@ function ResumoChip({
           : "border-border/70 bg-background/70",
       )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <p className="text-[11px] font-semibolduppercase tracking-wider text-muted-foreground">
         {label}
       </p>
       <p
         className={cn(
-          "mt-0.5 text-xl font-bold tabular-nums tracking-tight",
+          "mt-0.5 text-xl font-bold tracking-tight",
           tone === "emerald" && "text-emerald-700 dark:text-emerald-400",
         )}
       >
@@ -832,9 +832,9 @@ function SectionHeading({
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#079ed4] text-white">
         <Icon className="h-4 w-4" />
       </div>
-      <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+      <h2 className="text-sm font-semiboldtracking-tight">{title}</h2>
       {count != null ? (
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
           {count}
         </span>
       ) : null}
@@ -855,7 +855,7 @@ function PersonHeading({
         {iniciais(name)}
       </span>
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold leading-tight">{name}</p>
+        <p className="truncate text-sm font-semiboldleading-tight">{name}</p>
         {subtitle ? (
           <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
         ) : null}
@@ -1008,7 +1008,7 @@ export function MetaTipoPicker({
             >
               <Icon className="h-4 w-4" />
             </span>
-            <span className="min-w-0 flex-1 text-sm font-semibold leading-tight">
+            <span className="min-w-0 flex-1 text-sm font-semiboldleading-tight">
               {META_TIPO_LABEL[tipo]}
             </span>
             {selected ? (
@@ -1126,7 +1126,7 @@ export function MetaDeleteDialog({
                   <Icon className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold leading-tight">
+                  <p className="truncate font-semiboldleading-tight">
                     {metaTitulo(meta)}
                   </p>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -1141,14 +1141,14 @@ export function MetaDeleteDialog({
                     />
                     <span
                       className={cn(
-                        "w-10 shrink-0 text-right text-sm font-semibold tabular-nums",
+                        "w-10 shrink-0 text-right text-sm font-semibold",
                         tone.pct,
                       )}
                     >
                       {meta.percentual}%
                     </span>
                   </div>
-                  <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                  <p className="mt-1 text-xs  text-muted-foreground">
                     {formatValor(meta.atual, meta.tipo)} /{" "}
                     {formatValor(meta.valor, meta.tipo)}
                     {" · "}

@@ -553,7 +553,7 @@ function Page() {
       (tab === "todas" && filteredGruposCorretores.length > 0));
 
   return (
-    <div>
+    <div className="font-sans">
       <PageHeader
         title="Metas"
         description={
