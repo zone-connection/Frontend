@@ -5,6 +5,7 @@ export const CONFIG_SECOES = ["conta", "operacao", "catalogos"] as const;
 export type ConfigSecao = (typeof CONFIG_SECOES)[number];
 
 export const CONFIG_ITEMS = [
+  "perfil",
   "empresa",
   "creci",
   "conexoes",
@@ -25,6 +26,8 @@ export type ConfigItem = (typeof CONFIG_ITEMS)[number];
 
 export type ConfigNavFlags = {
   showOps: boolean;
+  showPerfil: boolean;
+  showConexoes: boolean;
   showFunil: boolean;
   showAutomacoes: boolean;
   showUsuarioExtra: boolean;
@@ -112,13 +115,18 @@ export function buildConfigModules(flags: ConfigNavFlags): ConfigNavModule[] {
   const modules: ConfigNavModule[] = [];
 
   const contaItems: ConfigNavItem[] = [];
+  if (flags.showPerfil) {
+    contaItems.push({ id: "perfil", label: "Perfil" });
+  }
   if (flags.showOps) {
     contaItems.push({
       id: "empresa",
       label: flags.isSolo ? "Meus dados" : "Imobiliária",
     });
   }
-  contaItems.push({ id: "conexoes", label: "Conexões" });
+  if (flags.showConexoes) {
+    contaItems.push({ id: "conexoes", label: "Conexões" });
+  }
   contaItems.push({ id: "menu", label: "Menu" });
   if (flags.showUsuarioExtra) {
     contaItems.push({ id: "usuario-extra", label: "Assistente" });
@@ -127,9 +135,11 @@ export function buildConfigModules(flags: ConfigNavFlags): ConfigNavModule[] {
     modules.push({
       id: "conta",
       label: "Conta",
-      description: flags.isSolo
-        ? "Seus dados e conexões."
-        : "Imobiliária e conexões.",
+      description: flags.showPerfil
+        ? "Seu perfil e o menu."
+        : flags.isSolo
+          ? "Seus dados e conexões."
+          : "Imobiliária e conexões.",
       icon: Building2,
       items: contaItems,
     });
@@ -216,6 +226,9 @@ export function defaultConfigSelection(
     secao: modules[0]?.id ?? "conta",
     item: modules[0]?.items[0]?.id ?? "conexoes",
   };
+  if (flags.showPerfil && findItem(modules, "conta", "perfil")) {
+    return { secao: "conta", item: "perfil" };
+  }
   if (flags.showOps && findItem(modules, "conta", "empresa")) {
     return { secao: "conta", item: "empresa" };
   }

@@ -272,7 +272,7 @@ function moveEtapaById(
   return next;
 }
 
-export function ConfigFunisPanel() {
+export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
   const { refresh: refreshCatalog, applyFunnelEtapas } = useCatalog();
   const { refresh: refreshLeads } = useLeads();
   const [funis, setFunis] = useState<Funil[]>([]);
@@ -690,7 +690,9 @@ export function ConfigFunisPanel() {
           <CardHeader className="space-y-3">
             <CardTitle className="text-base">Funis</CardTitle>
             <p className="text-xs text-muted-foreground">
-              Os funis já cadastrados continuam aqui, com etapas e papéis. Dá para criar, editar e excluir etapas. Não dá para criar outro funil.
+              {readOnly
+                ? "Consulta do funil e dos prazos de cada etapa."
+                : "Os funis já cadastrados continuam aqui, com etapas e papéis. Dá para criar, editar e excluir etapas. Não dá para criar outro funil."}
             </p>
             <div className="flex flex-col gap-0.5">
               {tiposVisiveis.map((tipo) => (
@@ -841,7 +843,7 @@ export function ConfigFunisPanel() {
                     : "Selecione um funil à esquerda para editar as etapas."}
                 </p>
               </div>
-              {selected ? (
+              {selected && !readOnly ? (
                 <div className="flex shrink-0 items-center gap-2">
                   <Button size="sm" onClick={openAddEtapa}>
                     <Plus className="mr-1 h-4 w-4" />
@@ -857,7 +859,7 @@ export function ConfigFunisPanel() {
                 Selecione um funil à esquerda.
               </p>
             )}
-            {selected ? (
+            {selected && !readOnly ? (
               <div className="flex flex-wrap items-center justify-end gap-3 border-b pb-4">
                 <Link
                   to="/configuracoes"
@@ -875,7 +877,9 @@ export function ConfigFunisPanel() {
                   <div>
                     <p className="text-sm font-medium">Etapas</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Arraste para reordenar. A ordem vale no kanban e na lista.
+                      {readOnly
+                        ? "Etapas e prazos deste funil."
+                        : "Arraste para reordenar. A ordem vale no kanban e na lista."}
                     </p>
                   </div>
                   <span className="text-[11px] tabular-nums text-muted-foreground">
@@ -897,7 +901,7 @@ export function ConfigFunisPanel() {
                     return (
                       <div
                         key={s.id}
-                        draggable={!saving}
+                        draggable={!readOnly && !saving}
                         onDragStart={(event: DragEvent<HTMLDivElement>) => {
                           if ((event.target as HTMLElement).closest("button")) {
                             event.preventDefault();
@@ -927,6 +931,7 @@ export function ConfigFunisPanel() {
                             "ring-1 ring-primary/40",
                         )}
                       >
+                        {readOnly ? null : (
                         <span
                           className="shrink-0 cursor-grab touch-none text-muted-foreground hover:text-foreground"
                           aria-hidden
@@ -934,6 +939,7 @@ export function ConfigFunisPanel() {
                         >
                           <GripVertical className="h-4 w-4" />
                         </span>
+                        )}
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-background"
                           style={catalogColorSwatchStyle(color)}
@@ -957,6 +963,8 @@ export function ConfigFunisPanel() {
                             ? formatPrazoUnidade(s.prazoValor, s.prazoUnidade)
                             : "Sem prazo"}
                         </span>
+                        {readOnly ? null : (
+                          <>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -979,6 +987,8 @@ export function ConfigFunisPanel() {
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
+                          </>
+                        )}
                       </div>
                     );
                   })}

@@ -62,6 +62,7 @@ import { LayoutGrid, LayoutList, Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ConfigFunisPanel } from "@/components/config-funis-panel";
+import { PerfilPanel } from "@/routes/_app.perfil";
 import { ConfigAutomacoesPanel } from "@/components/config-automacoes-panel";
 import { ConfigModulosOperacaoPanel } from "@/components/config-modulos-operacao-panel";
 import { ConfigAtendimentoPanel } from "@/components/config-atendimento-panel";
@@ -310,18 +311,16 @@ function Config() {
   const navigate = useNavigate({ from: "/configuracoes" });
   const user = getSession();
   const isPlatformAdmin = user?.role === "super_admin";
-  const isAnalista = user?.role === "analista";
-  const isTreinee = user?.role === "treinee";
   const isCorretor = user?.role === "corretor";
   const isAdmin = user?.role === "admin";
   const isSolo = user?.tenant?.plano === "solo";
-  const showOpsTabs = !isAnalista && !isTreinee && !isCorretor && !isPlatformAdmin;
-  const showFunil = !isAnalista && !isTreinee && (!isCorretor || isSolo);
+  const showOpsTabs = isAdmin;
+  const showFunil = !isPlatformAdmin;
   const showAutomacoes = isAdmin || (isSolo && isCorretor);
   const showUsuarioExtraTab = showOpsTabs && isSolo;
-  const showDocumentacao = !isTreinee && !isCorretor && !isPlatformAdmin;
-  const showMotivos = !isTreinee && !isCorretor;
-  const showCatalogTabs = !isCorretor;
+  const showDocumentacao = isAdmin;
+  const showMotivos = isAdmin;
+  const showCatalogTabs = isAdmin;
   const showImoveis = Boolean(
     user &&
       !isPlatformAdmin &&
@@ -361,18 +360,22 @@ function Config() {
   const navFlags = useMemo(
     () => ({
       showOps: showOpsTabs,
+      showPerfil: !isAdmin && !isPlatformAdmin,
+      showConexoes: isAdmin,
       showFunil,
       showAutomacoes,
       showUsuarioExtra: showUsuarioExtraTab,
       showDocumentacao,
       showCatalog: showCatalogTabs,
       showImoveis,
-      showMetas,
-      showFinanceiro,
+      showMetas: isAdmin && showMetas,
+      showFinanceiro: isAdmin && showFinanceiro,
       isSolo,
     }),
     [
       showOpsTabs,
+      isAdmin,
+      isPlatformAdmin,
       showFunil,
       showAutomacoes,
       showUsuarioExtraTab,
@@ -633,6 +636,8 @@ function Config() {
         selection={selection}
         onChange={goTo}
       >
+        {selection.item === "perfil" ? <PerfilPanel embedded /> : null}
+
         {selection.item === "menu" ? <ConfigMenuVisibilidadePanel /> : null}
 
         {selection.item === "conexoes" ? (
@@ -653,7 +658,9 @@ function Config() {
 
         {selection.item === "empresa" ? <ConfigEmpresaPanel /> : null}
 
-        {selection.item === "funil" ? <ConfigFunisPanel /> : null}
+        {selection.item === "funil" ? (
+          <ConfigFunisPanel readOnly={!isAdmin && !isPlatformAdmin} />
+        ) : null}
 
         {selection.item === "automacoes" ? <ConfigAutomacoesPanel /> : null}
 

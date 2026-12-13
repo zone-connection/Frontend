@@ -27,7 +27,7 @@ import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/perfil")({
   head: () => ({ meta: [{ title: "Perfil — Zone Connection" }] }),
-  component: Perfil,
+  component: PerfilPage,
 });
 
 const AVATAR_MIN_SIDE = 256;
@@ -64,6 +64,10 @@ async function assertAvatarFile(file: File): Promise<string | null> {
   return null;
 }
 
+function PerfilPage() {
+  return <PerfilPanel />;
+}
+
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "Super Admin",
   admin: "Administrador",
@@ -75,7 +79,7 @@ const ROLE_LABEL: Record<string, string> = {
   assistente: "Assistente",
 };
 
-function Perfil() {
+export function PerfilPanel({ embedded = false }: { embedded?: boolean }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [darkMode, setDarkMode] = useState(false);
   const [pushNotif, setPushNotif] = useState(true);
@@ -226,10 +230,12 @@ function Perfil() {
 
   return (
     <div>
-      <PageHeader
-        title="Perfil"
-        description="Gerencie suas informações e preferências."
-      />
+      {embedded ? null : (
+        <PageHeader
+          title="Perfil"
+          description="Gerencie suas informações e preferências."
+        />
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="flex h-full flex-col">
           <CardContent className="flex flex-1 flex-col items-center justify-center p-6 text-center">
