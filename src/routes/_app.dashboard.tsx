@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AnimatedNumber } from "@/components/animated-number";
 import { PageHeader } from "@/components/app-shell";
 import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { InlineSpinner } from "@/components/inline-spinner";
@@ -227,8 +228,8 @@ function MetaProgressoCard({
       <p className="mt-3 truncate text-sm font-semibold text-[#0B3148]">{nome}</p>
       <p className="mt-0.5 text-xs text-[#8B98A3]">{META_TIPO_LABEL[meta.tipo] ?? meta.tipo}</p>
       <div className="mt-4 flex items-end justify-between gap-3">
-        <p className="text-2xl font-semibold tabular-nums tracking-tight text-[#0B3148]">
-          {meta.percentual}%
+        <p className="text-2xl font-semibold tracking-tight text-[#0B3148]">
+          <AnimatedNumber value={meta.percentual} format="percent" />
         </p>
         <p className="pb-0.5 text-right text-xs text-[#5C6B76]">{valor}</p>
       </div>

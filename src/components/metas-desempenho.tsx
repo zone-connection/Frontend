@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AnimatedNumber } from "@/components/animated-number";
 import { FLOW_BAR_GRADIENTS, type FlowBarTone } from "@/components/flow-bar";
 import { Button } from "@/components/ui/button";
 import {
@@ -151,10 +152,10 @@ export function MetasDesempenho({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi className="border-[#F5C48A] bg-gradient-to-br from-[#FFE4C4] to-[#FFF8F1]" iconClass="bg-[#F79009]" icon={<TrendingUp className="size-4" />} label={labels.previsto} value={formatValor(tipo, totais.previsto)} />
-        <Kpi className="border-[#8ED9B0] bg-gradient-to-br from-[#CFF6E0] to-[#F3FBF6]" iconClass="bg-[#12B76A]" icon={<CheckCircle2 className="size-4" />} label={labels.realizado} value={formatValor(tipo, totais.realizado)} />
-        <Kpi className="border-[#F5B8C4] bg-gradient-to-br from-[#FFD6DE] to-[#FFF6F7]" iconClass="bg-[#F04464]" icon={<AlertTriangle className="size-4" />} label={labels.falta} value={formatValor(tipo, totais.falta)} />
-        <Kpi className="border-[#F5C48A] bg-gradient-to-br from-[#FFE4C4] to-[#FFF8F1]" iconClass="bg-[#F79009]" icon={<Trophy className="size-4" />} label={labels.atingimento} value={`${totais.percentual.toLocaleString("pt-BR")}%`} />
+        <Kpi className="border-[#F5C48A] bg-gradient-to-br from-[#FFE4C4] to-[#FFF8F1]" iconClass="bg-[#F79009]" icon={<TrendingUp className="size-4" />} label={labels.previsto} value={<AnimatedNumber value={totais.previsto} format={tipo === "vgv" ? "currency" : "number"} />} />
+        <Kpi className="border-[#8ED9B0] bg-gradient-to-br from-[#CFF6E0] to-[#F3FBF6]" iconClass="bg-[#12B76A]" icon={<CheckCircle2 className="size-4" />} label={labels.realizado} value={<AnimatedNumber value={totais.realizado} format={tipo === "vgv" ? "currency" : "number"} />} />
+        <Kpi className="border-[#F5B8C4] bg-gradient-to-br from-[#FFD6DE] to-[#FFF6F7]" iconClass="bg-[#F04464]" icon={<AlertTriangle className="size-4" />} label={labels.falta} value={<AnimatedNumber value={totais.falta} format={tipo === "vgv" ? "currency" : "number"} />} />
+        <Kpi className="border-[#F5C48A] bg-gradient-to-br from-[#FFE4C4] to-[#FFF8F1]" iconClass="bg-[#F79009]" icon={<Trophy className="size-4" />} label={labels.atingimento} value={<AnimatedNumber value={totais.percentual} format="percent" />} />
       </div>
 
       <div>
@@ -206,9 +207,9 @@ export function MetasDesempenho({
                     </div>
                     <div className="mt-4 flex items-end gap-4">
                       <div className="grid flex-1 grid-cols-3 gap-2 text-sm">
-                        <Metrica label="Meta" value={formatValor(tipo, item.previsto)} />
-                        <Metrica label="Realizado" value={formatValor(tipo, item.realizado)} />
-                        <Metrica label="Falta" value={formatValor(tipo, item.falta)} />
+                        <Metrica label="Meta" value={<AnimatedNumber value={item.previsto} format={tipo === "vgv" ? "currency" : "number"} />} />
+                        <Metrica label="Realizado" value={<AnimatedNumber value={item.realizado} format={tipo === "vgv" ? "currency" : "number"} />} />
+                        <Metrica label="Falta" value={<AnimatedNumber value={item.falta} format={tipo === "vgv" ? "currency" : "number"} />} />
                       </div>
                       <Anel percentual={item.percentual} cor={status.ring} />
                     </div>
@@ -309,11 +310,11 @@ export function MetasDesempenho({
         <ul className="mt-4 space-y-2 text-sm">
           <li className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-primary" />Realizado</span>
-            <span>{formatValor(tipo, totais.realizado)}</span>
+            <AnimatedNumber value={totais.realizado} format={tipo === "vgv" ? "currency" : "number"} />
           </li>
           <li className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-muted" />Falta atingir</span>
-            <span>{formatValor(tipo, totais.falta)}</span>
+            <AnimatedNumber value={totais.falta} format={tipo === "vgv" ? "currency" : "number"} />
           </li>
         </ul>
         {equipes.length > 0 ? (
@@ -424,7 +425,9 @@ function Donut({
         />
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-xl font-bold">{percentual}%</span>
+        <span className="text-xl font-bold">
+          <AnimatedNumber value={percentual} format="percent" />
+        </span>
       </div>
     </div>
   );
@@ -439,7 +442,7 @@ function Kpi({
 }: {
   icon: ReactNode;
   label: string;
-  value: string;
+  value: ReactNode;
   className?: string;
   iconClass: string;
 }) {
@@ -482,7 +485,7 @@ function Anel({ percentual, cor }: { percentual: number; cor: string }) {
   );
 }
 
-function Metrica({ label, value }: { label: string; value: string }) {
+function Metrica({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
       <p className="text-[11px] text-muted-foreground">{label}</p>
