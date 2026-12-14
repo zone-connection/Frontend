@@ -257,6 +257,7 @@ function IntegracoesPage() {
           </a>
         }
       />
+      {erro ? <p className="text-sm text-red-600">{erro}</p> : null}
       <Card className="space-y-3 p-4">
         <p className="text-sm font-medium">Discador 3C</p>
         <p className="text-sm text-muted-foreground">
@@ -285,7 +286,6 @@ function IntegracoesPage() {
         </Button>
         {discadorOk ? <p className="text-sm text-emerald-700">{discadorOk}</p> : null}
       </Card>
-      {erro ? <p className="text-sm text-red-600">{erro}</p> : null}
       {segredo ? (
         <Card className="space-y-2 p-4">
           <p className="text-sm font-medium">Segredo exibido uma única vez</p>
