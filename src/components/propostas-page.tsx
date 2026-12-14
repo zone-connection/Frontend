@@ -511,6 +511,33 @@ function linhasIndividuais(
   });
 }
 
+function linhasAgrupadas(
+  descricao: string,
+  values: number[],
+  datas: string[] = [],
+): RelatorioLinha[] {
+  const grupos: Array<{ qtd: number; valor: number; data: string }> = [];
+  values.forEach((value, index) => {
+    if (value <= 0) return;
+    const data = dataBr(datas[index]);
+    const existente = grupos.find(
+      (grupo) => grupo.valor === value && grupo.data === data,
+    );
+    if (existente) {
+      existente.qtd += 1;
+      return;
+    }
+    grupos.push({ qtd: 1, valor: value, data });
+  });
+  return grupos.map((grupo) => ({
+    qtd: String(grupo.qtd),
+    descricao,
+    valor: brl(grupo.valor),
+    subtotal: brl(grupo.qtd * grupo.valor),
+    ...(grupo.data ? { data: grupo.data } : {}),
+  }));
+}
+
 function linhaDeLista(
   descricao: string,
   values: number[],
@@ -552,8 +579,8 @@ function linhasDoFormulario(form: FormState): RelatorioLinha[] {
   for (const key of PROPOSTA_LISTA_KEYS) {
     const descricao = PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase();
     const values = expandParcelas(form[key]);
-    if (key === "intercaladas") {
-      linhas.push(...linhasIndividuais(descricao, values, expandDatas(form[key])));
+    if (key === "intercaladas" || key === "preChaves" || key === "posChaves") {
+      linhas.push(...linhasAgrupadas(descricao, values, expandDatas(form[key])));
       continue;
     }
     const linha = linhaDeLista(descricao, values);
@@ -1827,6 +1854,8 @@ export function PropostasPage() {
       preChaves: expandParcelas(form.preChaves),
       posChaves: expandParcelas(form.posChaves),
       intercaladas: expandParcelas(form.intercaladas),
+      preChavesDatas: expandDatas(form.preChaves),
+      posChavesDatas: expandDatas(form.posChaves),
       intercaladasDatas: expandDatas(form.intercaladas),
       fgts: parseMoney(form.fgts),
       moraBem: parseMoney(form.moraBem),
@@ -2209,8 +2238,8 @@ export function PropostasPage() {
       sinaisDatas: toSinaisDatas(p),
       sinaisNomes: toSinaisNomes(p),
       apartado: p.apartado != null ? formatMoneyInput(p.apartado) : "",
-      preChaves: toParcelasForm(p.preChaves),
-      posChaves: toParcelasForm(p.posChaves),
+      preChaves: toParcelasForm(p.preChaves, p.preChavesDatas),
+      posChaves: toParcelasForm(p.posChaves, p.posChavesDatas),
       intercaladas: toParcelasForm(p.intercaladas, p.intercaladasDatas),
       fgts: p.fgts != null ? formatMoneyInput(p.fgts) : "",
       moraBem: p.moraBem != null ? formatMoneyInput(p.moraBem) : "",
@@ -2385,6 +2414,8 @@ export function PropostasPage() {
       preChaves: expandParcelas(form.preChaves),
       posChaves: expandParcelas(form.posChaves),
       intercaladas: expandParcelas(form.intercaladas),
+      preChavesDatas: expandDatas(form.preChaves),
+      posChavesDatas: expandDatas(form.posChaves),
       intercaladasDatas: expandDatas(form.intercaladas),
       fgts: parseMoney(form.fgts),
       moraBem: parseMoney(form.moraBem),
@@ -4411,7 +4442,11 @@ export function PropostasPage() {
                     {PROPOSTA_LISTA_KEYS.map((key) => (
                       <ParcelasQtyValueEditor
                         key={key}
-                        allowExtras={key === "intercaladas"}
+                        allowExtras={
+                          key === "intercaladas" ||
+                          key === "preChaves" ||
+                          key === "posChaves"
+                        }
                         id={key}
                         title={PROPOSTA_COMPOSICAO_LABEL[key]}
                         value={form[key]}

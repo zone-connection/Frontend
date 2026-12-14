@@ -80,6 +80,8 @@ export type Proposta = {
   sinais?: number[];
   sinaisDatas?: string[];
   sinaisNomes?: string[];
+  preChavesDatas?: string[];
+  posChavesDatas?: string[];
   intercaladasDatas?: string[];
   apartado: number | null;
   preChaves: number[];
@@ -315,6 +317,8 @@ export type CreatePropostaInput = {
   sinais?: number[];
   sinaisDatas?: string[];
   sinaisNomes?: string[];
+  preChavesDatas?: string[];
+  posChavesDatas?: string[];
   intercaladasDatas?: string[];
   apartado?: number | null;
   preChaves?: number[];

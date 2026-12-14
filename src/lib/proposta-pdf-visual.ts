@@ -230,18 +230,35 @@ function paymentRows(p: Proposta): PayRow[] {
     const values = p[key as PropostaListaKey] ?? [];
     if (!values.length) continue;
     const descricao = PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase();
-    if (key === "intercaladas") {
+    if (key === "intercaladas" || key === "preChaves" || key === "posChaves") {
+      const datas =
+        key === "preChaves"
+          ? p.preChavesDatas
+          : key === "posChaves"
+            ? p.posChavesDatas
+            : p.intercaladasDatas;
+      const grupos: Array<{ qtd: number; valor: number; data: string }> = [];
       values.forEach((value, index) => {
         if (value <= 0) return;
-        const data = dataBr(p.intercaladasDatas?.[index]);
-        rows.push({
-          qtd: "1",
-          descricao,
-          valor: brl(value),
-          subtotal: brl(value),
-          ...(data ? { data } : {}),
-        });
+        const data = dataBr(datas?.[index]);
+        const existente = grupos.find(
+          (grupo) => grupo.valor === value && grupo.data === data,
+        );
+        if (existente) {
+          existente.qtd += 1;
+          return;
+        }
+        grupos.push({ qtd: 1, valor: value, data });
       });
+      for (const grupo of grupos) {
+        rows.push({
+          qtd: String(grupo.qtd),
+          descricao,
+          valor: brl(grupo.valor),
+          subtotal: brl(grupo.qtd * grupo.valor),
+          ...(grupo.data ? { data: grupo.data } : {}),
+        });
+      }
       continue;
     }
     const subtotal = values.reduce((sum, n) => sum + n, 0);

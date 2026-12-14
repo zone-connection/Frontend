@@ -301,10 +301,18 @@ function compositionLines(p: Proposta): CompositionLine[] {
     const values = p[key as PropostaListaKey] ?? [];
     if (!values.length) continue;
     const label = PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase();
-    if (key === "intercaladas") {
+    if (key === "intercaladas" || key === "preChaves" || key === "posChaves") {
+      const grupos = new Map<number, number>();
       for (const value of values) {
         if (value <= 0) continue;
-        lines.push({ label, value });
+        grupos.set(value, (grupos.get(value) ?? 0) + 1);
+      }
+      for (const [unit, qtd] of grupos) {
+        lines.push({
+          label,
+          detail: `${qtd} × ${brl(unit)}`,
+          value: qtd * unit,
+        });
       }
       continue;
     }
