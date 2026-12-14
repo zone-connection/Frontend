@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SkeletonTableRows } from "@/components/skeletons";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -158,6 +159,9 @@ import {
   fetchPropostas,
   formatPropostaDate,
   PROPOSTA_COMPOSICAO_LABEL,
+  PROPOSTA_EVOLUCAO_OBSERVACAO,
+  PROPOSTA_IGPM_TEXTO,
+  PROPOSTA_INCC_TEXTO,
   PROPOSTA_INFORMATIVA_KEYS,
   PROPOSTA_LISTA_KEYS,
   PROPOSTA_SIMPLES_KEYS,
@@ -329,7 +333,12 @@ type ParcelasForm = ParcelaGrupo & {
 };
 
 type PropostaFormSection =
-  "usuario" | "endereco" | "profissional" | "imovel" | "valores";
+  | "usuario"
+  | "endereco"
+  | "profissional"
+  | "imovel"
+  | "valores"
+  | "despesas";
 
 type FormState = {
   leadId: string;
@@ -384,6 +393,14 @@ type FormState = {
   parcelaCaixa: string;
   financiamento: string;
   desconto: string;
+  itbi: string;
+  itbiGratis: boolean;
+  registro: string;
+  registroGratis: boolean;
+  tac: string;
+  evolucaoParcelas: string;
+  evolucaoInicial: string;
+  evolucaoFinal: string;
   status: PropostaStatus;
   validade: string;
   observacao: string;
@@ -449,6 +466,14 @@ const emptyForm = (): FormState => ({
   parcelaCaixa: "",
   financiamento: "",
   desconto: "",
+  itbi: "",
+  itbiGratis: false,
+  registro: "",
+  registroGratis: false,
+  tac: "",
+  evolucaoParcelas: "",
+  evolucaoInicial: "",
+  evolucaoFinal: "",
   status: "rascunho",
   validade: "",
   observacao: "",
@@ -630,6 +655,16 @@ function PropostaFormPreview({
         total={total}
         desconto={desconto}
         valorNegociado={negociado}
+        despesas={{
+          itbi: parseMoney(form.itbi),
+          itbiGratis: form.itbiGratis,
+          registro: parseMoney(form.registro),
+          registroGratis: form.registroGratis,
+          tac: parseMoney(form.tac),
+          evolucaoParcelas: parseQuantidade(form.evolucaoParcelas) || null,
+          evolucaoInicial: parseMoney(form.evolucaoInicial),
+          evolucaoFinal: parseMoney(form.evolucaoFinal),
+        }}
         accent={accent}
       />
     </aside>
@@ -1863,6 +1898,14 @@ export function PropostasPage() {
       parcelaCaixa: parseMoney(form.parcelaCaixa),
       financiamento: parseMoney(form.financiamento),
       desconto: parseMoney(form.desconto),
+      itbi: parseMoney(form.itbi),
+      itbiGratis: form.itbiGratis,
+      registro: parseMoney(form.registro),
+      registroGratis: form.registroGratis,
+      tac: parseMoney(form.tac),
+      evolucaoParcelas: parseQuantidade(form.evolucaoParcelas) || null,
+      evolucaoInicial: parseMoney(form.evolucaoInicial),
+      evolucaoFinal: parseMoney(form.evolucaoFinal),
       status: form.status,
       validade: form.validade || null,
       enviadaEm: null,
@@ -2249,6 +2292,19 @@ export function PropostasPage() {
       financiamento:
         p.financiamento != null ? formatMoneyInput(p.financiamento) : "",
       desconto: p.desconto != null ? formatMoneyInput(p.desconto) : "",
+      itbi: p.itbi != null ? formatMoneyInput(p.itbi) : "",
+      itbiGratis: !!p.itbiGratis,
+      registro: p.registro != null ? formatMoneyInput(p.registro) : "",
+      registroGratis: !!p.registroGratis,
+      tac: p.tac != null ? formatMoneyInput(p.tac) : "",
+      evolucaoParcelas:
+        p.evolucaoParcelas != null && p.evolucaoParcelas > 0
+          ? String(p.evolucaoParcelas)
+          : "",
+      evolucaoInicial:
+        p.evolucaoInicial != null ? formatMoneyInput(p.evolucaoInicial) : "",
+      evolucaoFinal:
+        p.evolucaoFinal != null ? formatMoneyInput(p.evolucaoFinal) : "",
       status: p.status,
       validade: toDateInput(p.validade),
       observacao: p.observacao ?? "",
@@ -2423,6 +2479,14 @@ export function PropostasPage() {
       parcelaCaixa: parseMoney(form.parcelaCaixa),
       financiamento: parseMoney(form.financiamento),
       desconto: parseMoney(form.desconto),
+      itbi: parseMoney(form.itbi),
+      itbiGratis: form.itbiGratis,
+      registro: parseMoney(form.registro),
+      registroGratis: form.registroGratis,
+      tac: parseMoney(form.tac),
+      evolucaoParcelas: parseQuantidade(form.evolucaoParcelas) || null,
+      evolucaoInicial: parseMoney(form.evolucaoInicial),
+      evolucaoFinal: parseMoney(form.evolucaoFinal),
       status: form.status,
       validade: form.validade || null,
       observacao: form.observacao.trim() || null,
@@ -3583,7 +3647,7 @@ export function PropostasPage() {
             className="min-w-0 space-y-5"
             onSubmit={onSubmit}
           >
-            <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-2 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-2 sm:grid-cols-3 lg:grid-cols-6">
               {(
                 [
                   ["usuario", "Usuário"],
@@ -3591,6 +3655,7 @@ export function PropostasPage() {
                   ["profissional", "Profissional"],
                   ["imovel", "Imóvel"],
                   ["valores", "Valores"],
+                  ["despesas", "Despesas"],
                 ] as const
               ).map(([id, label]) => (
                 <Button
@@ -4541,6 +4606,132 @@ export function PropostasPage() {
                 </div>
               </FormSection>
             ) : null}
+
+            {formSection === "despesas" ? (
+              <div className="space-y-5">
+                <FormSection title="Despesas da aquisição">
+                  <p className="text-[11px] text-muted-foreground">
+                    Opcional. A proposta pode ser salva sem nenhum destes campos.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <DespesaGratisField
+                      id="itbi"
+                      label="ITBI (R$)"
+                      value={form.itbi}
+                      gratis={form.itbiGratis}
+                      onValue={(itbi) => setForm((f) => ({ ...f, itbi }))}
+                      onGratis={(itbiGratis) =>
+                        setForm((f) => ({ ...f, itbiGratis }))
+                      }
+                    />
+                    <DespesaGratisField
+                      id="registro"
+                      label="Registro (R$)"
+                      value={form.registro}
+                      gratis={form.registroGratis}
+                      onValue={(registro) =>
+                        setForm((f) => ({ ...f, registro }))
+                      }
+                      onGratis={(registroGratis) =>
+                        setForm((f) => ({ ...f, registroGratis }))
+                      }
+                    />
+                    <div className="space-y-1.5">
+                      <Label htmlFor="tac">TAC (R$)</Label>
+                      <Input
+                        id="tac"
+                        inputMode="numeric"
+                        value={form.tac}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            tac: maskMoneyInput(e.target.value),
+                          }))
+                        }
+                        placeholder="0,00"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-3 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3">
+                    <div>
+                      <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                        INCC
+                      </p>
+                      <p className="mt-1 text-[12px] leading-relaxed text-amber-950/80 dark:text-amber-100/80">
+                        {PROPOSTA_INCC_TEXTO}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                        IGP-M + 1% pós-chaves
+                      </p>
+                      <p className="mt-1 text-[12px] leading-relaxed text-amber-950/80 dark:text-amber-100/80">
+                        {PROPOSTA_IGPM_TEXTO}
+                      </p>
+                    </div>
+                  </div>
+                </FormSection>
+
+                <FormSection title="Evolução de obra">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="evolucaoParcelas">
+                        Quantidade de meses
+                      </Label>
+                      <Input
+                        id="evolucaoParcelas"
+                        inputMode="numeric"
+                        value={form.evolucaoParcelas}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            evolucaoParcelas: e.target.value
+                              .replace(/\D/g, "")
+                              .slice(0, 3),
+                          }))
+                        }
+                        placeholder="0"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="evolucaoInicial">
+                        Mês inicial (R$)
+                      </Label>
+                      <Input
+                        id="evolucaoInicial"
+                        inputMode="numeric"
+                        value={form.evolucaoInicial}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            evolucaoInicial: maskMoneyInput(e.target.value),
+                          }))
+                        }
+                        placeholder="0,00"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="evolucaoFinal">Mês final (R$)</Label>
+                      <Input
+                        id="evolucaoFinal"
+                        inputMode="numeric"
+                        value={form.evolucaoFinal}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            evolucaoFinal: maskMoneyInput(e.target.value),
+                          }))
+                        }
+                        placeholder="0,00"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {PROPOSTA_EVOLUCAO_OBSERVACAO}
+                  </p>
+                </FormSection>
+              </div>
+            ) : null}
           </form>
           <div className="hidden lg:block lg:self-start">
             <PropostaFormPreview
@@ -5151,6 +5342,42 @@ export function PropostasPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+function DespesaGratisField({
+  id,
+  label,
+  value,
+  gratis,
+  onValue,
+  onGratis,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  gratis: boolean;
+  onValue: (value: string) => void;
+  onGratis: (gratis: boolean) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => onValue(maskMoneyInput(e.target.value))}
+        placeholder="0,00"
+      />
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Checkbox
+          checked={gratis}
+          onCheckedChange={(checked) => onGratis(checked === true)}
+        />
+        Grátis
+      </label>
     </div>
   );
 }

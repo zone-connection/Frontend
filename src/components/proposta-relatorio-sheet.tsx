@@ -4,6 +4,13 @@ import {
   resolvePropostaVisualPalette,
   type PropostaVisualPalette,
 } from "@/lib/proposta-pdf-visual";
+import {
+  PROPOSTA_EVOLUCAO_OBSERVACAO,
+  PROPOSTA_IGPM_TEXTO,
+  PROPOSTA_INCC_TEXTO,
+  propostaTemDespesas,
+  type PropostaDespesas,
+} from "@/lib/propostas-api";
 
 export type RelatorioLinha = {
   qtd: string;
@@ -56,6 +63,7 @@ export function PropostaRelatorioSheet({
   total,
   desconto,
   valorNegociado,
+  despesas,
   accent,
 }: {
   companyName: string;
@@ -68,6 +76,7 @@ export function PropostaRelatorioSheet({
   total: number;
   desconto: number;
   valorNegociado: number;
+  despesas?: PropostaDespesas | null;
   accent?: string | null;
 }) {
   const visiveis = ordenarLinhasRelatorio(linhas);
@@ -290,6 +299,10 @@ export function PropostaRelatorioSheet({
         </div>
       </div>
 
+      {despesas && propostaTemDespesas(despesas) ? (
+        <DespesasPreview despesas={despesas} />
+      ) : null}
+
       <footer className="flex items-end justify-between gap-4 px-8 pb-6 text-[11px] text-[var(--pv-muted)]">
         <div>
           <p className="tracking-[0.12em]">{companyName.toUpperCase()}</p>
@@ -301,5 +314,113 @@ export function PropostaRelatorioSheet({
         <p className="text-[var(--pv-ink)]">{codigo || "----"}</p>
       </footer>
     </div>
+  );
+}
+
+function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
+  const itens: Array<{ label: string; gratis: boolean; valor: number | null | undefined }> = [];
+  if (despesas.itbiGratis || (despesas.itbi != null && despesas.itbi > 0)) {
+    itens.push({ label: "ITBI", gratis: !!despesas.itbiGratis, valor: despesas.itbi });
+  }
+  if (despesas.registroGratis || (despesas.registro != null && despesas.registro > 0)) {
+    itens.push({
+      label: "Registro",
+      gratis: !!despesas.registroGratis,
+      valor: despesas.registro,
+    });
+  }
+  if (despesas.tac != null && despesas.tac > 0) {
+    itens.push({ label: "TAC", gratis: false, valor: despesas.tac });
+  }
+  const temEvolucao =
+    (despesas.evolucaoParcelas != null && despesas.evolucaoParcelas > 0) ||
+    (despesas.evolucaoInicial != null && despesas.evolucaoInicial > 0) ||
+    (despesas.evolucaoFinal != null && despesas.evolucaoFinal > 0);
+
+  return (
+    <section className="space-y-5 border-t border-[var(--pv-line)] px-8 py-6">
+      <div>
+        <p className="text-[13px] tracking-[0.22em] text-[var(--pv-ink)]">
+          DESPESAS ADICIONAIS
+        </p>
+        <p className="mt-1 text-[12px] text-[var(--pv-muted)]">
+          Custos da aquisição e condições do empreendimento
+        </p>
+      </div>
+      {itens.length ? (
+        <div className="grid grid-cols-2 gap-3">
+          {itens.map((item) => (
+            <div
+              key={item.label}
+              className="rounded-lg bg-[var(--pv-wash)] px-4 py-3"
+            >
+              <p className="text-[10px] tracking-[0.16em] text-[var(--pv-muted)]">
+                {item.label.toUpperCase()}
+              </p>
+              <p className="mt-1 flex items-baseline gap-2 text-[16px] font-semibold tabular-nums">
+                <span>{brl(item.valor ?? 0)}</span>
+                {item.gratis ? (
+                  <span className="text-[18px] leading-none text-red-700">
+                    X <span className="text-[12px] font-medium">Grátis</span>
+                  </span>
+                ) : null}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div className="rounded-lg border border-amber-400/70 bg-amber-50 px-4 py-3 text-[12px] leading-relaxed text-[var(--pv-ink)]">
+        <p className="text-[10px] font-semibold tracking-[0.14em] text-amber-800">
+          INCC
+        </p>
+        <p className="mt-1">{PROPOSTA_INCC_TEXTO}</p>
+        <p className="mt-3 text-[10px] font-semibold tracking-[0.14em] text-amber-800">
+          IGP-M + 1% PÓS-CHAVES
+        </p>
+        <p className="mt-1">{PROPOSTA_IGPM_TEXTO}</p>
+      </div>
+      {temEvolucao ? (
+        <div className="space-y-3">
+          <p className="text-[13px] tracking-[0.22em] text-[var(--pv-ink)]">
+            EVOLUÇÃO DE OBRA
+          </p>
+          <div className="grid grid-cols-3 gap-3">
+            {despesas.evolucaoParcelas != null && despesas.evolucaoParcelas > 0 ? (
+              <div className="rounded-lg border border-[var(--pv-line)] px-3 py-2">
+                <p className="text-[10px] tracking-[0.12em] text-[var(--pv-muted)]">
+                  MESES
+                </p>
+                <p className="text-[15px] font-semibold tabular-nums">
+                  {despesas.evolucaoParcelas}
+                </p>
+              </div>
+            ) : null}
+            {despesas.evolucaoInicial != null && despesas.evolucaoInicial > 0 ? (
+              <div className="rounded-lg border border-[var(--pv-line)] px-3 py-2">
+                <p className="text-[10px] tracking-[0.12em] text-[var(--pv-muted)]">
+                  MÊS INICIAL
+                </p>
+                <p className="text-[15px] font-semibold tabular-nums">
+                  {brl(despesas.evolucaoInicial)}
+                </p>
+              </div>
+            ) : null}
+            {despesas.evolucaoFinal != null && despesas.evolucaoFinal > 0 ? (
+              <div className="rounded-lg border border-[var(--pv-line)] px-3 py-2">
+                <p className="text-[10px] tracking-[0.12em] text-[var(--pv-muted)]">
+                  MÊS FINAL
+                </p>
+                <p className="text-[15px] font-semibold tabular-nums">
+                  {brl(despesas.evolucaoFinal)}
+                </p>
+              </div>
+            ) : null}
+          </div>
+          <p className="text-[11px] leading-relaxed text-[var(--pv-muted)]">
+            {PROPOSTA_EVOLUCAO_OBSERVACAO}
+          </p>
+        </div>
+      ) : null}
+    </section>
   );
 }

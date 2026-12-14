@@ -5,7 +5,11 @@ import {
   PROPOSTA_COMPOSICAO_LABEL,
   PROPOSTA_LISTA_KEYS,
   PROPOSTA_SIMPLES_KEYS,
+  PROPOSTA_EVOLUCAO_OBSERVACAO,
+  PROPOSTA_IGPM_TEXTO,
+  PROPOSTA_INCC_TEXTO,
   propostaComposicaoTotal,
+  propostaTemDespesas,
   propostaValorLiquido,
   type Proposta,
   type PropostaListaKey,
@@ -596,5 +600,159 @@ export async function buildPropostaPdfVisual(
     y = 48;
   }
 
+  if (propostaTemDespesas(p)) {
+    doc.addPage();
+    paintChrome(false);
+    drawDespesas(56);
+  }
+
   return doc.output("blob");
+
+  function drawDespesas(top: number) {
+    let y = top;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(...INK);
+    doc.setCharSpace(1.4);
+    doc.text("DESPESAS ADICIONAIS", margin, y);
+    doc.setCharSpace(0);
+    doc.setFontSize(9);
+    doc.setTextColor(...MUTED);
+    doc.text("Custos da aquisição e condições do empreendimento", margin, y + 16);
+    y += 32;
+
+    const itens: Array<{
+      label: string;
+      gratis: boolean;
+      valor: number | null | undefined;
+    }> = [];
+    if (p.itbiGratis || (p.itbi != null && p.itbi > 0)) {
+      itens.push({ label: "ITBI", gratis: !!p.itbiGratis, valor: p.itbi });
+    }
+    if (p.registroGratis || (p.registro != null && p.registro > 0)) {
+      itens.push({
+        label: "Registro",
+        gratis: !!p.registroGratis,
+        valor: p.registro,
+      });
+    }
+    if (p.tac != null && p.tac > 0) {
+      itens.push({ label: "TAC", gratis: false, valor: p.tac });
+    }
+
+    if (itens.length) {
+      const colW = (contentW - 12) / 2;
+      const cardH = 52;
+      itens.forEach((item, index) => {
+        const col = index % 2;
+        const row = Math.floor(index / 2);
+        const x = margin + col * (colW + 12);
+        const cardY = y + row * (cardH + 10);
+        doc.setFillColor(...LAVENDER);
+        doc.roundedRect(x, cardY, colW, cardH, 6, 6, "F");
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(...MUTED);
+        doc.setCharSpace(0.8);
+        doc.text(item.label.toUpperCase(), x + 14, cardY + 18);
+        doc.setCharSpace(0);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(13);
+        doc.setTextColor(...INK);
+        const valorTxt = brl(item.valor ?? 0);
+        doc.text(valorTxt, x + 14, cardY + 40);
+        if (item.gratis) {
+          const valorW = doc.getTextWidth(valorTxt);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(14);
+          doc.setTextColor(185, 28, 28);
+          doc.text("X", x + 18 + valorW, cardY + 40);
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(8);
+          doc.text("Grátis", x + 32 + valorW, cardY + 38);
+        }
+      });
+      y += Math.ceil(itens.length / 2) * (cardH + 10) + 6;
+    }
+
+    const inccLines = doc.splitTextToSize(PROPOSTA_INCC_TEXTO, contentW - 28);
+    const igpmLines = doc.splitTextToSize(PROPOSTA_IGPM_TEXTO, contentW - 28);
+    const noteH = 36 + inccLines.length * 12 + 18 + igpmLines.length * 12;
+    doc.setFillColor(255, 248, 235);
+    doc.setDrawColor(217, 164, 65);
+    doc.setLineWidth(0.8);
+    doc.roundedRect(margin, y, contentW, noteH, 6, 6, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(146, 96, 16);
+    doc.setCharSpace(0.6);
+    doc.text("INCC", margin + 14, y + 16);
+    doc.setCharSpace(0);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...INK);
+    doc.text(inccLines, margin + 14, y + 30);
+    const igpmTitleY = y + 30 + inccLines.length * 12 + 14;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(146, 96, 16);
+    doc.setCharSpace(0.6);
+    doc.text("IGP-M + 1% PÓS-CHAVES", margin + 14, igpmTitleY);
+    doc.setCharSpace(0);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...INK);
+    doc.text(igpmLines, margin + 14, igpmTitleY + 14);
+    y += noteH + 22;
+
+    const temEvolucao =
+      (p.evolucaoParcelas != null && p.evolucaoParcelas > 0) ||
+      (p.evolucaoInicial != null && p.evolucaoInicial > 0) ||
+      (p.evolucaoFinal != null && p.evolucaoFinal > 0);
+    if (!temEvolucao) return;
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(...INK);
+    doc.setCharSpace(1.4);
+    doc.text("EVOLUÇÃO DE OBRA", margin, y);
+    doc.setCharSpace(0);
+    y += 16;
+
+    const campos = [
+      p.evolucaoParcelas != null && p.evolucaoParcelas > 0
+        ? { label: "QUANTIDADE DE MESES", value: String(p.evolucaoParcelas) }
+        : null,
+      p.evolucaoInicial != null && p.evolucaoInicial > 0
+        ? { label: "MÊS INICIAL", value: brl(p.evolucaoInicial) }
+        : null,
+      p.evolucaoFinal != null && p.evolucaoFinal > 0
+        ? { label: "MÊS FINAL", value: brl(p.evolucaoFinal) }
+        : null,
+    ].filter((item): item is { label: string; value: string } => item != null);
+
+    const evoW =
+      campos.length > 0 ? (contentW - (campos.length - 1) * 10) / campos.length : contentW;
+    campos.forEach((campo, index) => {
+      const x = margin + index * (evoW + 10);
+      doc.setDrawColor(...LINE);
+      doc.setLineWidth(0.7);
+      doc.roundedRect(x, y, evoW, 46, 6, 6, "S");
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(...MUTED);
+      doc.text(campo.label, x + 12, y + 16);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(...INK);
+      doc.text(campo.value, x + 12, y + 34);
+    });
+    y += 60;
+
+    const obs = doc.splitTextToSize(PROPOSTA_EVOLUCAO_OBSERVACAO, contentW);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(obs, margin, y);
+  }
 }
