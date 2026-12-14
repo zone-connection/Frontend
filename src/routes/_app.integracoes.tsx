@@ -77,6 +77,7 @@ function IntegracoesPage() {
   const [apps, setApps] = useState<Aplicacao[]>([]);
   const [erro, setErro] = useState("");
   const [segredo, setSegredo] = useState("");
+  const [clientIdCriado, setClientIdCriado] = useState("");
   const [nome, setNome] = useState("");
   const [discadorSlug, setDiscadorSlug] = useState("edu-imob");
   const [discadorDominio, setDiscadorDominio] = useState("eduimoveis");
@@ -126,9 +127,29 @@ function IntegracoesPage() {
         "/v1/aplicacoes",
         { method: "POST", body: { nome, tenantId, scopes } },
       );
+      const pronta: Aplicacao = {
+        id: criada.id,
+        nome: criada.nome,
+        descricao: criada.descricao ?? "",
+        status: criada.status,
+        clientId: criada.clientId,
+        createdAt: criada.createdAt ?? new Date().toISOString(),
+        autorizacoes: criada.autorizacoes ?? [],
+        webhooks: criada.webhooks ?? [],
+      };
       setSegredo(criada.clientSecret);
+      setClientIdCriado(criada.clientId);
       setNome("");
-      await carregar();
+      setApps((atual) => [pronta, ...atual.filter((item) => item.id !== pronta.id)]);
+      setEscolhida(criada.id);
+      try {
+        await carregar();
+      } catch (carga) {
+        setErro(mensagem(carga));
+      }
+      setApps((atual) =>
+        atual.some((item) => item.id === criada.id) ? atual : [pronta, ...atual],
+      );
       setEscolhida(criada.id);
     } catch (e) {
       setErro(mensagem(e));
@@ -288,9 +309,18 @@ function IntegracoesPage() {
       </Card>
       {segredo ? (
         <Card className="space-y-2 p-4">
-          <p className="text-sm font-medium">Segredo exibido uma única vez</p>
+          <p className="text-sm font-medium">Acesso exibido uma única vez</p>
+          <Label>Client ID</Label>
+          <Input readOnly value={clientIdCriado} />
+          <Label>Segredo</Label>
           <Input readOnly value={segredo} />
-          <Button type="button" variant="outline" onClick={() => navigator.clipboard.writeText(segredo)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              navigator.clipboard.writeText(`Client ID: ${clientIdCriado}\nSegredo: ${segredo}`)
+            }
+          >
             Copiar
           </Button>
         </Card>
