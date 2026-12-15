@@ -68,31 +68,3 @@ export function LeadAtendimentoPanel({ leadId }: { leadId: string }) {
     </div>
   );
 }
-
-export function SlaAtendimentoFaixa() {
-  const [resumo, setResumo] = useState<Awaited<ReturnType<typeof import("@/lib/atendimento-api").fetchSlaResumo>> | null>(null);
-  useEffect(() => {
-    void import("@/lib/atendimento-api").then(({ fetchSlaResumo }) => fetchSlaResumo().then(setResumo).catch(() => undefined));
-  }, []);
-  if (!resumo) return null;
-  const media = resumo.porCorretor.length
-    ? Math.round(resumo.porCorretor.reduce((soma, item) => soma + item.tempoMedioHoras, 0) / resumo.porCorretor.length)
-    : 0;
-  return (
-    <div className="mb-4 grid gap-2 sm:grid-cols-4">
-      <Indicador titulo="Dentro do prazo" valor={resumo.dentroDoPrazo} />
-      <Indicador titulo="SLA vencido" valor={resumo.slaVencido} />
-      <Indicador titulo="Redistribuições" valor={resumo.redistribuicoes} />
-      <Indicador titulo="Tempo médio na etapa" valor={`${media} h`} />
-    </div>
-  );
-}
-
-function Indicador({ titulo, valor }: { titulo: string; valor: number | string }) {
-  return (
-    <div className="rounded-xl border bg-card px-3 py-2">
-      <p className="text-[11px] text-muted-foreground">{titulo}</p>
-      <p className="text-lg font-semibold">{valor}</p>
-    </div>
-  );
-}

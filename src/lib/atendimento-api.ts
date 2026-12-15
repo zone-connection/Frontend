@@ -31,13 +31,6 @@ export type AtendimentoPainel = {
   } | null;
 };
 
-export type SlaResumo = {
-  dentroDoPrazo: number;
-  slaVencido: number;
-  redistribuicoes: number;
-  porCorretor: { corretorId: string; nome: string; leads: number; tempoMedioHoras: number }[];
-};
-
 export function fetchAtendimentoConfig() {
   return apiFetch<AtendimentoConfig>("/atendimento/config");
 }
@@ -64,10 +57,6 @@ export function editarItemChecklist(id: string, body: { texto?: string; obrigato
 
 export function excluirItemChecklist(id: string) {
   return apiFetch(`/atendimento/checklist/itens/${id}`, { method: "DELETE" });
-}
-
-export function fetchSlaResumo() {
-  return apiFetch<SlaResumo>("/atendimento/sla");
 }
 
 export function fetchChecklistCompletos() {
