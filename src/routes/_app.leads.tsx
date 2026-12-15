@@ -3670,7 +3670,7 @@ function LeadsPage() {
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-auto rounded-md border">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+              <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
                 <tr className="border-b text-left text-muted-foreground">
                   <th className="p-2 font-medium">Nome</th>
                   <th className="p-2 font-medium">Telefone</th>
@@ -4558,10 +4558,7 @@ function LeadsPage() {
       <Card className={cn("min-w-0", TABLE_SHELL)}>
         <Table
           containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
-          className={cn(
-            "w-full min-w-208 table-fixed text-[11px] leading-tight [&_th]:h-8 [&_th]:py-1 [&_th]:text-left [&_th]:whitespace-nowrap [&_td]:py-1.5 [&_td]:text-left [&_td]:align-middle",
-            TABLE_LUX,
-          )}
+          className={cn("w-full min-w-208 table-fixed", TABLE_LUX)}
         >
           <TableHeader>
             <TableRow>
@@ -5175,7 +5172,7 @@ function LeadsPage() {
                 )}
                 <div className="min-h-0 flex-1 overflow-auto rounded-md border">
                   <table className="w-full text-sm">
-                    <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+                    <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
                       <tr className="border-b text-left text-muted-foreground">
                         <th className="p-2 font-medium">#</th>
                         <th className="p-2 font-medium">

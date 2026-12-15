@@ -190,6 +190,8 @@ import {
   FILTER_CONTROL,
   FILTER_LABEL,
   FILTER_SEARCH_ICON,
+  TABLE_LUX,
+  TABLE_SHELL,
 } from "@/lib/filter-bar";
 import {
   catalogColorBadgeClass,
@@ -2791,12 +2793,12 @@ function DocumentacaoPage() {
           </div>
       </div>
 
-      <Card className="min-w-0 overflow-hidden">
-        <CardContent className="min-w-0 p-0">
+      <Card className={cn("min-w-0", TABLE_SHELL)}>
+        <CardContent className="min-w-0 p-0 sm:p-0">
           {showDocSkeleton ? (
             <Table
               containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
-              className="w-full min-w-376 table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:whitespace-nowrap [&_td]:overflow-hidden [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-left [&_td]:align-middle"
+              className={cn("w-full min-w-376 table-fixed [&_td]:overflow-hidden", TABLE_LUX)}
             >
               <TableHeader>
                 <TableRow>
@@ -2857,7 +2859,7 @@ function DocumentacaoPage() {
             ) : null}
             <Table
               containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
-              className="w-full min-w-376 table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:whitespace-nowrap [&_td]:overflow-hidden [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-left [&_td]:align-middle"
+              className={cn("w-full min-w-376 table-fixed [&_td]:overflow-hidden", TABLE_LUX)}
             >
               <TableHeader>
                 <TableRow>
@@ -4268,7 +4270,7 @@ function DocumentacaoPage() {
               <div className="rounded-md border overflow-x-auto overflow-y-hidden">
                 <table className="w-full text-[11px]">
                   <thead>
-                    <tr className="bg-muted/60 text-left">
+                    <tr className="bg-[var(--logo-wash)] text-left">
                       <th className="p-2 font-medium">Nome</th>
                       <th className="p-2 font-medium">Construtora</th>
                       <th className="p-2 font-medium">Empreendimento</th>
@@ -4380,7 +4382,7 @@ function DocumentacaoPage() {
           </DialogHeader>
           <div className="overflow-auto flex-1 min-h-0 border rounded-md">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+              <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
                 <tr className="text-left text-muted-foreground border-b">
                   <th className="p-2 font-medium">Nome</th>
                   <th className="p-2 font-medium">Empreendimento</th>

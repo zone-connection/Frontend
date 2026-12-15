@@ -679,7 +679,7 @@ function Page() {
                     ele é o responsável.
                   </p>
                 </CardHeader>
-                <CardContent className="p-0">
+                <CardContent className="p-0 sm:p-0">
                   {((data.gerentes ?? []).length === 0) ? (
                     <p className="text-sm text-muted-foreground px-6 py-4">
                       Nenhum gerente cadastrado.
@@ -806,7 +806,7 @@ function RankingCategoriaView({
         <CardHeader className="border-b border-border/40">
           <CardTitle className="text-base">Posição dos corretores</CardTitle>
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent className="p-0 sm:p-0">
           {data.linhas.length === 0 ? (
             <p className="px-6 py-8 text-sm text-muted-foreground">
               Nenhum corretor no escopo deste ranking.

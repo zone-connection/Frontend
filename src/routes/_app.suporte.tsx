@@ -249,7 +249,7 @@ function SuportePage() {
         ) : null}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-[13px]">
-            <thead className="bg-[#F8F9FA] text-[12px] text-[#868E96]">
+            <thead className="bg-[var(--logo-wash)] text-[12px] text-[#868E96]">
               <tr>
                 <th className="px-4 py-3 font-medium">Assunto</th>
                 <th className="px-3 py-3 font-medium">Prioridade</th>

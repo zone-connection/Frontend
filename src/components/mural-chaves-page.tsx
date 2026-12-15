@@ -1002,7 +1002,7 @@ export function MuralChavesPage() {
             <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[920px] text-left text-sm">
-                  <thead className="sticky top-0 z-10 border-b bg-muted text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <thead className="sticky top-0 z-10 border-b bg-[var(--logo-wash)] text-[11px] uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3 font-medium">Chave / identificador</th>
                       <th className="px-3 py-3 font-medium">Empreendimento</th>

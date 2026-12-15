@@ -530,7 +530,7 @@ export function CatalogUnidadeImoveis({
             const venda = vendaByImovel.get(item.id);
             return (
               <Card key={item.id} className="overflow-hidden border-primary/15">
-                <CardContent className="p-0">
+                <CardContent className="p-0 sm:p-0">
                   {imovelCapaUrl(item) ? (
                     <img
                       src={imovelCapaUrl(item) ?? ""}

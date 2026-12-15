@@ -653,7 +653,7 @@ export function GuiaPlataformaPage() {
             />
             <div className="overflow-hidden rounded-xl border border-border/80">
               <table className="w-full text-left text-xs">
-                <thead className="bg-muted/50 text-muted-foreground">
+                <thead className="bg-[var(--logo-wash)] text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">No log</th>
                     <th className="px-3 py-2 font-medium">Significa</th>

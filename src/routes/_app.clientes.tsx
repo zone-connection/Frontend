@@ -2017,7 +2017,7 @@ function Clientes() {
                 )}
                 <div className="min-h-0 flex-1 overflow-auto rounded-md border">
                   <table className="w-full text-sm">
-                    <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+                    <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
                       <tr className="border-b text-left text-muted-foreground">
                         <th className="p-2 font-medium">#</th>
                         <th className="p-2 font-medium">Nome</th>

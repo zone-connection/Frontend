@@ -36,5 +36,6 @@ export const FILTER_VISTA_BTN_ACTIVE =
 export const TABLE_SHELL =
   "overflow-hidden rounded-2xl border border-black/5 bg-card text-card-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]";
 
+/** Ritmo da tabela de Leads: cabeçalho, linhas e alinhamento. */
 export const TABLE_LUX =
-  "[&_th]:px-4 [&_td]:px-4 [&_th]:text-[11px] [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground";
+  "text-[11px] leading-tight [&_th]:h-8 [&_th]:whitespace-nowrap [&_th]:bg-[var(--logo-wash)] [&_th]:px-4 [&_th]:py-1 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground [&_td]:px-4 [&_td]:py-1.5 [&_td]:text-left [&_td]:align-middle";

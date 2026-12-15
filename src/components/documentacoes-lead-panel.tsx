@@ -562,7 +562,7 @@ function Tabela({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
-        <thead className="bg-[#F8FAFC] text-left text-xs text-muted-foreground dark:bg-[#1c2430]">
+        <thead className="bg-[var(--logo-wash)] text-left text-xs text-muted-foreground">
           <tr>
             <th className="w-10 px-3 py-2.5 font-medium">
               <Checkbox checked={allChecked} onCheckedChange={onToggleAll} aria-label="Selecionar página" />

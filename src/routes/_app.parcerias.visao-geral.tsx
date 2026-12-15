@@ -103,7 +103,7 @@ function ParceriasPage() {
       ) : (
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left">
+            <thead className="bg-[var(--logo-wash)] text-left">
               <tr>
                 <th className="px-3 py-2">Parceiro</th>
                 <th className="px-3 py-2">Status</th>

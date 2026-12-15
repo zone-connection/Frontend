@@ -1198,7 +1198,7 @@ function VendasDocumentacaoPage() {
         ) : (
           <>
             <div className="overflow-x-auto overflow-y-hidden">
-              <Table className="[&_th]:bg-[#F7F9FA] [&_th]:px-4 [&_th]:font-medium [&_td]:h-10 [&_td]:px-4">
+              <Table className="[&_th]:px-4 [&_th]:font-medium [&_td]:h-10 [&_td]:px-4">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Cliente</TableHead>
@@ -1961,12 +1961,12 @@ function VendasTodosPanel({
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="h-11 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tipo</TableHead>
-            <TableHead className="h-11 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Cliente</TableHead>
-            <TableHead className="h-11 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Referência</TableHead>
-            <TableHead className="h-11 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Responsável</TableHead>
-            <TableHead className="h-11 bg-muted text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Valor</TableHead>
-            <TableHead className="h-11 bg-muted" />
+            <TableHead className="h-11 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tipo</TableHead>
+            <TableHead className="h-11 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Cliente</TableHead>
+            <TableHead className="h-11 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Referência</TableHead>
+            <TableHead className="h-11 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Responsável</TableHead>
+            <TableHead className="h-11 text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Valor</TableHead>
+            <TableHead className="h-11" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -2231,7 +2231,7 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
           </p>
           <div className="min-h-0 flex-1 overflow-auto rounded-md border">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+              <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
                 <tr className="border-b text-left text-muted-foreground">
                   <th className="p-2 font-medium">#</th>
                   <th className="p-2 font-medium">Lead</th>
