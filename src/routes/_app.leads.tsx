@@ -681,7 +681,7 @@ function LeadKpi({
       data-guia={guia}
       onClick={onClick}
       className={cn(
-        "flex min-w-0 cursor-pointer flex-col rounded-xl border px-3.5 py-3 text-left",
+        "flex h-full min-w-0 cursor-pointer flex-col rounded-xl border px-3.5 py-3 text-left",
         paint.card,
         active && "ring-2 ring-[#079ED4]/45",
       )}
@@ -690,7 +690,7 @@ function LeadKpi({
         <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", paint.disc)}>
           <Icon className="size-4" />
         </span>
-        <span className={cn("text-[13px]", paint.label)}>{label}</span>
+        <span className={cn("min-w-0 text-[13px] leading-tight", paint.label)}>{label}</span>
       </span>
       <span className={cn("mt-2 text-[22px] font-semibold leading-none tracking-tight tabular-nums", paint.ink)}>
         {value.toLocaleString("pt-BR")}
@@ -3965,20 +3965,12 @@ function LeadsPage() {
 
       <div
         className={cn(
-          "mb-4 grid grid-cols-2 items-start gap-3",
+          "mb-4 grid grid-cols-2 gap-3",
           corretorEspecifico
-            ? "sm:grid-cols-2 xl:grid-cols-4"
+            ? "sm:grid-cols-2 lg:grid-cols-4"
             : isPlatformAdmin
-            ? "lg:grid-cols-2"
-            : isCorretor
-              ? "sm:grid-cols-3"
-              : isGerente
-                ? friosAtivos
-                  ? "xl:grid-cols-8"
-                  : "xl:grid-cols-7"
-                : friosAtivos
-                  ? "xl:grid-cols-7"
-                  : "xl:grid-cols-6",
+              ? "lg:grid-cols-2"
+              : "sm:grid-cols-4",
         )}
       >
         {corretorEspecifico ? (
