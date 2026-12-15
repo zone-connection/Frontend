@@ -1,13 +1,5 @@
 import { apiFetch } from "@/lib/api";
 
-export type CadenciaEtapa = {
-  id: string;
-  ordem: number;
-  dia: number;
-  acao: string;
-  descricao: string;
-};
-
 export type ChecklistItem = {
   id: string;
   ordem: number;
@@ -26,20 +18,13 @@ export type ChecklistModelo = {
 };
 
 export type AtendimentoConfig = {
-  cadenciaAtiva: boolean;
   checklistAtivo: boolean;
-  etapas: CadenciaEtapa[];
   modelos: ChecklistModelo[];
   funis: { id: string; name: string }[];
 };
 
 export type AtendimentoPainel = {
-  cadenciaAtiva: boolean;
   checklistAtivo: boolean;
-  cadencia: {
-    etapas: Array<CadenciaEtapa & { status: "pendente" | "atrasada" | "concluida"; previstaPara: string; concluidaEm: string | null }>;
-    historico: { id: string; dia: number; acao: string; descricao: string; concluidaEm: string }[];
-  } | null;
   checklist: {
     completo: boolean;
     modelos: ChecklistModelo[];
@@ -57,24 +42,8 @@ export function fetchAtendimentoConfig() {
   return apiFetch<AtendimentoConfig>("/atendimento/config");
 }
 
-export function salvarFlagsAtendimento(body: { cadenciaAtiva?: boolean; checklistAtivo?: boolean }) {
+export function salvarFlagsAtendimento(body: { checklistAtivo?: boolean }) {
   return apiFetch("/atendimento/config", { method: "PATCH", body });
-}
-
-export function criarEtapaCadencia(body: { dia: number; acao: string; descricao?: string }) {
-  return apiFetch<CadenciaEtapa>("/atendimento/cadencia/etapas", { method: "POST", body });
-}
-
-export function editarEtapaCadencia(id: string, body: { dia?: number; acao?: string; descricao?: string }) {
-  return apiFetch<CadenciaEtapa>(`/atendimento/cadencia/etapas/${id}`, { method: "PATCH", body });
-}
-
-export function excluirEtapaCadencia(id: string) {
-  return apiFetch(`/atendimento/cadencia/etapas/${id}`, { method: "DELETE" });
-}
-
-export function ordenarEtapasCadencia(ids: string[]) {
-  return apiFetch("/atendimento/cadencia/etapas/ordem", { method: "PATCH", body: { ids } });
 }
 
 export function criarChecklist(body: { nome: string; funilId?: string | null }) {
@@ -107,14 +76,6 @@ export function fetchChecklistCompletos() {
 
 export function fetchAtendimentoLead(leadId: string) {
   return apiFetch<AtendimentoPainel>(`/atendimento/leads/${leadId}`);
-}
-
-export function concluirCadencia(leadId: string, etapaId: string) {
-  return apiFetch<AtendimentoPainel>(`/atendimento/leads/${leadId}/cadencia/${etapaId}`, { method: "POST" });
-}
-
-export function desfazerCadencia(leadId: string, etapaId: string) {
-  return apiFetch<AtendimentoPainel>(`/atendimento/leads/${leadId}/cadencia/${etapaId}`, { method: "DELETE" });
 }
 
 export function marcarChecklist(leadId: string, itemId: string, feito: boolean) {

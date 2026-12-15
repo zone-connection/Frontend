@@ -3,8 +3,6 @@ import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ApiError } from "@/lib/api";
 import {
-  concluirCadencia,
-  desfazerCadencia,
   fetchAtendimentoLead,
   marcarChecklist,
   type AtendimentoPainel,
@@ -35,48 +33,12 @@ export function LeadAtendimentoPanel({ leadId }: { leadId: string }) {
     }
   }
 
-  if (!painel || (!painel.cadenciaAtiva && !painel.checklistAtivo)) {
-    return <p className="text-sm text-muted-foreground">Cadência e checklist estão desativados nesta imobiliária.</p>;
+  if (!painel?.checklistAtivo || !painel.checklist) {
+    return <p className="text-sm text-muted-foreground">O checklist está desativado nesta imobiliária.</p>;
   }
 
   return (
     <div className="space-y-5">
-      {painel.cadenciaAtiva && painel.cadencia ? (
-        <section>
-          <h3 className="text-sm font-semibold">Cadência</h3>
-          <ul className="mt-2 space-y-2">
-            {painel.cadencia.etapas.map((etapa) => (
-              <li key={etapa.id} className="flex items-start gap-2 rounded-xl border px-3 py-2">
-                <Checkbox
-                  checked={etapa.status === "concluida"}
-                  onCheckedChange={(valor) => void atualizar(() => (
-                    valor
-                      ? concluirCadencia(leadId, etapa.id)
-                      : desfazerCadencia(leadId, etapa.id)
-                  ))}
-                />
-                <div>
-                  <p className="text-sm font-medium">Dia {etapa.dia} — {etapa.acao}</p>
-                  {etapa.descricao ? <p className="text-xs text-muted-foreground">{etapa.descricao}</p> : null}
-                  <p className="text-xs text-muted-foreground">
-                    {etapa.status === "concluida" ? "Concluída" : etapa.status === "atrasada" ? "Atrasada" : "Pendente"}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {painel.cadencia.historico.length > 0 ? (
-            <div className="mt-3">
-              <p className="text-xs font-medium text-muted-foreground">Ações de etapas que já foram removidas da configuração</p>
-              <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
-                {painel.cadencia.historico.map((item) => (
-                  <li key={item.id}>Dia {item.dia} — {item.acao}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
       {painel.checklistAtivo && painel.checklist ? (
         <section>
           <div className="flex items-center justify-between gap-2">
