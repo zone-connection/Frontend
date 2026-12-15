@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 export type Construtora = {
   id: string;
   nome: string;
+  codigo?: string;
   cor: string | null;
   contato: string | null;
   endereco: string | null;

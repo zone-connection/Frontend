@@ -146,6 +146,7 @@ import {
   ImageUploadField,
 } from "@/components/image-upload-field";
 import { CatalogUnidadeImoveis } from "@/components/catalog-unidade-imoveis";
+import { ImoveisImportDialog } from "@/components/imoveis-import-dialog";
 import { ImovelFotoThumb } from "@/components/imovel-foto-thumb";
 import {
   CAPTACAO_IMOVEL_TIPO_LABEL,
@@ -188,6 +189,7 @@ import {
   ChevronRight,
   Eye,
   FileText,
+  Upload,
   StickyNote,
   Palette,
   Search,
@@ -761,6 +763,7 @@ export function ImoveisPage({
   >([]);
   const openedMatchRef = useRef("");
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [pdfOrdem, setPdfOrdem] = useState<PdfOrdemImoveis>("alfabetica");
   const [pdfConstrutoraId, setPdfConstrutoraId] = useState("");
   const [pdfLocalidade, setPdfLocalidade] = useState("");
@@ -1792,6 +1795,17 @@ export function ImoveisPage({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {gerarPdfButton}
+            {canCreate ? (
+              <Button
+                type="button"
+                variant="outline"
+                className={SOFT_BTN}
+                onClick={() => setImportOpen(true)}
+              >
+                <Upload className="w-4 h-4 mr-1" />
+                Importar
+              </Button>
+            ) : null}
             {canCreate ? <NovoImovelMenu /> : null}
           </div>
         </div>
@@ -1802,6 +1816,17 @@ export function ImoveisPage({
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {gerarPdfButton}
+              {canCreate ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={SOFT_BTN}
+                  onClick={() => setImportOpen(true)}
+                >
+                  <Upload className="w-4 h-4 mr-1" />
+                  Importar
+                </Button>
+              ) : null}
               {canCreate ? <NovoImovelMenu /> : null}
             </div>
           }
@@ -4294,6 +4319,11 @@ export function ImoveisPage({
         </DialogContent>
       </Dialog>
 
+      <ImoveisImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={() => void loadCatalogos()}
+      />
       <Dialog open={pdfOpen} onOpenChange={setPdfOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>

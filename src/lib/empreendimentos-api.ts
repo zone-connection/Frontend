@@ -203,6 +203,20 @@ export async function fetchEmpreendimentos(params?: {
   );
 }
 
+export async function importarImoveisPlanilha(itens: Array<{
+  nome: string;
+  construtora: string;
+  corretor: string;
+  cidade?: string;
+  endereco?: string;
+  tipo?: string;
+}>) {
+  return apiFetch<{
+    criados: number;
+    erros: Array<{ linha: number; mensagem: string }>;
+  }>("/empreendimentos/importar", { method: "POST", body: { itens } });
+}
+
 export async function createEmpreendimento(
   input: CreateEmpreendimentoInput,
 ): Promise<Empreendimento> {
