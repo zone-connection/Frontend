@@ -841,7 +841,7 @@ export function LeadsDistribuirDialog({
             ) : (
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">
-                  Corretor
+                  Corretor ou gerente
                 </Label>
                 <Select
                   value={corretorPreferido || undefined}
@@ -849,12 +849,13 @@ export function LeadsDistribuirDialog({
                   disabled={saving}
                 >
                   <SelectTrigger className="h-10 bg-background">
-                    <SelectValue placeholder="Escolha o corretor" />
+                    <SelectValue placeholder="Escolha o corretor ou gerente" />
                   </SelectTrigger>
                   <SelectContent>
                     {resumo.corretores.map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         {c.nome}
+                        {c.gerente ? " · Gerente" : ""}
                         {c.equipeNome ? ` · ${c.equipeNome}` : ""}
                         {c.online ? " · Online" : ""}
                       </SelectItem>
@@ -1178,7 +1179,8 @@ export function LeadsDistribuirDialog({
                                 ) : null}
                               </p>
                               <p className="truncate text-xs text-muted-foreground">
-                                {c.equipeNome ?? "Sem equipe"}
+                                {c.gerente ? "Gerente" : c.equipeNome ?? "Sem equipe"}
+                                {c.gerente && c.equipeNome ? ` · ${c.equipeNome}` : ""}
                               </p>
                             </div>
                             {filtroCorretoresCampanha ? (

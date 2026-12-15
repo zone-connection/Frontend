@@ -2107,7 +2107,9 @@ export function ComercialFunilBoard({
               : isSolo || isCorretor
                 ? "Seus leads no funil — inclusive os em atraso. Arraste os cards para mover entre etapas."
                 : isGerente
-                  ? "Funil da sua equipe — seus leads e os da equipe, inclusive os em atraso."
+                  ? filterMeusLeads
+                    ? "Só os leads da sua carteira — os que estão com você, inclusive os em atraso."
+                    : "Funil da equipe — leads dos corretores e os que estão com você."
                   : isPlatformAdmin
                     ? "Funil da plataforma — arraste os cards para mover entre etapas."
                     : adminVeClientesCorretor
@@ -2117,6 +2119,44 @@ export function ComercialFunilBoard({
         actionsClassName="lg:max-w-none"
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
+              {!isClientesFunil && isGerente && (
+                <div
+                  className="inline-flex rounded-full border bg-muted/40 p-0.5"
+                  role="group"
+                  aria-label="Escopo do funil"
+                >
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                      !filterMeusLeads
+                        ? "bg-[#079ED4] text-white"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => {
+                      setFilterMeusLeads(false);
+                      setFilterCorretorId("__all__");
+                    }}
+                  >
+                    Funil da equipe
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                      filterMeusLeads
+                        ? "bg-[#079ED4] text-white"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => {
+                      setFilterMeusLeads(true);
+                      setFilterCorretorId("__all__");
+                    }}
+                  >
+                    Meus leads
+                  </button>
+                </div>
+              )}
               <FiltrosPainel
                 kicker={isClientesFunil ? "Clientes" : "Funil"}
                 description="Escolha equipe, corretor e prazo."
