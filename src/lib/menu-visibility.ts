@@ -13,7 +13,6 @@ export const MENU_OCULTAVEIS = [
       { to: "/leads-frios", label: "Leads frios" },
       { to: "/whatsapp", label: "WhatsApp" },
       { to: "/caca-lead", label: "Caça-lead" },
-      { to: "/triagem", label: "Triagem" },
       { to: "/funil", label: "Funil" },
       { to: "/leads-perdidos", label: "Leads perdidos" },
       { to: "/clientes", label: "Clientes" },
