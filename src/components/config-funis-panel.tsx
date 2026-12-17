@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -96,6 +97,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { getSession } from "@/lib/auth";
+import { notifyAtrasoLiberacaoNav } from "@/lib/atraso-liberacao-nav";
 import { isTenantOperationEnabled } from "@/lib/tenant-modules";
 
 const PAPEL_OPTIONS: Array<{
@@ -307,12 +309,18 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [migrateOpen, setMigrateOpen] = useState(false);
   const [migrateDestinoId, setMigrateDestinoId] = useState("");
   const [draggingEtapaId, setDraggingEtapaId] = useState<string | null>(null);
+  const [retrabalhoAtiva, setRetrabalhoAtiva] = useState(false);
+  const [retrabalhoValor, setRetrabalhoValor] = useState("24");
+  const [retrabalhoUnidade, setRetrabalhoUnidade] =
+    useState<PrazoUnidade>("horas");
 
   const tenantModules = getSession()?.tenant?.modules ?? null;
   const tiposVisiveis = FUNIL_TIPOS.filter(
     (t) =>
-      funilTipoVisivel(t, tenantModules) ||
-      funis.some((f) => funilTipoOf(f) === t),
+      t !== "venda_usados" &&
+      t !== "pos_venda" &&
+      (funilTipoVisivel(t, tenantModules) ||
+        funis.some((f) => funilTipoOf(f) === t)),
   );
   const funisDoTipo = funis.filter((f) => funilNoFiltro(f, tipoFiltro));
   const funisSemTipo = funis.filter((f) => funilTipoOf(f) === null);
@@ -345,6 +353,59 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!selected || funilTipoOf(selected) !== "comercial") return;
+    setRetrabalhoAtiva(selected.atrasoLiberacaoAtiva === true);
+    setRetrabalhoValor(String(selected.atrasoLiberacaoValor ?? 24));
+    setRetrabalhoUnidade(selected.atrasoLiberacaoUnidade ?? "horas");
+  }, [
+    selected?.id,
+    selected?.atrasoLiberacaoAtiva,
+    selected?.atrasoLiberacaoValor,
+    selected?.atrasoLiberacaoUnidade,
+    selected?.updatedAt,
+  ]);
+
+  const session = getSession();
+  const canManageRetrabalho =
+    session?.role === "admin" ||
+    session?.role === "super_admin" ||
+    (session?.tenant?.plano === "solo" && session?.role === "corretor");
+
+  async function saveRetrabalho(ativa: boolean, valorRaw = retrabalhoValor) {
+    if (!selected || !canManageRetrabalho) return;
+    const valor = Number(valorRaw);
+    if (!Number.isInteger(valor) || valor < 0) {
+      toast.error("Informe o tempo depois do atraso.");
+      return;
+    }
+    const previous = retrabalhoAtiva;
+    setRetrabalhoAtiva(ativa);
+    setSaving(true);
+    try {
+      const updated = await updateFunil(selected.id, {
+        atrasoLiberacaoAtiva: ativa,
+        atrasoLiberacaoDestino: "retrabalho",
+        atrasoLiberacaoValor: valor,
+        atrasoLiberacaoUnidade: retrabalhoUnidade,
+      });
+      setFunis((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      notifyAtrasoLiberacaoNav(updated);
+      toast.success(
+        ativa ? "Retrabalho após atraso salvo." : "Retrabalho após atraso desativado.",
+      );
+    } catch (err) {
+      setRetrabalhoAtiva(previous);
+      toast.error(
+        errorMessage(err, "Não foi possível salvar o Retrabalho."),
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function afterMutation(updated: Funil) {
     setFunis((prev) => {
@@ -860,7 +921,58 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
               </p>
             )}
             {selected && !readOnly ? (
-              <div className="flex flex-wrap items-center justify-end gap-3 border-b pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+                {funilTipoOf(selected) === "comercial" ? (
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <Switch
+                      checked={retrabalhoAtiva}
+                      disabled={!canManageRetrabalho || saving}
+                      onCheckedChange={(next) => void saveRetrabalho(next)}
+                      aria-label="Ativar retrabalho após atraso"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">Retrabalho após atraso</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Depois do atraso, espera este tempo e devolve o lead ao pool.
+                      </p>
+                    </div>
+                    <Input
+                      type="number"
+                      min={0}
+                      aria-label="Tempo depois do atraso"
+                      className="h-9 w-20"
+                      value={retrabalhoValor}
+                      disabled={!canManageRetrabalho || saving}
+                      onChange={(e) => setRetrabalhoValor(e.target.value)}
+                    />
+                    <select
+                      aria-label="Unidade do tempo após atraso"
+                      className="h-9 rounded-md border bg-background px-2 text-sm"
+                      value={retrabalhoUnidade}
+                      disabled={!canManageRetrabalho || saving}
+                      onChange={(e) =>
+                        setRetrabalhoUnidade(e.target.value as PrazoUnidade)
+                      }
+                    >
+                      {PRAZO_UNIDADE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!canManageRetrabalho || saving}
+                      onClick={() => void saveRetrabalho(retrabalhoAtiva)}
+                    >
+                      Salvar
+                    </Button>
+                  </div>
+                ) : (
+                  <span />
+                )}
                 <Link
                   to="/configuracoes"
                   search={{ secao: "operacao", item: "automacoes" }}
@@ -1022,7 +1134,9 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
               <div className="space-y-1.5">
                 <Label>Tipo de operação</Label>
                 <div className="flex flex-col gap-1.5">
-                  {FUNIL_TIPOS.map((tipo) => (
+                  {FUNIL_TIPOS.filter(
+                    (tipo) => tipo !== "venda_usados" && tipo !== "pos_venda",
+                  ).map((tipo) => (
                     <label key={tipo} className="flex items-center gap-2 text-sm">
                       <input
                         type="radio"

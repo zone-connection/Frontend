@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { Briefcase, Building2, ClipboardList, Eye, Home, Key, KeyRound, Landmark, MessageCircle, Users } from "lucide-react";
+import { Briefcase, Building2, ClipboardList, Eye, Home, Key, KeyRound, MessageCircle, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -36,12 +36,6 @@ const CARDS: Array<{
     title: "Captação de Imóveis",
     description: "Proprietários, imóveis e o funil de captação.",
     icon: Home,
-  },
-  {
-    key: "imoveisUsados",
-    title: "Venda de Imóveis Usados",
-    description: "Estoque, visitas, propostas e interessados.",
-    icon: Landmark,
   },
   {
     key: "locacao",
@@ -141,7 +135,7 @@ export function ConfigModulosOperacaoPanel() {
     if (!isAdmin) return;
     if (checked && !muralOpsAtivas) {
       toast.error(
-        "Ative Captação, Locação ou Venda de usados para usar o Mural de Chaves.",
+        "Ative Captação ou Locação para usar o Mural de Chaves.",
       );
       return;
     }
@@ -432,7 +426,7 @@ export function ConfigModulosOperacaoPanel() {
               <CardTitle className="text-base">Mural de Chaves</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
                 Quem está com cada chave. Só aparece em Gestão com Captação,
-                Locação ou Venda de usados ligado.
+                Locação ligada.
               </p>
             </div>
           </CardHeader>

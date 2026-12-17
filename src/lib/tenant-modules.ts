@@ -191,6 +191,7 @@ export function isTenantOperationEnabled(
   modules: Record<string, boolean> | null | undefined,
   key: OperationKey,
 ): boolean {
+  if (key === "imoveisUsados") return false;
   if (typeof modules?.[key] === "boolean") return modules[key] === true;
   return OPERATION_DEFAULTS[key];
 }

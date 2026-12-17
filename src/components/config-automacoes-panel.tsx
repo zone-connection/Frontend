@@ -95,7 +95,13 @@ export function ConfigAutomacoesPanel() {
     (isSolo && session?.role === "corretor");
   const tenantModules = session?.tenant?.modules;
   const tiposVisiveis = useMemo(
-    () => FUNIL_TIPOS.filter((tipo) => funilTipoVisivel(tipo, tenantModules)),
+    () =>
+      FUNIL_TIPOS.filter(
+        (tipo) =>
+          tipo !== "venda_usados" &&
+          tipo !== "pos_venda" &&
+          funilTipoVisivel(tipo, tenantModules),
+      ),
     [tenantModules],
   );
   const [tipoFiltro, setTipoFiltro] = useState<FunilTipo>(
@@ -115,9 +121,6 @@ export function ConfigAutomacoesPanel() {
   const [inatividadeUnidade, setInatividadeUnidade] =
     useState<PrazoUnidade>("horas");
   const [atrasoAtiva, setAtrasoAtiva] = useState(false);
-  const [atrasoDestino, setAtrasoDestino] = useState<
-    "caca_lead" | "retrabalho"
-  >("retrabalho");
   const [atrasoValor, setAtrasoValor] = useState("24");
   const [atrasoUnidade, setAtrasoUnidade] = useState<PrazoUnidade>("horas");
   const [distribuicaoAutoAtiva, setDistribuicaoAutoAtiva] = useState(false);
@@ -165,7 +168,6 @@ export function ConfigAutomacoesPanel() {
     setInatividadeValor(String(selected.inatividadeValor ?? 48));
     setInatividadeUnidade(selected.inatividadeUnidade ?? "horas");
     setAtrasoAtiva(selected.atrasoLiberacaoAtiva === true);
-    setAtrasoDestino(selected.atrasoLiberacaoDestino ?? "retrabalho");
     setAtrasoValor(String(selected.atrasoLiberacaoValor ?? 24));
     setAtrasoUnidade(selected.atrasoLiberacaoUnidade ?? "horas");
     setDistribuicaoAutoAtiva(selected.distribuicaoAutoAtiva === true);
@@ -186,7 +188,6 @@ export function ConfigAutomacoesPanel() {
     selected?.inatividadeValor,
     selected?.inatividadeUnidade,
     selected?.atrasoLiberacaoAtiva,
-    selected?.atrasoLiberacaoDestino,
     selected?.atrasoLiberacaoValor,
     selected?.atrasoLiberacaoUnidade,
     selected?.distribuicaoAutoAtiva,
@@ -258,7 +259,7 @@ export function ConfigAutomacoesPanel() {
     try {
       const updated = await updateFunil(selected.id, {
         atrasoLiberacaoAtiva: atrasoAtiva,
-        atrasoLiberacaoDestino: atrasoDestino,
+        atrasoLiberacaoDestino: "retrabalho",
         atrasoLiberacaoValor: valor,
         atrasoLiberacaoUnidade: atrasoUnidade,
       });
@@ -387,7 +388,7 @@ export function ConfigAutomacoesPanel() {
     { id: "inatividade" as const, label: "Inatividade" },
     ...(comercial
       ? [
-          { id: "atraso" as const, label: "Após atraso" },
+          { id: "atraso" as const, label: "Retrabalho" },
           { id: "distribuicao" as const, label: "Distribuição" },
         ]
       : []),
@@ -525,9 +526,9 @@ export function ConfigAutomacoesPanel() {
             <div className={cn("space-y-3 p-4", painelAtivo !== "atraso" && "hidden")}>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium">Liberação após atraso</p>
+                  <p className="text-sm font-medium">Retrabalho após atraso</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Depois do prazo, o lead vai para Caça-lead ou volta ao pool como Retrabalho.
+                    Depois que o lead atrasa, espera este tempo e devolve ao pool como Retrabalho.
                   </p>
                 </div>
                 <Switch
@@ -540,45 +541,9 @@ export function ConfigAutomacoesPanel() {
                 {!canManageCacaLead ? (
                   <p className="text-xs text-muted-foreground">
                     Somente o administrador pode ativar ou desativar o
-                    Caça-lead.
+                    Retrabalho.
                   </p>
                 ) : null}
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={!canManageCacaLead}
-                    onClick={() => setAtrasoDestino("caca_lead")}
-                    className={cn(
-                      "rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
-                      atrasoDestino === "caca_lead"
-                        ? "border-primary bg-primary/10 text-foreground"
-                        : "border-border text-muted-foreground hover:text-foreground",
-                      !canManageCacaLead && "cursor-not-allowed opacity-60",
-                    )}
-                  >
-                    Caça-lead
-                    <span className="mt-0.5 block font-normal leading-snug">
-                      Não tira do funil. A tela lista quem está atrasado.
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canManageCacaLead}
-                    onClick={() => setAtrasoDestino("retrabalho")}
-                    className={cn(
-                      "rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
-                      atrasoDestino === "retrabalho"
-                        ? "border-primary bg-primary/10 text-foreground"
-                        : "border-border text-muted-foreground hover:text-foreground",
-                      !canManageCacaLead && "cursor-not-allowed opacity-60",
-                    )}
-                  >
-                    Retrabalho
-                    <span className="mt-0.5 block font-normal leading-snug">
-                      Fica no funil e em Leads, destacado. A tela Caça-lead some do menu.
-                    </span>
-                  </button>
-                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     type="number"
@@ -615,7 +580,7 @@ export function ConfigAutomacoesPanel() {
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Zero desvincula na hora. O interruptor só vale depois de salvar.
+                  Zero devolve ao pool assim que o atraso começa. O interruptor só vale depois de salvar.
                 </p>
             </div>
           ) : null}

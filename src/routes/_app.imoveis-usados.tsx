@@ -8,13 +8,8 @@ const TABS = [
 ] as const;
 
 export const Route = createFileRoute("/_app/imoveis-usados")({
-  beforeLoad: ({ location }) => {
-    if (
-      location.pathname === "/imoveis-usados" ||
-      location.pathname === "/imoveis-usados/"
-    ) {
-      throw redirect({ to: "/imoveis-usados/visao-geral" });
-    }
+  beforeLoad: () => {
+    throw redirect({ to: "/funil" });
   },
   component: UsadosLayout,
 });
