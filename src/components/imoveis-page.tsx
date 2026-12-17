@@ -644,6 +644,71 @@ const CATEGORIA_ICONE: Record<string, typeof Home> = {
   sun: Sun,
 };
 
+function CapaCategoriaUpload({
+  file,
+  capaUrl,
+  onFile,
+}: {
+  file: File | null;
+  capaUrl?: string | null;
+  onFile: (file: File | null) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const preview = useMemo(
+    () => (file ? URL.createObjectURL(file) : null),
+    [file],
+  );
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
+  const src = preview ?? capaUrl ?? null;
+
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-medium text-muted-foreground">Foto de capa</p>
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className="flex w-full items-center gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-2 text-left transition-colors hover:bg-muted/50"
+      >
+        <span className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background">
+          {src ? (
+            <img src={src} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <Upload className="h-5 w-5 text-muted-foreground" />
+          )}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">
+            {file ? file.name : src ? "Trocar foto" : "Enviar foto de capa"}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            JPG, PNG ou WebP
+          </span>
+        </span>
+      </button>
+      {file ? (
+        <button
+          type="button"
+          className="text-xs text-muted-foreground hover:text-foreground"
+          onClick={() => onFile(null)}
+        >
+          Remover arquivo
+        </button>
+      ) : null}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        onChange={(event) => onFile(event.target.files?.[0] ?? null)}
+      />
+    </div>
+  );
+}
+
 export function ImoveisPage({
   embedded = false,
   proprietarioId,
@@ -749,6 +814,7 @@ export function ImoveisPage({
     descricao: string;
     icone: string;
     file: File | null;
+    capaUrl?: string | null;
   } | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [imovelCaptacaoTick, setImovelCaptacaoTick] = useState(0);
@@ -3309,6 +3375,7 @@ export function ImoveisPage({
                               descricao: item.descricao,
                               icone: item.icone,
                               file: null,
+                              capaUrl: item.capaUrl,
                             })
                           }
                         >
@@ -3385,14 +3452,11 @@ export function ImoveisPage({
                     </button>
                   ))}
                 </div>
-                <Input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(event) =>
-                    setCategoriaDraft({
-                      ...categoriaDraft,
-                      file: event.target.files?.[0] ?? null,
-                    })
+                <CapaCategoriaUpload
+                  file={categoriaDraft.file}
+                  capaUrl={categoriaDraft.capaUrl}
+                  onFile={(file) =>
+                    setCategoriaDraft({ ...categoriaDraft, file })
                   }
                 />
                 <div className="flex justify-end gap-2">
