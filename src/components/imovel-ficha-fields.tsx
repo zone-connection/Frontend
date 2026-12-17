@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCep } from "@/lib/utils";
+import { maskMoneyInput } from "@/lib/money-input";
 import { consultarSeCepCompleto, useConsultaCep } from "@/lib/cep-lookup";
 import {
   type ImovelCadastroFields,
@@ -499,6 +500,37 @@ export function ImovelFichaFields({
                   onChange={(e) => set("vagas", e.target.value)}
                 />
               </div>
+            </Field>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Valor do imóvel (R$)">
+              <Input
+                className={fieldInput}
+                inputMode="numeric"
+                value={value.valor}
+                placeholder="Ex.: 369.000,00"
+                onChange={(e) => set("valor", maskMoneyInput(e.target.value))}
+              />
+            </Field>
+            <Field label="IPTU (R$)">
+              <Input
+                className={fieldInput}
+                inputMode="numeric"
+                value={value.iptu}
+                placeholder="Ex.: 150,00"
+                onChange={(e) => set("iptu", maskMoneyInput(e.target.value))}
+              />
+            </Field>
+            <Field label="Condomínio (R$)">
+              <Input
+                className={fieldInput}
+                inputMode="numeric"
+                value={value.valorCondominio}
+                placeholder="Ex.: 450,00"
+                onChange={(e) =>
+                  set("valorCondominio", maskMoneyInput(e.target.value))
+                }
+              />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -99,9 +99,7 @@ type ListKind =
   | "docFontes"
   | "docStatus1"
   | "docStatus2"
-  | "empTipos"
-  | "empStatus"
-  | "empTags";
+  | "empTipos";
 
 const LIST_META: Record<
   ListKind,
@@ -154,18 +152,6 @@ const LIST_META: Record<
     singular: "tipo",
     addLabel: "Adicionar tipo",
     type: "empreendimento_tipo",
-  },
-  empStatus: {
-    title: "Status do empreendimento",
-    singular: "status",
-    addLabel: "Adicionar status",
-    type: "empreendimento_status",
-  },
-  empTags: {
-    title: "Tags do empreendimento",
-    singular: "tag",
-    addLabel: "Adicionar tag",
-    type: "empreendimento_tag",
   },
 };
 
@@ -614,8 +600,6 @@ function Config() {
     docStatus1: catalog.documentacao_status1,
     docStatus2: catalog.documentacao_status2,
     empTipos: catalog.empreendimento_tipo,
-    empStatus: catalog.empreendimento_status,
-    empTags: catalog.empreendimento_tag,
   };
 
   return (
@@ -743,8 +727,7 @@ function Config() {
           <div className="space-y-6">
             <p className="text-sm text-muted-foreground">
               Catálogo do cadastro, aparência da lista e empreendimentos.
-              Admin, gerente, analista e treinee podem criar, editar e excluir
-              tipos, status e tags.
+              A classificação do imóvel é a categoria.
             </p>
 
             <section className="space-y-3">
@@ -758,8 +741,6 @@ function Config() {
                 {(
                   [
                     ["empTipos", "Tipos"],
-                    ["empStatus", "Status"],
-                    ["empTags", "Tags"],
                   ] as const
                 ).map(([kind, title]) => (
                   <CatalogKindCard

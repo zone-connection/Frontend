@@ -34,6 +34,8 @@ export type Empreendimento = {
   banheiros: number | null;
   vagas: number | null;
   valorReferencia: number | null;
+  iptu?: number | null;
+  valorCondominio?: number | null;
   rendaAPartirDe: number | null;
   areaM2: number | null;
   externalUrl: string | null;
@@ -118,6 +120,8 @@ export type CreateEmpreendimentoInput = {
   banheiros?: number | null;
   vagas?: number | null;
   valorReferencia?: number | null;
+  iptu?: number | null;
+  valorCondominio?: number | null;
   rendaAPartirDe?: number | null;
   areaM2?: number | null;
   vitrine?: EmpreendimentoVitrine | null;
@@ -140,6 +144,8 @@ export type UpdateEmpreendimentoInput = {
   banheiros?: number | null;
   vagas?: number | null;
   valorReferencia?: number | null;
+  iptu?: number | null;
+  valorCondominio?: number | null;
   rendaAPartirDe?: number | null;
   areaM2?: number | null;
   externalUrl?: string | null;
