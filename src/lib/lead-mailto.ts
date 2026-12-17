@@ -52,16 +52,11 @@ export function textoLinksDocumentos(documentos: DocumentoLinkFuturo[] = []) {
 export function corpoAnaliseLead(dados: MensagemAnaliseLead) {
   const empreendimento = dados.empreendimento.trim() || "—";
   const linhas = [
-    "Bom dia!",
-    "",
     `Segue para análise do cliente no empreendimento ${empreendimento}.`,
     "",
     `Cliente: ${dados.nome.trim()}`,
-    "",
     `CPF: ${dados.cpf.trim()}`,
-    "",
     `Telefone: ${dados.telefone.trim()}`,
-    "",
     `E-mail: ${dados.email.trim()}`,
   ];
   const observacoes = dados.observacoes.trim();
@@ -71,9 +66,7 @@ export function corpoAnaliseLead(dados: MensagemAnaliseLead) {
   const links = textoLinksDocumentos(dados.documentos);
   if (links) linhas.push("", links);
   linhas.push(
-    "",
     "Atenciosamente,",
-    "",
     dados.corretorNome.trim(),
     `Telefone: ${dados.corretorTelefone.trim()}`,
   );
