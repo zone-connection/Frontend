@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { LeadCadastroOrigemBadge } from "@/components/lead-cadastro-origem";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Banknote,
   Check,
   ChevronRight,
@@ -10,6 +12,7 @@ import {
   Download,
   Eye,
   FileText,
+  Home,
   Mail,
   Megaphone,
   MoreHorizontal,
@@ -24,7 +27,16 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
+import { IdSearchSelect } from "@/components/id-search-select";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -38,6 +50,7 @@ import { LeadAtendimentoPanel } from "@/components/lead-atendimento-panel";
 import { LeadChamadasPanel } from "@/components/lead-chamadas-panel";
 import { DocumentacaoPropostaPainel } from "@/components/documentacao-proposta-painel";
 import { catalogColorToChartHex } from "@/lib/catalog-colors";
+import { apiFetch } from "@/lib/api";
 import { fetchPropostas } from "@/lib/propostas-api";
 import { LeadWhatsappChat } from "@/components/lead-whatsapp-chat";
 import { MeuLeadBadge } from "@/components/meu-lead-badge";
@@ -48,12 +61,23 @@ import {
   formatTriagemWhen,
 } from "@/components/triagem-history-timeline";
 import type { ArquivoHistoricoItem } from "@/lib/arquivos-api";
-import { brl, rendaExibicao, type Lead } from "@/lib/crm-types";
+import {
+  brl,
+  interessesAtivos,
+  rendaExibicao,
+  rotuloInteresseAlvo,
+  type Lead,
+  type LeadEmpreendimentoInteresse,
+} from "@/lib/crm-types";
+import { fetchCaptacaoImoveis } from "@/lib/captacao-api";
+import { fetchEmpreendimentos } from "@/lib/empreendimentos-api";
+import { addLeadInteresseApi, mapApiLead } from "@/lib/leads-api";
+import { toast } from "sonner";
 import { formatMoneyInput } from "@/lib/money-input";
 import { formatDateTimePt } from "@/lib/lead-monitoramento";
 import { formatPhone } from "@/lib/phone";
 import type { TriagemEvent } from "@/lib/triagem-api";
-import { cn } from "@/lib/utils";
+import { cn, userFacingError } from "@/lib/utils";
 import { getSession } from "@/lib/auth";
 import { LeadAtribuicaoHistorico } from "@/components/lead-atribuicao-historico";
 
@@ -226,6 +250,7 @@ export function LeadFichaView({
   fileEvents,
   onArquivosActivity,
   hasWhatsapp,
+  onLeadUpdated,
 }: {
   lead: Lead;
   stages: EtapaFunil[];
@@ -255,17 +280,27 @@ export function LeadFichaView({
   fileEvents: ArquivoHistoricoItem[];
   onArquivosActivity: () => void;
   hasWhatsapp: boolean;
+  onLeadUpdated?: (lead: Lead) => void;
 }) {
   const isAdmin = getSession()?.role === "admin";
   const [temProposta, setTemProposta] = useState((lead.propostasCount ?? 0) > 0);
+  const [temDiscador, setTemDiscador] = useState(false);
   const tabs = TABS.filter((item) => {
     if (item === "Distribuição") return isAdmin;
     if (item === "WhatsApp") return hasWhatsapp;
     if (item === "Proposta") return temProposta;
+    if (item === "Ligações") return temDiscador;
     return true;
   });
   const [tab, setTab] = useState<(typeof TABS)[number]>("Dados");
   const [pendingStage, setPendingStage] = useState<string | null>(null);
+  const [imovelOpen, setImovelOpen] = useState(false);
+  const [imovelPick, setImovelPick] = useState("");
+  const [imovelBusy, setImovelBusy] = useState(false);
+  const [imoveisCatalogo, setImoveisCatalogo] = useState<
+    Array<{ id: string; kind: "cap" | "emp"; label: string; keywords: string }>
+  >([]);
+  const [imovelVinculado, setImovelVinculado] = useState<LeadEmpreendimentoInteresse | null>(null);
   const [filter, setFilter] = useState<HistoryKind>("todos");
   const mon = lead.monitoramento;
   const principal = mon?.problemas[0];
@@ -282,6 +317,19 @@ export function LeadFichaView({
     setTab("Dados");
     setTemProposta((lead.propostasCount ?? 0) > 0);
   }, [lead.id, lead.propostasCount]);
+  useEffect(() => {
+    let ativo = true;
+    void apiFetch<{ ativo: boolean }>("/discador-3c/conexao")
+      .then((dados) => {
+        if (ativo) setTemDiscador(dados.ativo === true);
+      })
+      .catch(() => {
+        if (ativo) setTemDiscador(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, []);
   useEffect(() => {
     let ativo = true;
     void fetchPropostas()
@@ -329,6 +377,78 @@ export function LeadFichaView({
 
   const visible = rows.filter((item) => filter === "todos" || item.kind === filter);
   const local = [lead.bairro, lead.cidade].filter(Boolean).join(", ");
+  const imovelInteresse = useMemo(() => {
+    if (imovelVinculado && (imovelVinculado.imovel || imovelVinculado.empreendimento)) {
+      return imovelVinculado;
+    }
+    const ativos = interessesAtivos(lead.interesses);
+    return (
+      ativos.find((item) => item.imovelId && item.imovel) ??
+      ativos.find((item) => item.empreendimentoId && item.empreendimento) ??
+      null
+    );
+  }, [lead.interesses, imovelVinculado]);
+  useEffect(() => {
+    setImovelVinculado(null);
+    setImovelPick("");
+  }, [lead.id]);
+  useEffect(() => {
+    if (!imovelOpen) return;
+    void Promise.all([
+      fetchCaptacaoImoveis().catch(() => []),
+      fetchEmpreendimentos().catch(() => []),
+    ]).then(([captados, lancamentos]) => {
+      const unidades = captados.map((item) => {
+        const endereco = [item.logradouro, item.numero].filter(Boolean).join(", ");
+        const cidade = [item.bairro, item.cidade].filter(Boolean).join(" · ");
+        const nome = item.titulo?.trim() || endereco || "Imóvel";
+        return {
+          id: `cap:${item.id}`,
+          kind: "cap" as const,
+          label: cidade ? `${nome} · ${cidade}` : nome,
+          keywords: `${nome} ${endereco} ${cidade} ${item.tipo ?? ""} captação`,
+        };
+      });
+      const empreendimentos = lancamentos.map((item) => ({
+        id: `emp:${item.id}`,
+        kind: "emp" as const,
+        label: item.cidade ? `${item.nome} · ${item.cidade}` : item.nome,
+        keywords: `${item.nome} ${item.cidade ?? ""} ${item.endereco ?? ""} lançamento empreendimento`,
+      }));
+      setImoveisCatalogo([...empreendimentos, ...unidades]);
+    });
+  }, [imovelOpen]);
+  async function vincularImovel() {
+    if (!imovelPick) {
+      toast.error("Selecione um imóvel.");
+      return;
+    }
+    const escolhidoCatalogo = imoveisCatalogo.find((item) => item.id === imovelPick);
+    const alvoId = imovelPick.replace(/^(cap|emp):/, "");
+    const lancamento = escolhidoCatalogo?.kind === "emp" || imovelPick.startsWith("emp:");
+    setImovelBusy(true);
+    try {
+      const updated = mapApiLead(
+        await addLeadInteresseApi(
+          lead.id,
+          lancamento ? { empreendimentoId: alvoId } : { imovelId: alvoId },
+        ),
+      );
+      const escolhido =
+        interessesAtivos(updated.interesses).find((item) =>
+          lancamento ? item.empreendimentoId === alvoId : item.imovelId === alvoId,
+        ) ?? null;
+      setImovelVinculado(escolhido);
+      onLeadUpdated?.(updated);
+      setImovelOpen(false);
+      setImovelPick("");
+      toast.success("Imóvel vinculado como interesse.");
+    } catch (err) {
+      toast.error(userFacingError(err, "Não foi possível vincular o imóvel."));
+    } finally {
+      setImovelBusy(false);
+    }
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background [scrollbar-width:thin]">
@@ -580,11 +700,16 @@ export function LeadFichaView({
         <Fact
           icon={FileText}
           label="Interesse"
-          value={local || lead.interesse}
-          editValue={local || lead.interesse || ""}
+          value={
+            imovelInteresse
+              ? rotuloInteresseAlvo(imovelInteresse)
+              : local || lead.interesse
+          }
+          editValue={imovelInteresse ? undefined : local || lead.interesse || ""}
           onSave={
-            onSaveField
-              ? async (value) => {
+            imovelInteresse || !onSaveField
+              ? undefined
+              : async (value) => {
                   const [bairro, ...rest] = value.split(",");
                   const cidade = rest.join(",").trim();
                   if (cidade) {
@@ -594,7 +719,13 @@ export function LeadFichaView({
                   }
                   await onSaveField("cidade", bairro.trim());
                 }
-              : undefined
+          }
+          destino={
+            imovelInteresse?.imovelId
+              ? { to: "/captacao/imoveis/$id", id: imovelInteresse.imovelId }
+              : imovelInteresse?.empreendimentoId
+                ? { to: "/imoveis/$id", id: imovelInteresse.empreendimentoId }
+                : null
           }
         />
         <Fact
@@ -835,7 +966,17 @@ export function LeadFichaView({
           ) : null}
 
           {tab === "Documentações" ? (
-            <DocumentacoesLeadPanel leadId={lead.id} onActivity={onArquivosActivity} />
+            <DocumentacoesLeadPanel
+              leadId={lead.id}
+              leadResumo={{
+                nome: lead.nome,
+                cpf: lead.cpf,
+                telefone: lead.telefone,
+                email: lead.email,
+                empreendimento: lead.empreendimento?.nome ?? null,
+              }}
+              onActivity={onArquivosActivity}
+            />
           ) : null}
         </section>
 
@@ -866,24 +1007,31 @@ export function LeadFichaView({
                 </Select>
               </div>
             ) : null}
-            {moreActions.length === 0 ? (
-              <p className="mt-3 text-xs text-muted-foreground">Nenhuma ação disponível.</p>
-            ) : (
-              <ul className="mt-2">
-                {moreActions.map((action) => {
-                  const Icon = action.icon ?? MoreHorizontal;
-                  return (
-                    <li key={action.label}>
-                      <button type="button" disabled={action.disabled} onClick={action.onClick} className="flex w-full items-center gap-2 border-b border-border py-2.5 text-left text-sm text-foreground last:border-0 hover:text-[#05749E] disabled:opacity-40">
-                        <Icon className="h-4 w-4 text-[#079ED4]" />
-                        <span className="flex-1">{action.label}</span>
-                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <ul className="mt-2">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setImovelOpen(true)}
+                  className="flex w-full items-center gap-2 border-b border-border py-2.5 text-left text-sm text-foreground hover:text-[#05749E]"
+                >
+                  <Home className="h-4 w-4 text-[#079ED4]" />
+                  <span className="flex-1">Vincular imóvel</span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </button>
+              </li>
+              {moreActions.map((action) => {
+                const Icon = action.icon ?? MoreHorizontal;
+                return (
+                  <li key={action.label}>
+                    <button type="button" disabled={action.disabled} onClick={action.onClick} className="flex w-full items-center gap-2 border-b border-border py-2.5 text-left text-sm text-foreground last:border-0 hover:text-[#05749E] disabled:opacity-40">
+                      <Icon className="h-4 w-4 text-[#079ED4]" />
+                      <span className="flex-1">{action.label}</span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </section>
           <section className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm">
             <h2 className="text-sm font-semibold">Status do monitoramento</h2>
@@ -903,6 +1051,35 @@ export function LeadFichaView({
           ) : null}
         </aside>
       </div>
+      <Dialog open={imovelOpen} onOpenChange={setImovelOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Vincular imóvel</DialogTitle>
+            <DialogDescription>
+              O imóvel escolhido fica como interesse deste lead e aparece no card de Interesse.
+            </DialogDescription>
+          </DialogHeader>
+          <IdSearchSelect
+            value={imovelPick}
+            options={imoveisCatalogo}
+            onChange={setImovelPick}
+            placeholder="Buscar imóvel…"
+            searchPlaceholder="Rua, bairro ou título"
+            emptyLabel="Nenhum imóvel cadastrado"
+            noneLabel="Selecione"
+            allowNone
+            disabled={imovelBusy}
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setImovelOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="button" disabled={imovelBusy || !imovelPick} onClick={() => void vincularImovel()}>
+              Vincular
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -913,12 +1090,14 @@ function Fact({
   value,
   editValue,
   onSave,
+  destino,
 }: {
   icon: LucideIcon;
   label: string;
   value: string;
   editValue?: string;
   onSave?: (next: string) => Promise<void>;
+  destino?: { to: "/captacao/imoveis/$id" | "/imoveis/$id"; id: string } | null;
 }) {
   const current = (editValue ?? (value === "—" ? "" : value)).trim();
   const [editing, setEditing] = useState(false);
@@ -969,17 +1148,29 @@ function Fact({
           }}
         />
       ) : (
-        <button
-          type="button"
-          disabled={!onSave}
-          onClick={() => onSave && setEditing(true)}
-          className={cn(
-            "mt-1 block w-full truncate text-left text-sm font-medium text-foreground",
-            onSave && "cursor-text",
-          )}
-        >
-          {value || "—"}
-        </button>
+        <div className="mt-1 flex items-center gap-1">
+          <button
+            type="button"
+            disabled={!onSave}
+            onClick={() => onSave && setEditing(true)}
+            className={cn(
+              "block min-w-0 flex-1 truncate text-left text-sm font-medium text-foreground",
+              onSave && "cursor-text",
+            )}
+          >
+            {value || "—"}
+          </button>
+          {destino ? (
+            <Link
+              to={destino.to}
+              params={{ id: destino.id }}
+              aria-label="Abrir imóvel"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#079ED4] hover:bg-[#E7F4FA]"
+            >
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          ) : null}
+        </div>
       )}
     </div>
   );

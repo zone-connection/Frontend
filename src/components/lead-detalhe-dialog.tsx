@@ -835,6 +835,7 @@ export function LeadDetalheDialog({
               fileEvents={arquivoHist}
               onArquivosActivity={refreshArquivos}
               hasWhatsapp={hasOzapChat}
+              onLeadUpdated={onUpdated}
             />
           </>
         ) : null}
