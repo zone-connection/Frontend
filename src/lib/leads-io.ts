@@ -388,11 +388,7 @@ export function validateParsedImportLead(
   delete next.error;
   if (nome.length < 2 || isNumericLabel(nome) || !looksLikePersonName(nome)) {
     next.error = "Nome inválido";
-  }
-  else if (!isAcceptedLeadPhone(telefone)) next.error = "Telefone inválido";
-  else   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    next.error = "E-mail inválido";
-  }
+  } else if (!isAcceptedLeadPhone(telefone)) next.error = "Telefone inválido";
   return next;
 }
 
