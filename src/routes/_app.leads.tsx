@@ -702,6 +702,20 @@ function LeadKpi({
 const LOTE_IMPORTACAO = 500;
 const LOTE_IMPORTACAO_BYTES = 70_000;
 
+function emailDeImportacao(email?: string) {
+  const valor = email?.trim() ?? "";
+  if (!valor) return undefined;
+  if (valor.length > 255) return undefined;
+  if (
+    !/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/.test(
+      valor,
+    )
+  ) {
+    return undefined;
+  }
+  return valor;
+}
+
 function fatiarImportacao<T>(itens: T[]): T[][] {
   const encoder = new TextEncoder();
   const lotes: T[][] = [];
@@ -2010,17 +2024,24 @@ function LeadsPage() {
       }
       let existing: ImportExistingIndex = { phones: {}, emails: {} };
       try {
-        existing = await checkImportDuplicates({
-          telefones: rows
-            .map((r) => r.telefone)
-            .filter((t) => t.trim())
-            .slice(0, 600),
-          emails: rows
-            .map((r) => r.email)
-            .filter((e) => e.trim())
-            .slice(0, 600),
-          tipo: "lead",
-        });
+        const telefones = rows.map((r) => r.telefone).filter((t) => t.trim());
+        const emails = rows.map((r) => r.email).filter((e) => e.trim());
+        const passos = Math.max(
+          Math.ceil(telefones.length / 500),
+          Math.ceil(emails.length / 500),
+          1,
+        );
+        for (let i = 0; i < passos; i += 1) {
+          const parte = await checkImportDuplicates({
+            telefones: telefones.slice(i * 500, (i + 1) * 500),
+            emails: emails.slice(i * 500, (i + 1) * 500),
+            tipo: "lead",
+          });
+          existing = {
+            phones: { ...existing.phones, ...parte.phones },
+            emails: { ...existing.emails, ...parte.emails },
+          };
+        }
       } catch {
         toast.message(
           "Não foi possível conferir duplicados agora. Os válidos ainda podem ser importados; a base bloqueia telefone/e-mail já cadastrado.",
@@ -2066,7 +2087,7 @@ function LeadsPage() {
       return {
         nome: r.nome,
         telefone: r.telefone,
-        email: r.email || undefined,
+        email: emailDeImportacao(r.email),
         origem: r.origem || origemOptions[0] || "Importação",
         interesse: r.interesse,
         cidade: r.cidade || undefined,
@@ -2086,7 +2107,49 @@ function LeadsPage() {
     const errors: Array<{ nome: string; message: string }> = [];
     try {
       for (const lote of lotes) {
-        const result = await importLeads(lote);
+        let result;
+        try {
+          result = await importLeads(lote);
+        } catch (err) {
+          if (
+            err instanceof ApiError &&
+            /e-mail válido/i.test(err.message)
+          ) {
+            try {
+              result = await importLeads(
+                lote.map((item) => ({ ...item, email: undefined })),
+              );
+            } catch (retryErr) {
+              failed += lote.length;
+              errors.push({
+                nome: "Lote",
+                message:
+                  retryErr instanceof ApiError
+                    ? retryErr.message
+                    : "Não foi possível importar este lote.",
+              });
+              setImportProgresso((atual) => ({
+                enviados: (atual?.enviados ?? 0) + lote.length,
+                total: payload.length,
+              }));
+              continue;
+            }
+          } else {
+            failed += lote.length;
+            errors.push({
+              nome: "Lote",
+              message:
+                err instanceof ApiError
+                  ? err.message
+                  : "Não foi possível importar este lote.",
+            });
+            setImportProgresso((atual) => ({
+              enviados: (atual?.enviados ?? 0) + lote.length,
+              total: payload.length,
+            }));
+            continue;
+          }
+        }
         created += result.created;
         failed += result.failed;
         errors.push(...result.errors);
