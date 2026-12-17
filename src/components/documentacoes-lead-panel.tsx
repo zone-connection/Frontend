@@ -56,7 +56,6 @@ import {
   type ArquivoVinculoTipo,
 } from "@/lib/arquivos-api";
 import {
-  abrirGmail,
   assuntoAnaliseLead,
   corpoAnaliseLead,
   type DocumentoLinkFuturo,
@@ -158,6 +157,7 @@ export function DocumentacoesLeadPanel({
   const [busy, setBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [emailResumo, setEmailResumo] = useState<LeadEmailResumo | null>(null);
   const [uploadNonce, setUploadNonce] = useState(0);
   const fluxoMailto = entityType === "lead" && Boolean(alvoId);
 
@@ -285,7 +285,7 @@ export function DocumentacoesLeadPanel({
     return base.map((item) => ({ arquivoId: item.id, nome: item.nome }));
   }
 
-  function abrirGmailDoLead(resumo: LeadEmailResumo) {
+  function mensagemDoLead(resumo: LeadEmailResumo) {
     const session = getSession();
     const nome = resumo.nome?.trim() ?? "";
     const cpf = resumo.cpf?.trim() ?? "";
@@ -300,25 +300,38 @@ export function DocumentacoesLeadPanel({
       corretorNome: session?.name?.trim() ?? "",
       corretorTelefone: (session?.phone || session?.whatsapp || "").trim(),
     };
-    const assunto = assuntoAnaliseLead(nome, cpf, empreendimento);
-    const corpo = corpoAnaliseLead({ ...base, documentos: documentosParaLinks() });
-    abrirGmail(assunto, corpo);
+    return {
+      subject: assuntoAnaliseLead(nome, cpf, empreendimento),
+      text: corpoAnaliseLead({ ...base, documentos: documentosParaLinks() }),
+    };
+  }
+
+  function emailDestino(valor?: string | null) {
+    const email = valor?.trim() ?? "";
+    if (!email || email.includes("exemplo.local") || email.endsWith("@sem-email.local")) {
+      return "";
+    }
+    return email;
   }
 
   async function abrirPreparacao() {
+    if (items.length === 0) {
+      toast.error("Este lead ainda não tem documento para anexar.");
+      return;
+    }
     try {
-      if (leadResumo?.nome) {
-        abrirGmailDoLead(leadResumo);
-        return;
-      }
-      const lead = await fetchLeadById(alvoId);
-      abrirGmailDoLead({
-        nome: lead.nome,
-        cpf: lead.cpf,
-        telefone: lead.telefone,
-        email: lead.email,
-        empreendimento: lead.empreendimento?.nome ?? null,
-      });
+      const resumo = leadResumo?.nome
+        ? leadResumo
+        : await fetchLeadById(alvoId).then((lead) => ({
+            nome: lead.nome,
+            cpf: lead.cpf,
+            telefone: lead.telefone,
+            email: lead.email,
+            empreendimento: lead.empreendimento?.nome ?? null,
+          }));
+      setEmailResumo(resumo);
+      setEmail(emailDestino(resumo.email));
+      setShareOpen(true);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Não foi possível ler o cadastro do lead.");
     }
@@ -331,14 +344,16 @@ export function DocumentacoesLeadPanel({
     }
     setBusy(true);
     try {
+      const mensagem = emailResumo ? mensagemDoLead(emailResumo) : null;
       await shareArquivos({
         entityType,
         entityId: alvoId,
         email: email.trim(),
         ids: selected.size ? [...selected] : undefined,
         all: selected.size === 0,
+        ...(mensagem ?? {}),
       });
-      toast.success("Documentos enviados por e-mail.");
+      toast.success("E-mail enviado com a documentação em anexo.");
       setShareOpen(false);
       setEmail("");
       onActivity?.();
@@ -579,8 +594,8 @@ export function DocumentacoesLeadPanel({
             <DialogTitle>Enviar por e-mail</DialogTitle>
             <DialogDescription>
               {selected.size
-                ? `${selected.size} arquivo(s) selecionado(s) seguem para o endereço informado.`
-                : "Os documentos deste cadastro seguem para o endereço informado."}
+                ? `${selected.size} documento(s) selecionado(s) seguem anexados no e-mail.`
+                : "Todos os documentos deste cadastro seguem anexados no e-mail."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">

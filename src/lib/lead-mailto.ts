@@ -32,15 +32,20 @@ export function assuntoAnaliseLead(
     .join(" | ");
 }
 
-/** Só entra no corpo quando houver URL. Sem link, o arquivo não é citado. */
+/** Com link, cita a URL. Sem link, lista o nome para anexar no Gmail. */
 export function textoLinksDocumentos(documentos: DocumentoLinkFuturo[] = []) {
-  const comLink = documentos.filter(
-    (doc) => doc.url?.trim() && doc.nome.trim(),
-  );
-  if (comLink.length === 0) return "";
+  const comNome = documentos.filter((doc) => doc.nome.trim());
+  if (comNome.length === 0) return "";
+  const comLink = comNome.filter((doc) => doc.url?.trim());
+  if (comLink.length > 0) {
+    return [
+      "Documentos:",
+      ...comLink.map((doc) => `${doc.nome.trim()}: ${doc.url!.trim()}`),
+    ].join("\n");
+  }
   return [
-    "Documentos:",
-    ...comLink.map((doc) => `${doc.nome.trim()}: ${doc.url!.trim()}`),
+    "Documentos para anexar:",
+    ...comNome.map((doc) => `- ${doc.nome.trim()}`),
   ].join("\n");
 }
 

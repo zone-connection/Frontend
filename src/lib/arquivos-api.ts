@@ -175,6 +175,8 @@ export function shareArquivos(body: {
   email: string;
   ids?: string[];
   all?: boolean;
+  subject?: string;
+  text?: string;
 }) {
   return apiFetch<{ ok: boolean; method: string }>("/arquivos/share", {
     method: "POST",
