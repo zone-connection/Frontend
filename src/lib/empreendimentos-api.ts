@@ -25,6 +25,7 @@ export type Empreendimento = {
   cidade: string | null;
   endereco: string | null;
   tipo: string | null;
+  categoriaSiteId?: string | null;
   status: string | null;
   previsaoEntrega: string | null;
   tags: string[];
@@ -108,6 +109,7 @@ export type CreateEmpreendimentoInput = {
   localidadeId?: string | null;
   endereco?: string | null;
   tipo?: string | null;
+  categoriaSiteId?: string | null;
   status?: string | null;
   previsaoEntrega?: string | null;
   tags?: string[];
@@ -129,6 +131,7 @@ export type UpdateEmpreendimentoInput = {
   cidade?: string | null;
   endereco?: string | null;
   tipo?: string | null;
+  categoriaSiteId?: string | null;
   status?: string | null;
   previsaoEntrega?: string | null;
   tags?: string[];
@@ -395,6 +398,68 @@ export async function uploadEmpreendimentoPlanta(
     }
     return { url };
   }
+}
+
+export type CategoriaSite = {
+  id: string;
+  nome: string;
+  slug: string;
+  descricao: string;
+  icone: string;
+  capaUrl: string | null;
+  sortOrder: number;
+  ativo: boolean;
+};
+
+export const CATEGORIA_ICONES = [
+  "home",
+  "trending",
+  "gavel",
+  "building",
+  "key",
+  "map",
+  "bed",
+  "sun",
+] as const;
+
+export async function fetchCategoriasSite() {
+  return apiFetch<CategoriaSite[]>("/empreendimentos/categorias-site");
+}
+
+export async function createCategoriaSite(input: {
+  nome: string;
+  descricao?: string;
+  icone?: string;
+}) {
+  return apiFetch<CategoriaSite>("/empreendimentos/categorias-site", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export async function updateCategoriaSite(
+  id: string,
+  input: { nome?: string; descricao?: string; icone?: string; ativo?: boolean },
+) {
+  return apiFetch<CategoriaSite>(`/empreendimentos/categorias-site/${id}`, {
+    method: "PATCH",
+    body: input,
+  });
+}
+
+export async function deleteCategoriaSite(id: string) {
+  return apiFetch<{ ok: boolean }>(`/empreendimentos/categorias-site/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function uploadCapaCategoriaSite(id: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return apiFetch<CategoriaSite>(`/empreendimentos/categorias-site/${id}/capa`, {
+    method: "POST",
+    body,
+  });
 }
 
 export async function deleteEmpreendimentoImagem(

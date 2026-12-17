@@ -2568,10 +2568,14 @@ function Usuarios() {
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-auto rounded-md border">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-[var(--logo-wash)]">
+              <thead className="sticky top-0 z-10">
                 <tr className="border-b text-left text-muted-foreground">
-                  <th className="p-2 font-medium">Identificador</th>
-                  <th className="p-2 font-medium">Nome</th>
+                  <th className="bg-[color-mix(in_srgb,#027dc2_12%,white)] p-2 font-medium">
+                    Identificador
+                  </th>
+                  <th className="bg-[color-mix(in_srgb,#027dc2_12%,white)] p-2 font-medium">
+                    Nome
+                  </th>
                 </tr>
               </thead>
               <tbody>

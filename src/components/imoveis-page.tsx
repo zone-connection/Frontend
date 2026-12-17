@@ -87,7 +87,9 @@ import {
   type TableSort,
 } from "@/lib/table-sort";
 import {
+  createCategoriaSite,
   createEmpreendimento,
+  deleteCategoriaSite,
   deleteEmpreendimento,
   deleteEmpreendimentoImagem,
   EMPREENDIMENTO_MAX_IMAGES,
@@ -97,12 +99,16 @@ import {
   empreendimentoLocalidadeNome,
   empreendimentoStatusLabel,
   empreendimentoTipoLabel,
+  fetchCategoriasSite,
   fetchEmpreendimentoMatches,
   fetchEmpreendimentos,
+  updateCategoriaSite,
   updateEmpreendimento,
+  uploadCapaCategoriaSite,
   uploadEmpreendimentoBook,
   uploadEmpreendimentoImagem,
   uploadEmpreendimentoPlanta,
+  type CategoriaSite,
   type Empreendimento,
   type EmpreendimentoMatchesResult,
   type EmpreendimentoTipologia,
@@ -183,6 +189,10 @@ import {
   Tag,
   Layers,
   Home,
+  TrendingUp,
+  Gavel,
+  KeyRound,
+  Sun,
   CircleDot,
   CalendarClock,
   ChevronLeft,
@@ -316,7 +326,7 @@ const EMPREENDIMENTO_FORM_STEPS: Array<{
 }> = [
   { id: "identidade", label: "Identidade" },
   { id: "localidade", label: "Local" },
-  { id: "classificacao", label: "Tipo" },
+  { id: "classificacao", label: "Categoria" },
   { id: "unidade", label: "Tipologia" },
   { id: "prazos", label: "Prazos" },
   { id: "caracteristicas", label: "Itens" },
@@ -439,6 +449,7 @@ type EmpreendimentoForm = {
   endereco: string;
   cor: string;
   tipo: string;
+  categoriaSiteId: string;
   status: string;
   tags: string[];
   previsaoEntrega: string;
@@ -491,6 +502,7 @@ function emptyEmpreendimentoForm(): EmpreendimentoForm {
     endereco: "",
     cor: "",
     tipo: "",
+    categoriaSiteId: "",
     status: "",
     tags: [],
     previsaoEntrega: "",
@@ -544,6 +556,7 @@ function formFromEmpreendimento(item: Empreendimento): EmpreendimentoForm {
     endereco: item.endereco ?? "",
     cor: item.cor ?? "",
     tipo: item.tipo ?? "",
+    categoriaSiteId: item.categoriaSiteId ?? "",
     status: item.status ?? "",
     tags: item.tags ?? [],
     previsaoEntrega: item.previsaoEntrega
@@ -628,6 +641,17 @@ function formatPrevisao(iso: string | null | undefined) {
   if (!year || !month) return iso;
   return `${month}/${year}`;
 }
+
+const CATEGORIA_ICONE: Record<string, typeof Home> = {
+  home: Home,
+  trending: TrendingUp,
+  gavel: Gavel,
+  building: Building2,
+  key: KeyRound,
+  map: MapPin,
+  bed: BedDouble,
+  sun: Sun,
+};
 
 export function ImoveisPage({
   embedded = false,
@@ -727,6 +751,14 @@ export function ImoveisPage({
   const [catalogoLocalidades, setCatalogoLocalidades] = useState<Localidade[]>(
     [],
   );
+  const [categoriasSite, setCategoriasSite] = useState<CategoriaSite[]>([]);
+  const [categoriaDraft, setCategoriaDraft] = useState<{
+    id?: string;
+    nome: string;
+    descricao: string;
+    icone: string;
+    file: File | null;
+  } | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [imovelCaptacaoTick, setImovelCaptacaoTick] = useState(0);
   const [formTab, setFormTab] = useState<EmpreendimentoFormTab>("identidade");
@@ -891,12 +923,14 @@ export function ImoveisPage({
 
   async function loadCatalogos() {
     try {
-      const [listaConstrutoras, listaLocalidades] = await Promise.all([
+      const [listaConstrutoras, listaLocalidades, listaCategorias] = await Promise.all([
         fetchConstrutoras(),
         fetchLocalidades(),
+        fetchCategoriasSite().catch(() => [] as CategoriaSite[]),
       ]);
       setConstrutoras(listaConstrutoras);
       setCatalogoLocalidades(listaLocalidades);
+      setCategoriasSite(listaCategorias);
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -1059,6 +1093,7 @@ export function ImoveisPage({
         localidadeId,
         endereco: form.endereco.trim() || null,
         tipo: form.tipo || null,
+        categoriaSiteId: form.categoriaSiteId || null,
         status: form.status || null,
         previsaoEntrega: form.previsaoEntrega || null,
         tags: form.tags,
@@ -3215,8 +3250,8 @@ export function ImoveisPage({
             <TabsContent value="classificacao" className="mt-4 space-y-4">
           <FormSection
             icon={<Layers className="h-4 w-4" />}
-            title="Tipo"
-            description="Padrão da API: Venda, Aluguel, Lançamento e Sala comercial. Quem administra o catálogo pode criar, editar e excluir outros tipos."
+            title="Categorias"
+            description="Separam os imóveis na landing ligada a esta imobiliária. Cada categoria tem capa, texto e ícone."
           >
             {canCreateCatalog ? (
               <div className="mb-2 flex justify-end">
@@ -3225,93 +3260,213 @@ export function ImoveisPage({
                   variant="ghost"
                   size="sm"
                   className="h-7 px-2 text-xs"
-                  onClick={() => openQuickCatalog("empreendimento_tipo")}
+                  onClick={() =>
+                    setCategoriaDraft({
+                      nome: "",
+                      descricao: "",
+                      icone: "home",
+                      file: null,
+                    })
+                  }
                 >
                   <Plus className="mr-1 h-3.5 w-3.5" />
                   Nova
                 </Button>
               </div>
             ) : null}
-            {canCreateCatalog ? (
-              <div className="space-y-2">
-                {tipoOptions.map((item) => (
+            <div className="space-y-2">
+              {categoriasSite.map((item) => {
+                const Icone = CATEGORIA_ICONE[item.icone] ?? Home;
+                return (
                   <div
                     key={item.id}
                     className={cn(
                       "flex items-center gap-2 rounded-lg border px-3 py-2",
-                      form.tipo === item.label &&
+                      form.categoriaSiteId === item.id &&
                         "border-primary/50 bg-primary/5",
                     )}
                   >
                     <button
                       type="button"
-                      className="flex-1 text-left text-sm"
+                      className="flex flex-1 items-center gap-2 text-left text-sm"
                       onClick={() =>
                         setField(
-                          "tipo",
-                          form.tipo === item.label ? "" : item.label,
+                          "categoriaSiteId",
+                          form.categoriaSiteId === item.id ? "" : item.id,
                         )
                       }
                     >
-                      {item.label}
+                      <Icone className="h-4 w-4 shrink-0 text-primary" />
+                      <span>
+                        {item.nome}
+                        {item.descricao ? (
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {item.descricao}
+                          </span>
+                        ) : null}
+                      </span>
                     </button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      title="Editar tipo"
-                      onClick={() => openEditCatalog(item)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-destructive"
-                      title="Excluir tipo"
-                      onClick={() => setCatalogDeleteTarget(item)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    {canCreateCatalog ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Editar categoria"
+                          onClick={() =>
+                            setCategoriaDraft({
+                              id: item.id,
+                              nome: item.nome,
+                              descricao: item.descricao,
+                              icone: item.icone,
+                              file: null,
+                            })
+                          }
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive"
+                          title="Excluir categoria"
+                          onClick={() => {
+                            void deleteCategoriaSite(item.id)
+                              .then(() => {
+                                setCategoriasSite((prev) =>
+                                  prev.filter((row) => row.id !== item.id),
+                                );
+                                if (form.categoriaSiteId === item.id) {
+                                  setField("categoriaSiteId", "");
+                                }
+                              })
+                              .catch((err) =>
+                                toast.error(
+                                  err instanceof ApiError
+                                    ? err.message
+                                    : "Não foi possível excluir a categoria.",
+                                ),
+                              );
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    ) : null}
                   </div>
-                ))}
-                {form.tipo &&
-                !tipoOptions.some((item) => item.label === form.tipo) ? (
-                  <div className="flex items-center rounded-lg border px-3 py-2 text-sm">
-                    {form.tipo}
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <Select
-                value={form.tipo || "__none__"}
-                onValueChange={(value) =>
-                  setField("tipo", value === "__none__" ? "" : value)
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Selecione</SelectItem>
-                  {withExtraLabel(
-                    tipoOptions.map((item) => item.label),
-                    form.tipo,
-                  ).map((label) => (
-                    <SelectItem key={label} value={label}>
-                      {label}
-                    </SelectItem>
+                );
+              })}
+            </div>
+            {categoriaDraft ? (
+              <div className="mt-3 space-y-3 rounded-lg border p-3">
+                <Input
+                  value={categoriaDraft.nome}
+                  placeholder="Nome da categoria"
+                  onChange={(event) =>
+                    setCategoriaDraft({ ...categoriaDraft, nome: event.target.value })
+                  }
+                />
+                <Textarea
+                  value={categoriaDraft.descricao}
+                  placeholder="Texto do card na landing"
+                  onChange={(event) =>
+                    setCategoriaDraft({
+                      ...categoriaDraft,
+                      descricao: event.target.value,
+                    })
+                  }
+                />
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(CATEGORIA_ICONE).map(([chave, Icone]) => (
+                    <button
+                      key={chave}
+                      type="button"
+                      title={chave}
+                      className={cn(
+                        "flex h-9 w-9 items-center justify-center rounded-full border",
+                        categoriaDraft.icone === chave &&
+                          "border-primary bg-primary/10 text-primary",
+                      )}
+                      onClick={() =>
+                        setCategoriaDraft({ ...categoriaDraft, icone: chave })
+                      }
+                    >
+                      <Icone className="h-4 w-4" />
+                    </button>
                   ))}
-                </SelectContent>
-              </Select>
-            )}
-            {tipoOptions.length === 0 ? (
+                </div>
+                <Input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) =>
+                    setCategoriaDraft({
+                      ...categoriaDraft,
+                      file: event.target.files?.[0] ?? null,
+                    })
+                  }
+                />
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setCategoriaDraft(null)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const draft = categoriaDraft;
+                      if (draft.nome.trim().length < 2) {
+                        toast.error("Informe o nome da categoria.");
+                        return;
+                      }
+                      void (async () => {
+                        const saved = draft.id
+                          ? await updateCategoriaSite(draft.id, {
+                              nome: draft.nome.trim(),
+                              descricao: draft.descricao.trim(),
+                              icone: draft.icone,
+                            })
+                          : await createCategoriaSite({
+                              nome: draft.nome.trim(),
+                              descricao: draft.descricao.trim(),
+                              icone: draft.icone,
+                            });
+                        const withCapa = draft.file
+                          ? await uploadCapaCategoriaSite(saved.id, draft.file)
+                          : saved;
+                        setCategoriasSite((prev) => {
+                          const next = prev.filter((row) => row.id !== withCapa.id);
+                          return [...next, withCapa].sort((a, b) =>
+                            a.nome.localeCompare(b.nome, "pt-BR"),
+                          );
+                        });
+                        setField("categoriaSiteId", withCapa.id);
+                        setCategoriaDraft(null);
+                      })().catch((err) =>
+                        toast.error(
+                          err instanceof ApiError
+                            ? err.message
+                            : "Não foi possível salvar a categoria.",
+                        ),
+                      );
+                    }}
+                  >
+                    Salvar categoria
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            {categoriasSite.length === 0 && !categoriaDraft ? (
               <p className="mt-2 text-sm text-muted-foreground">
                 {canCreateCatalog
-                  ? "Nenhum tipo cadastrado. Use Nova para criar o primeiro."
-                  : "Nenhum tipo cadastrado. Peça à gerência em Configurações → Imóveis."}
+                  ? "Nenhuma categoria cadastrada. Use Nova para criar a primeira."
+                  : "Nenhuma categoria cadastrada. Peça à gerência para criar."}
               </p>
             ) : null}
           </FormSection>

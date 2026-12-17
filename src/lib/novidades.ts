@@ -28,12 +28,28 @@ export type Novidade = {
 
 const ANUNCIO_STORAGE_KEY = "crm-novidade-anuncio-vista";
 
+const ANUNCIO_ATUAL_ID = "meta-padrao";
 const ANUNCIO_RH_ID = "rh-modulo";
 const ANUNCIO_INADIMPLENTES_ID = "financeiro-inadimplentes";
-/** Visível em 22, 23 e 24/11/2026. */
-const ANUNCIO_INADIMPLENTES_ATE = "2026-11-25";
 
 export const NOVIDADES: Novidade[] = [
+  {
+    id: ANUNCIO_ATUAL_ID,
+    title: "A meta agora pode ser padrão",
+    kicker: "Novidade",
+    publishedAt: "2026-12-13",
+    summary:
+      "Ao criar ou editar uma meta, marque Repetir nos próximos períodos. Quando o período terminar, a mesma meta volta com o mesmo valor e o mesmo responsável.",
+    where: "Menu → Metas, na criação ou na edição.",
+    href: "/metas",
+    hrefLabel: "Ir para Metas",
+    status: "Disponível para quem define metas.",
+    dropHint:
+      "Dá para desligar a repetição sem apagar as metas já geradas. O histórico permanece.",
+    agora: ["Salvar a meta como padrão"],
+    navPaths: ["/metas"],
+    pagePaths: ["/metas"],
+  },
   {
     id: ANUNCIO_RH_ID,
     title: "O CRM agora tem o módulo de RH",
@@ -905,25 +921,11 @@ export const NOVIDADES: Novidade[] = [
   },
 ];
 
-function hojeIsoLocal() {
-  const d = new Date();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${m}-${day}`;
-}
-
 export function anuncioNovidadeAtual(
-  financeiroLiberado = false,
-  rhLiberado = true,
+  _financeiroLiberado = false,
+  _rhLiberado = true,
 ): Novidade | null {
-  if (rhLiberado) {
-    return NOVIDADES.find((item) => item.id === ANUNCIO_RH_ID) ?? null;
-  }
-  if (!financeiroLiberado) return null;
-  if (hojeIsoLocal() >= ANUNCIO_INADIMPLENTES_ATE) return null;
-  return (
-    NOVIDADES.find((item) => item.id === ANUNCIO_INADIMPLENTES_ID) ?? null
-  );
+  return NOVIDADES.find((item) => item.id === ANUNCIO_ATUAL_ID) ?? null;
 }
 
 export function novidadeAnuncioPendente(
@@ -942,7 +944,7 @@ export function novidadeAnuncioPendente(
 export function marcarNovidadeAnuncioVista(): void {
   try {
     const item = anuncioNovidadeAtual(true, true);
-    sessionStorage.setItem(ANUNCIO_STORAGE_KEY, item?.id ?? ANUNCIO_RH_ID);
+    sessionStorage.setItem(ANUNCIO_STORAGE_KEY, item?.id ?? ANUNCIO_ATUAL_ID);
   } catch {
     // armazenamento indisponível: o aviso só não persiste
   }
@@ -959,7 +961,7 @@ export function reiniciarNovidadeAnuncio(): void {
 }
 
 export function isNavPathNovo(to: string): boolean {
-  const item = NOVIDADES.find((n) => n.id === ANUNCIO_RH_ID);
+  const item = NOVIDADES.find((n) => n.id === ANUNCIO_ATUAL_ID);
   if (!item) return false;
   return item.navPaths.some((route) => to === route || to.startsWith(`${route}/`));
 }
