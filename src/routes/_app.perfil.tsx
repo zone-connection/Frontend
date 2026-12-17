@@ -22,7 +22,6 @@ import { userCanInformarCreci } from "@/lib/users-api";
 import { ConfigCreciPanel } from "@/components/config-creci-panel";
 import { WhatsappNotificacoesCard } from "@/components/whatsapp-notificacoes-card";
 import { getTheme, setTheme, type Theme } from "@/lib/theme";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/perfil")({
@@ -416,17 +415,6 @@ export function PerfilPanel({ embedded = false }: { embedded?: boolean }) {
             <ConfigCreciPanel onSaved={setUser} />
           </div>
         ) : null}
-        <Card className="lg:col-span-3">
-          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-            <CardTitle className="text-base">Aparência</CardTitle>
-            <Badge variant="secondary">Em desenvolvimento</Badge>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              A personalização de cores do painel estará disponível em breve.
-            </p>
-          </CardContent>
-        </Card>
         {user?.role === "admin" || user?.role === "super_admin" ? (
           <WhatsappNotificacoesCard />
         ) : null}

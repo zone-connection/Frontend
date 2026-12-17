@@ -699,6 +699,31 @@ function LeadKpi({
   );
 }
 
+const LOTE_IMPORTACAO = 500;
+const LOTE_IMPORTACAO_BYTES = 70_000;
+
+function fatiarImportacao<T>(itens: T[]): T[][] {
+  const encoder = new TextEncoder();
+  const lotes: T[][] = [];
+  let lote: T[] = [];
+  let bytes = 2;
+  for (const item of itens) {
+    const tamanho = encoder.encode(JSON.stringify(item)).length + 1;
+    if (
+      lote.length > 0 &&
+      (lote.length >= LOTE_IMPORTACAO || bytes + tamanho > LOTE_IMPORTACAO_BYTES)
+    ) {
+      lotes.push(lote);
+      lote = [];
+      bytes = 2;
+    }
+    lote.push(item);
+    bytes += tamanho;
+  }
+  if (lote.length > 0) lotes.push(lote);
+  return lotes;
+}
+
 function LeadsPage() {
   const navigate = useNavigate();
   const user = getSession();
@@ -784,6 +809,10 @@ function LeadsPage() {
   const [importRows, setImportRows] = useState<ParsedImportLead[]>([]);
   const [importParsing, setImportParsing] = useState(false);
   const [importSaving, setImportSaving] = useState(false);
+  const [importProgresso, setImportProgresso] = useState<{
+    enviados: number;
+    total: number;
+  } | null>(null);
   const [importFileName, setImportFileName] = useState("");
   const [importEditingInvalids, setImportEditingInvalids] = useState(false);
   const [importExisting, setImportExisting] = useState<ImportExistingIndex>({
@@ -2032,60 +2061,70 @@ function LeadsPage() {
       toast.error("Nenhum lead válido para importar.");
       return;
     }
-    const MAX_IMPORT = 600;
-    const batch = valid.slice(0, MAX_IMPORT);
-    if (valid.length > MAX_IMPORT) {
-      toast.message(
-        `A importação aceita no máximo ${MAX_IMPORT} registros por vez. Os demais não foram enviados.`,
-      );
-    }
+    const payload = valid.map((r) => {
+      const prospeccao = compactProspeccao(r.prospeccao);
+      return {
+        nome: r.nome,
+        telefone: r.telefone,
+        email: r.email || undefined,
+        origem: r.origem || origemOptions[0] || "Importação",
+        interesse: r.interesse,
+        cidade: r.cidade || undefined,
+        bairro: r.bairro || undefined,
+        prioridade: r.prioridade,
+        renda: r.renda,
+        tipoRenda: r.tipoRenda || undefined,
+        estadoCivil: r.estadoCivil || undefined,
+        ...(prospeccao ? { prospeccao } : {}),
+      };
+    });
+    const lotes = fatiarImportacao(payload);
     setImportSaving(true);
+    setImportProgresso({ enviados: 0, total: payload.length });
+    let created = 0;
+    let failed = 0;
+    const errors: Array<{ nome: string; message: string }> = [];
     try {
-      const result = await importLeads(
-        batch.map((r) => {
-          const prospeccao = compactProspeccao(r.prospeccao);
-          return {
-          nome: r.nome,
-          telefone: r.telefone,
-          email: r.email || undefined,
-          origem: r.origem || origemOptions[0] || "Importação",
-          interesse: r.interesse,
-          cidade: r.cidade || undefined,
-          bairro: r.bairro || undefined,
-          prioridade: r.prioridade,
-          renda: r.renda,
-          tipoRenda: r.tipoRenda || undefined,
-          estadoCivil: r.estadoCivil || undefined,
-            ...(prospeccao ? { prospeccao } : {}),
-          };
-        }),
-      );
+      for (const lote of lotes) {
+        const result = await importLeads(lote);
+        created += result.created;
+        failed += result.failed;
+        errors.push(...result.errors);
+        setImportProgresso((atual) => ({
+          enviados: (atual?.enviados ?? 0) + lote.length,
+          total: payload.length,
+        }));
+      }
       setImportOpen(false);
       setImportRows([]);
       setImportEditingInvalids(false);
       await refresh({ silent: true });
       await refreshCatalog({ silent: true });
-      if (result.failed > 0) {
-        const sample = result.errors
+      if (failed > 0) {
+        const sample = errors
           .slice(0, 3)
           .map((e) => `${e.nome}: ${e.message}`)
           .join(" · ");
         toast.error(
-          `${result.created} importado(s), ${result.failed} com erro.${
+          `${created} importado(s), ${failed} com erro.${
             sample ? ` ${sample}` : ""
           }`,
         );
       } else {
-        toast.success(`${result.created} lead(s) importado(s).`);
+        toast.success(`${created} lead(s) importado(s).`);
       }
     } catch (err) {
+      if (created > 0) {
+        await refresh({ silent: true });
+      }
       toast.error(
         err instanceof ApiError
-          ? err.message
+          ? `${err.message} ${created} lead(s) já tinham sido importados.`
           : "Não foi possível importar os leads.",
       );
     } finally {
       setImportSaving(false);
+      setImportProgresso(null);
     }
   }
 
@@ -5360,9 +5399,11 @@ function LeadsPage() {
                     {importSaving && (
                       <Loader2 className="mr-1 h-4 w-4 animate-spin" />
                     )}
-                    {invalidRows.length > 0
-                      ? `Ignorar inválidos e importar ${validCount}`
-                      : `Importar ${validCount}`}
+                    {importSaving && importProgresso
+                      ? `Importando ${importProgresso.enviados} de ${importProgresso.total}`
+                      : invalidRows.length > 0
+                        ? `Ignorar inválidos e importar ${validCount}`
+                        : `Importar ${validCount}`}
                   </Button>
                 </DialogFooter>
               </>
