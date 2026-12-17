@@ -75,16 +75,17 @@ export function corpoAnaliseLead(dados: MensagemAnaliseLead) {
   return linhas.join("\n");
 }
 
-/** Destinatário vazio: o corretor preenche no aplicativo de e-mail. */
-export function mailtoAnaliseLead(assunto: string, corpo: string) {
-  return `mailto:?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
+/** Destinatário vazio: o corretor preenche no Gmail. */
+export function gmailComposeUrl(assunto: string, corpo: string) {
+  const params = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    su: assunto,
+    body: corpo,
+  });
+  return `https://mail.google.com/mail/?${params.toString()}`;
 }
 
-export function abrirAplicativoEmail(assunto: string, corpo: string) {
-  const link = document.createElement("a");
-  link.href = mailtoAnaliseLead(assunto, corpo);
-  link.rel = "noopener";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+export function abrirGmail(assunto: string, corpo: string) {
+  window.open(gmailComposeUrl(assunto, corpo), "_blank", "noopener,noreferrer");
 }

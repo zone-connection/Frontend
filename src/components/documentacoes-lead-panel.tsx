@@ -34,7 +34,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -57,7 +56,7 @@ import {
   type ArquivoVinculoTipo,
 } from "@/lib/arquivos-api";
 import {
-  abrirAplicativoEmail,
+  abrirGmail,
   assuntoAnaliseLead,
   corpoAnaliseLead,
   type DocumentoLinkFuturo,
@@ -128,20 +127,6 @@ export type LeadEmailResumo = {
   empreendimento?: string | null;
 };
 
-type EmailRascunho = {
-  assunto: string;
-  empreendimento: string;
-  nome: string;
-  cpf: string;
-  telefone: string;
-  email: string;
-  observacoes: string;
-  corretorNome: string;
-  corretorTelefone: string;
-  corpo: string;
-  corpoEditado: boolean;
-};
-
 export function DocumentacoesLeadPanel({
   leadId,
   entityType = "lead",
@@ -173,9 +158,6 @@ export function DocumentacoesLeadPanel({
   const [busy, setBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [composeOpen, setComposeOpen] = useState(false);
-  const [composeLoading, setComposeLoading] = useState(false);
-  const [rascunho, setRascunho] = useState<EmailRascunho | null>(null);
   const [uploadNonce, setUploadNonce] = useState(0);
   const fluxoMailto = entityType === "lead" && Boolean(alvoId);
 
@@ -303,84 +285,43 @@ export function DocumentacoesLeadPanel({
     return base.map((item) => ({ arquivoId: item.id, nome: item.nome }));
   }
 
-  function montarRascunho(resumo: LeadEmailResumo): EmailRascunho {
+  function abrirGmailDoLead(resumo: LeadEmailResumo) {
     const session = getSession();
     const nome = resumo.nome?.trim() ?? "";
     const cpf = resumo.cpf?.trim() ?? "";
     const empreendimento = resumo.empreendimento?.trim() ?? "";
-    const corretorNome = session?.name?.trim() ?? "";
-    const corretorTelefone = (session?.phone || session?.whatsapp || "").trim();
     const base = {
-      assunto: assuntoAnaliseLead(nome, cpf, empreendimento),
       empreendimento,
       nome,
       cpf,
       telefone: resumo.telefone?.trim() ?? "",
       email: resumo.email?.trim() ?? "",
       observacoes: "",
-      corretorNome,
-      corretorTelefone,
+      corretorNome: session?.name?.trim() ?? "",
+      corretorTelefone: (session?.phone || session?.whatsapp || "").trim(),
     };
-    return { ...base, corpo: corpoAnaliseLead({ ...base, documentos: documentosParaLinks() }), corpoEditado: false };
+    const assunto = assuntoAnaliseLead(nome, cpf, empreendimento);
+    const corpo = corpoAnaliseLead({ ...base, documentos: documentosParaLinks() });
+    abrirGmail(assunto, corpo);
   }
 
   async function abrirPreparacao() {
-    setComposeOpen(true);
-    if (leadResumo?.nome) {
-      setRascunho(montarRascunho(leadResumo));
-      return;
-    }
-    setComposeLoading(true);
     try {
+      if (leadResumo?.nome) {
+        abrirGmailDoLead(leadResumo);
+        return;
+      }
       const lead = await fetchLeadById(alvoId);
-      setRascunho(
-        montarRascunho({
-          nome: lead.nome,
-          cpf: lead.cpf,
-          telefone: lead.telefone,
-          email: lead.email,
-          empreendimento: lead.empreendimento?.nome ?? null,
-        }),
-      );
+      abrirGmailDoLead({
+        nome: lead.nome,
+        cpf: lead.cpf,
+        telefone: lead.telefone,
+        email: lead.email,
+        empreendimento: lead.empreendimento?.nome ?? null,
+      });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Não foi possível ler o cadastro do lead.");
-      setComposeOpen(false);
-    } finally {
-      setComposeLoading(false);
     }
-  }
-
-  function patchRascunho(patch: Partial<EmailRascunho>) {
-    setRascunho((atual) => {
-      if (!atual) return atual;
-      const next = { ...atual, ...patch };
-      const gerado = (item: EmailRascunho) =>
-        assuntoAnaliseLead(item.nome, item.cpf, item.empreendimento);
-      const assuntoSegueCadastro = atual.assunto === gerado(atual);
-      const mexeIdentidade =
-        patch.nome !== undefined || patch.cpf !== undefined || patch.empreendimento !== undefined;
-      if (assuntoSegueCadastro && mexeIdentidade && patch.assunto === undefined) {
-        next.assunto = gerado(next);
-      }
-      if (!atual.corpoEditado && patch.corpo === undefined) {
-        next.corpo = corpoAnaliseLead({ ...next, documentos: documentosParaLinks() });
-      }
-      return next;
-    });
-  }
-
-  function abrirEmail() {
-    if (!rascunho) return;
-    const assunto = rascunho.assunto.trim();
-    const corpo = rascunho.corpoEditado
-      ? rascunho.corpo
-      : corpoAnaliseLead({ ...rascunho, documentos: documentosParaLinks() });
-    if (!assunto || !corpo.trim()) {
-      toast.error("Preencha o assunto e a mensagem.");
-      return;
-    }
-    abrirAplicativoEmail(assunto, corpo);
-    toast.success("Aplicativo de e-mail aberto. Revise a mensagem antes de enviar.");
   }
 
   async function enviarEmail() {
@@ -632,109 +573,6 @@ export function DocumentacoesLeadPanel({
         />
       </div>
 
-      <Dialog open={composeOpen} onOpenChange={setComposeOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Enviar por e-mail</DialogTitle>
-            <DialogDescription>
-              A mensagem abre no aplicativo de e-mail do dispositivo. O destinatário fica em branco para você preencher.
-            </DialogDescription>
-          </DialogHeader>
-          {composeLoading || !rascunho ? (
-            <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Buscando dados do lead…
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <Campo
-                id="lead-mail-assunto"
-                label="Assunto"
-                value={rascunho.assunto}
-                onChange={(assunto) => patchRascunho({ assunto })}
-              />
-              <Campo
-                id="lead-mail-emp"
-                label="Empreendimento"
-                value={rascunho.empreendimento}
-                onChange={(empreendimento) => patchRascunho({ empreendimento })}
-              />
-              <Campo
-                id="lead-mail-nome"
-                label="Nome do cliente"
-                value={rascunho.nome}
-                onChange={(nome) => patchRascunho({ nome })}
-              />
-              <Campo
-                id="lead-mail-cpf"
-                label="CPF"
-                value={rascunho.cpf}
-                onChange={(cpf) => patchRascunho({ cpf })}
-              />
-              <Campo
-                id="lead-mail-tel"
-                label="Telefone do cliente"
-                value={rascunho.telefone}
-                onChange={(telefone) => patchRascunho({ telefone })}
-              />
-              <Campo
-                id="lead-mail-email"
-                label="E-mail do cliente"
-                value={rascunho.email}
-                onChange={(emailCliente) => patchRascunho({ email: emailCliente })}
-              />
-              <div className="space-y-1.5">
-                <Label htmlFor="lead-mail-obs">Observações</Label>
-                <Textarea
-                  id="lead-mail-obs"
-                  value={rascunho.observacoes}
-                  onChange={(event) => patchRascunho({ observacoes: event.target.value })}
-                  placeholder="Opcional"
-                  rows={3}
-                />
-              </div>
-              <Campo
-                id="lead-mail-corretor"
-                label="Nome do corretor"
-                value={rascunho.corretorNome}
-                onChange={(corretorNome) => patchRascunho({ corretorNome })}
-              />
-              <Campo
-                id="lead-mail-corretor-tel"
-                label="Telefone do corretor"
-                value={rascunho.corretorTelefone}
-                onChange={(corretorTelefone) => patchRascunho({ corretorTelefone })}
-              />
-              <div className="space-y-1.5">
-                <Label htmlFor="lead-mail-corpo">Mensagem</Label>
-                <Textarea
-                  id="lead-mail-corpo"
-                  value={rascunho.corpo}
-                  onChange={(event) =>
-                    patchRascunho({ corpo: event.target.value, corpoEditado: true })
-                  }
-                  rows={12}
-                  className="font-mono text-xs leading-relaxed"
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {documentosParaLinks().length === 0
-                  ? "Nenhum documento armazenado neste lead. O mailto não envia anexos."
-                  : `${documentosParaLinks().length} documento(s) identificado(s). Arquivos não são anexados pelo mailto; links temporários do armazenamento poderão entrar na mensagem depois.`}
-              </p>
-            </div>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setComposeOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" disabled={!rascunho || composeLoading} onClick={abrirEmail}>
-              Abrir aplicativo de e-mail
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -766,25 +604,6 @@ export function DocumentacoesLeadPanel({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-function Campo({
-  id,
-  label,
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} value={value} onChange={(event) => onChange(event.target.value)} />
     </div>
   );
 }
