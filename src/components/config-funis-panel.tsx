@@ -140,7 +140,7 @@ const PAPEL_BADGE_LABEL: Record<FunilEtapaPapel, string> = {
   proposta: "Negociação",
 };
 
-type FiltroFunil = FunilTipo | "sem_tipo";
+type FiltroFunil = FunilTipo;
 
 function funilTipoVisivel(
   tipo: FunilTipo,
@@ -160,7 +160,8 @@ function funilTipoVisivel(
 
 function funilNoFiltro(funil: Funil, filtro: FiltroFunil): boolean {
   const tipo = funilTipoOf(funil);
-  if (filtro === "sem_tipo") return tipo === null;
+  // Funil antigo sem tipo continua na lista do tipo aberto, sem item próprio no menu.
+  if (tipo === null) return true;
   return tipo === filtro;
 }
 
@@ -323,15 +324,13 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
         funis.some((f) => funilTipoOf(f) === t)),
   );
   const funisDoTipo = funis.filter((f) => funilNoFiltro(f, tipoFiltro));
-  const funisSemTipo = funis.filter((f) => funilTipoOf(f) === null);
   const selected = funisDoTipo.find((f) => f.id === selectedId) ?? null;
   const activeEtapas = sortEtapas(
     (selected?.etapas ?? []).filter((e) => e.active),
   );
-  const funisParaVincular =
-    tipoFiltro === "sem_tipo"
-      ? []
-      : funis.filter((f) => !funilNoFiltro(f, tipoFiltro));
+  const funisParaVincular = funis.filter(
+    (f) => funilTipoOf(f) !== null && !funilNoFiltro(f, tipoFiltro),
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -774,21 +773,6 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
                   </span>
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => setTipoFiltro("sem_tipo")}
-                className={cn(
-                  "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm",
-                  tipoFiltro === "sem_tipo"
-                    ? "bg-primary/10 font-medium text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <span>
-                  Sem tipo
-                  {funisSemTipo.length > 0 ? ` (${funisSemTipo.length})` : ""}
-                </span>
-              </button>
             </div>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -806,9 +790,7 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
             {!loading && funisDoTipo.length === 0 && (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">
-                  {tipoFiltro === "sem_tipo"
-                    ? "Todos os funis já estão vinculados a um tipo."
-                    : "Nenhum funil cadastrado neste tipo."}
+                  Nenhum funil cadastrado neste tipo.
                 </p>
               </div>
             )}

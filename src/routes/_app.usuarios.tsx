@@ -821,9 +821,16 @@ function Usuarios() {
     const creciStatus = form.creciStatus;
     const creci =
       creciStatus === "nao_iniciado" ? "" : form.creci.trim();
+    const podeComissaoNoCadastro =
+      canUseFinanceiro &&
+      form.role !== "admin" &&
+      form.role !== "super_admin";
     const comissaoInformada = form.comissaoPercentual.trim().replace(",", ".");
-    const comissaoPercentual =
-      comissaoInformada === "" ? null : Number(comissaoInformada);
+    const comissaoPercentual = !podeComissaoNoCadastro
+      ? undefined
+      : comissaoInformada === ""
+        ? null
+        : Number(comissaoInformada);
     if (
       comissaoPercentual != null &&
       (!Number.isFinite(comissaoPercentual) ||
@@ -869,7 +876,7 @@ function Usuarios() {
           dataNascimento: form.dataNascimento || null,
           cargo: cargo || undefined,
           creci: creci || undefined,
-          comissaoPercentual,
+          ...(comissaoPercentual !== undefined ? { comissaoPercentual } : {}),
           cpf: form.cpf.trim() || undefined,
           rg: form.rg.trim() || undefined,
           endereco: form.endereco.trim() || undefined,
@@ -910,7 +917,7 @@ function Usuarios() {
           dataNascimento: form.dataNascimento || null,
           cargo: cargo || null,
           creci: creci || null,
-          comissaoPercentual,
+          ...(comissaoPercentual !== undefined ? { comissaoPercentual } : {}),
           cpf: form.cpf.trim() || null,
           rg: form.rg.trim() || null,
           endereco: form.endereco.trim() || null,
@@ -1825,25 +1832,32 @@ function Usuarios() {
                   />
                 </div>
               ) : null}
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="usr-comissao"
-                  className="text-xs text-muted-foreground"
-                >
-                  Comissão padrão (%)
-                </Label>
-                <Input
-                  id="usr-comissao"
-                  inputMode="decimal"
-                  value={form.comissaoPercentual}
-                  onChange={(e) => setField("comissaoPercentual", e.target.value)}
-                  placeholder="Ex.: 5"
-                  className="h-10 bg-background"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Entra automaticamente no lançamento da comissão. Dá para alterar na hora.
-                </p>
-              </div>
+              {canUseFinanceiro &&
+              form.role !== "admin" &&
+              form.role !== "super_admin" ? (
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="usr-comissao"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Comissão padrão (%)
+                  </Label>
+                  <Input
+                    id="usr-comissao"
+                    inputMode="decimal"
+                    value={form.comissaoPercentual}
+                    onChange={(e) =>
+                      setField("comissaoPercentual", e.target.value)
+                    }
+                    placeholder="Ex.: 5"
+                    className="h-10 bg-background"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Entra automaticamente no lançamento da comissão. Dá para
+                    alterar na hora, sem mudar este cadastro.
+                  </p>
+                </div>
+              ) : null}
             </FormSection>
             </div>
             <div
@@ -2244,15 +2258,19 @@ function Usuarios() {
                   <DetailField label="Código" value={detail.codigo || "—"} />
                   <DetailField label="Cargo" value={detail.cargo || "—"} />
                   <DetailField label="CRECI" value={detail.creci || "—"} />
-                  <DetailField
-                    label="Comissão padrão"
-                    value={
-                      detail.comissaoPercentual == null ||
-                      detail.comissaoPercentual === ""
-                        ? "—"
-                        : `${Number(detail.comissaoPercentual)}%`
-                    }
-                  />
+                  {canUseFinanceiro &&
+                  detail.role !== "admin" &&
+                  detail.role !== "super_admin" ? (
+                    <DetailField
+                      label="Comissão padrão"
+                      value={
+                        detail.comissaoPercentual == null ||
+                        detail.comissaoPercentual === ""
+                          ? "—"
+                          : `${Number(detail.comissaoPercentual)}%`
+                      }
+                    />
+                  ) : null}
                   <DetailField
                     label="Andamento CRECI"
                     value={<CreciAndamentoBadge user={detail} />}
