@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -157,7 +158,8 @@ export function DocumentacoesLeadPanel({
   const [busy, setBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [emailResumo, setEmailResumo] = useState<LeadEmailResumo | null>(null);
+  const [emailAssunto, setEmailAssunto] = useState("");
+  const [emailCorpo, setEmailCorpo] = useState("");
   const [uploadNonce, setUploadNonce] = useState(0);
   const fluxoMailto = entityType === "lead" && Boolean(alvoId);
 
@@ -329,7 +331,9 @@ export function DocumentacoesLeadPanel({
             email: lead.email,
             empreendimento: lead.empreendimento?.nome ?? null,
           }));
-      setEmailResumo(resumo);
+      const mensagem = mensagemDoLead(resumo);
+      setEmailAssunto(mensagem.subject);
+      setEmailCorpo(mensagem.text);
       setEmail(emailDestino(resumo.email));
       setShareOpen(true);
     } catch (err) {
@@ -344,14 +348,14 @@ export function DocumentacoesLeadPanel({
     }
     setBusy(true);
     try {
-      const mensagem = emailResumo ? mensagemDoLead(emailResumo) : null;
       await shareArquivos({
         entityType,
         entityId: alvoId,
         email: email.trim(),
         ids: selected.size ? [...selected] : undefined,
         all: selected.size === 0,
-        ...(mensagem ?? {}),
+        ...(emailAssunto.trim() ? { subject: emailAssunto.trim() } : {}),
+        ...(emailCorpo.trim() ? { text: emailCorpo.trim() } : {}),
       });
       toast.success("E-mail enviado com a documentação em anexo.");
       setShareOpen(false);
@@ -479,7 +483,11 @@ export function DocumentacoesLeadPanel({
               variant="outline"
               className={SOFT_BTN}
               disabled={items.length === 0}
-              onClick={() => setShareOpen(true)}
+              onClick={() => {
+                setEmailAssunto("");
+                setEmailCorpo("");
+                setShareOpen(true);
+              }}
             >
               <Mail className="mr-1.5 h-3.5 w-3.5" />
               Enviar por e-mail
@@ -589,7 +597,7 @@ export function DocumentacoesLeadPanel({
       </div>
 
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Enviar por e-mail</DialogTitle>
             <DialogDescription>
@@ -598,15 +606,39 @@ export function DocumentacoesLeadPanel({
                 : "Todos os documentos deste cadastro seguem anexados no e-mail."}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="doc-share-email">E-mail</Label>
-            <Input
-              id="doc-share-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="nome@email.com"
-            />
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-share-email">E-mail</Label>
+              <Input
+                id="doc-share-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="nome@email.com"
+              />
+            </div>
+            {emailCorpo ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="doc-share-assunto">Assunto</Label>
+                  <Input
+                    id="doc-share-assunto"
+                    value={emailAssunto}
+                    onChange={(event) => setEmailAssunto(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="doc-share-corpo">Mensagem</Label>
+                  <Textarea
+                    id="doc-share-corpo"
+                    value={emailCorpo}
+                    onChange={(event) => setEmailCorpo(event.target.value)}
+                    rows={12}
+                    className="text-sm leading-relaxed"
+                  />
+                </div>
+              </>
+            ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setShareOpen(false)}>
