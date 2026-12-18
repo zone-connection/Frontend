@@ -12,6 +12,7 @@ import {
   Download,
   Eye,
   FileText,
+  Building2,
   Home,
   Mail,
   Megaphone,
@@ -70,7 +71,12 @@ import {
 } from "@/lib/crm-types";
 import { fetchCaptacaoImoveis } from "@/lib/captacao-api";
 import { fetchEmpreendimentos } from "@/lib/empreendimentos-api";
-import { addLeadInteresseApi, mapApiLead } from "@/lib/leads-api";
+import {
+  addLeadInteresseApi,
+  fetchLeadImoveisCompativeis,
+  mapApiLead,
+  type LeadImovelCompativel,
+} from "@/lib/leads-api";
 import { toast } from "sonner";
 import { formatMoneyInput } from "@/lib/money-input";
 import { formatDateTimePt } from "@/lib/lead-monitoramento";
@@ -294,6 +300,11 @@ export function LeadFichaView({
   const [tab, setTab] = useState<(typeof TABS)[number]>("Dados");
   const [pendingStage, setPendingStage] = useState<string | null>(null);
   const [imovelOpen, setImovelOpen] = useState(false);
+  const [compativeisOpen, setCompativeisOpen] = useState(false);
+  const [compativeisLoading, setCompativeisLoading] = useState(false);
+  const [compativeisErro, setCompativeisErro] = useState<string | null>(null);
+  const [rendaCompativel, setRendaCompativel] = useState<number | null>(null);
+  const [imoveisCompativeis, setImoveisCompativeis] = useState<LeadImovelCompativel[]>([]);
   const [imovelPick, setImovelPick] = useState("");
   const [imovelBusy, setImovelBusy] = useState(false);
   const [imoveisCatalogo, setImoveisCatalogo] = useState<
@@ -390,7 +401,32 @@ export function LeadFichaView({
   useEffect(() => {
     setImovelVinculado(null);
     setImovelPick("");
+    setCompativeisOpen(false);
   }, [lead.id]);
+  useEffect(() => {
+    if (!compativeisOpen) return;
+    let ativo = true;
+    setCompativeisLoading(true);
+    setCompativeisErro(null);
+    void fetchLeadImoveisCompativeis(lead.id)
+      .then((dados) => {
+        if (!ativo) return;
+        setRendaCompativel(dados.rendaLead);
+        setImoveisCompativeis(dados.imoveis);
+      })
+      .catch((err) => {
+        if (!ativo) return;
+        setImoveisCompativeis([]);
+        setRendaCompativel(null);
+        setCompativeisErro(userFacingError(err, "Não foi possível buscar os imóveis compatíveis."));
+      })
+      .finally(() => {
+        if (ativo) setCompativeisLoading(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [compativeisOpen, lead.id, lead.renda]);
   useEffect(() => {
     if (!imovelOpen) return;
     void Promise.all([
@@ -1016,6 +1052,17 @@ export function LeadFichaView({
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </button>
               </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setCompativeisOpen(true)}
+                  className="flex w-full items-center gap-2 border-b border-border py-2.5 text-left text-sm text-foreground hover:text-[#05749E]"
+                >
+                  <Building2 className="h-4 w-4 text-[#079ED4]" />
+                  <span className="flex-1">Imóveis compatíveis</span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </button>
+              </li>
               {moreActions.map((action) => {
                 const Icon = action.icon ?? MoreHorizontal;
                 return (
@@ -1075,6 +1122,61 @@ export function LeadFichaView({
               Vincular
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={compativeisOpen} onOpenChange={setCompativeisOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Imóveis compatíveis</DialogTitle>
+            <DialogDescription>
+              Imóveis gerais em que a renda do lead é maior ou igual à renda a partir de do imóvel.
+            </DialogDescription>
+          </DialogHeader>
+          {compativeisLoading ? (
+            <p className="text-sm text-muted-foreground">Buscando imóveis…</p>
+          ) : compativeisErro ? (
+            <p className="text-sm text-rose-700">{compativeisErro}</p>
+          ) : rendaCompativel == null ? (
+            <p className="text-sm text-muted-foreground">
+              Cadastre a renda do lead para ver os imóveis compatíveis.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Renda usada na comparação: {brl(rendaCompativel)}.
+                {rendaExibicao(lead) !== brl(rendaCompativel)
+                  ? ` No lead aparece ${rendaExibicao(lead)}.`
+                  : ""}
+              </p>
+              {imoveisCompativeis.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Nenhum imóvel geral tem renda a partir de compatível com este lead.
+                </p>
+              ) : (
+                <ul className="max-h-80 space-y-2 overflow-y-auto">
+                  {imoveisCompativeis.map((item) => (
+                    <li key={item.id}>
+                      <Link
+                        to="/imoveis/$id"
+                        params={{ id: item.id }}
+                        className="block rounded-xl border border-border px-3 py-2 hover:border-[#079ED4]"
+                        onClick={() => setCompativeisOpen(false)}
+                      >
+                        <p className="text-sm font-medium">{item.nome}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {[item.construtora, item.cidade, item.tipo].filter(Boolean).join(" · ") || "Imóvel geral"}
+                        </p>
+                        <p className="mt-1 text-xs">
+                          Renda a partir de {item.rendaAPartirDe != null ? brl(item.rendaAPartirDe) : "—"}
+                          {item.valorReferencia != null ? ` · ${brl(item.valorReferencia)}` : ""}
+                        </p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

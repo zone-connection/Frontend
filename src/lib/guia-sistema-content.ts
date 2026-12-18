@@ -109,6 +109,11 @@ export const GUIA_GROUPS: GuiaGroup[] = [
               "Novo lead: nome, telefone, e-mail, origem, cidade, interesse, prioridade, renda, tags, CCA, construtora/empreendimento. Sem equipe = pool do admin. Para pool de equipe, escolha o gerente e a opção de pool.",
           },
           {
+            title: "Ver imóveis compatíveis",
+            detail:
+              "Na ficha do lead, em Ações rápidas, Imóveis compatíveis lista os imóveis gerais cuja renda a partir de é menor ou igual à renda do lead. Sem renda no lead, a lista fica vazia.",
+          },
+          {
             title: "Importar planilha ou arquivo",
             detail:
               "Aceita Excel, CSV, PDF e Word. Confira o mapeamento, corrija inválidos e importe só os válidos. Origem e tags precisam existir em Configurações.",

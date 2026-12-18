@@ -2884,15 +2884,6 @@ export function ComercialFunilBoard({
         moreActions={
           detailLead
             ? [
-          {
-            label: "Ver triagem",
-            icon: ClipboardList,
-            onClick: () => {
-              const id = lead.id;
-              setDetailLead(null);
-              void navigate({ to: "/triagem", search: { leadId: id } });
-            },
-          },
           ...(canWriteTriagem
             ? [
                 {

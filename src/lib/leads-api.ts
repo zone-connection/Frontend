@@ -355,6 +355,26 @@ export async function fetchLeadById(id: string): Promise<ApiLead> {
   return apiFetch<ApiLead>(`/leads/${id}`);
 }
 
+export type LeadImovelCompativel = {
+  id: string;
+  nome: string;
+  cidade: string | null;
+  endereco: string | null;
+  tipo: string | null;
+  quartos: number | null;
+  valorReferencia: number | null;
+  rendaAPartirDe: number | null;
+  imagemUrl: string | null;
+  construtora: string | null;
+};
+
+export async function fetchLeadImoveisCompativeis(id: string): Promise<{
+  rendaLead: number | null;
+  imoveis: LeadImovelCompativel[];
+}> {
+  return apiFetch(`/leads/${id}/imoveis-compativeis`);
+}
+
 export async function fetchLeads(params?: {
   search?: string;
   tipo?: ContatoTipo;

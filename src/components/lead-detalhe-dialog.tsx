@@ -702,7 +702,6 @@ export function LeadDetalheDialog({
     origemOptions.unshift({ value: lead.origem, label: lead.origem });
   }
 
-  const verTriagem = moreActions?.find((a) => a.label === "Ver triagem");
   const sidebarActions = moreActions?.filter((a) => !a.destructive) ?? [];
   const perdaAction = moreActions?.find((a) => a.destructive);
   const mon = lead?.monitoramento;
