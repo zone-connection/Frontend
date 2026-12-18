@@ -942,6 +942,11 @@ export const GUIA_GROUPS: GuiaGroup[] = [
             detail:
               "Admin = operação + gestão + financeiro (se o plano tiver). Gerente = time (não no Solo). Corretor = carteira. Analista = documentação/análise (não no Solo/Bronze). Treinee ≈ corretor com mais cadastro de catálogo. Financeiro = só o módulo Financeiro, com permissões de visualizar/criar/editar/excluir (não no Bronze).",
           },
+          {
+            title: "Excluir usuário",
+            detail:
+              "A conta some mesmo com vínculos. Leads, vendas, comissões e o restante do histórico permanecem. Não dá para excluir a própria conta nem o último administrador.",
+          },
         ],
         tips: [
           "Solo: CRM + fechamento + metas + financeiro enxuto. Bronze: CRM operacional. Prata: administrativo ou financeiro. Ouro: tudo.",

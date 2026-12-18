@@ -2637,7 +2637,7 @@ function Usuarios() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir {selectedIds.length} usuário(s)?</AlertDialogTitle>
             <AlertDialogDescription>
-              A seleção vale para todos os usuários da lista, não só os desta página. A própria conta fica de fora. Esta ação não pode ser desfeita.
+              A seleção vale para todos os usuários da lista, não só os desta página. A própria conta fica de fora. As contas somem, mas leads, vendas, comissões e o restante do histórico permanecem.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -2665,7 +2665,7 @@ function Usuarios() {
             <AlertDialogTitle>Excluir usuário?</AlertDialogTitle>
             <AlertDialogDescription>
               {deleteTarget
-                ? `Tem certeza que deseja excluir ${deleteTarget.name}? Esta ação não pode ser desfeita.`
+                ? `Excluir ${deleteTarget.name}? A conta some, mas leads, vendas, comissões e o restante do histórico permanecem.`
                 : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
