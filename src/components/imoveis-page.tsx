@@ -2358,14 +2358,11 @@ export function ImoveisPage({
                     </p>
                     <div>
                       <h2 className="text-xl font-semibold tracking-tight text-[#0B3148] dark:text-[#f8fafc]">
-                        {tipo || item.nome}
+                        {item.nome}
                       </h2>
                       <p className="mt-1 flex items-start gap-1.5 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
                         <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#079ED4]" />
-                        <span>
-                          {item.nome}
-                          {item.construtora?.nome ? ` · ${item.construtora.nome}` : ""}
-                        </span>
+                        <span>{item.endereco || local || "Sem localidade"}</span>
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -2380,10 +2377,6 @@ export function ImoveisPage({
                         </span>
                       ) : null}
                     </div>
-                    <p className="flex items-center gap-1.5 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
-                      <MapPin className="size-3.5 shrink-0 text-[#079ED4]" />
-                      {item.endereco || local || "Sem localidade"}
-                    </p>
                     <div className="mt-auto pt-1">
                       <Button size="sm" variant="outline" className="rounded-full" asChild>
                         <Link to="/imoveis/$id" params={{ id: item.id }}>
@@ -2568,7 +2561,6 @@ export function ImoveisPage({
             const capa = empreendimentoCapa(item);
             const local = empreendimentoLocalidadeNome(item);
             const status = empreendimentoStatusLabel(item.status);
-            const tipo = empreendimentoTipoLabel(item.tipo);
             const acao =
               (item.matchTotal ?? 0) > 0
                 ? `${item.matchTotal} cliente${item.matchTotal === 1 ? "" : "s"} compatível${item.matchTotal === 1 ? "" : "eis"}`
@@ -2626,14 +2618,11 @@ export function ImoveisPage({
                 <div className="flex flex-1 flex-col gap-2.5 p-4">
                   <div>
                     <h3 className="text-base font-semibold text-[#0B3148] dark:text-[#f8fafc]">
-                      {tipo || item.nome}
+                      {item.nome}
                     </h3>
                     <p className="mt-1 flex items-start gap-1.5 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
                       <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#079ED4]" />
-                      <span>
-                        {item.nome}
-                        {local ? ` · ${local}` : ""}
-                      </span>
+                      <span>{item.endereco || local || "Sem localidade"}</span>
                     </p>
                   </div>
                   <p className="text-lg font-bold tabular-nums text-[#0B3148] dark:text-[#f8fafc]">
