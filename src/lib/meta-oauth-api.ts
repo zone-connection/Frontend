@@ -37,6 +37,26 @@ export function disconnectMetaOAuth() {
   });
 }
 
+export type MetaLeadForm = {
+  id: string;
+  name: string;
+  status: string | null;
+  destino: "comercial" | "rh";
+};
+
+export function fetchMetaLeadForms() {
+  return apiFetch<MetaLeadForm[]>("/integrations/meta/forms");
+}
+
+export function saveMetaRhForms(
+  forms: Array<{ formId: string; formName?: string }>,
+) {
+  return apiFetch<MetaLeadForm[]>("/integrations/meta/forms/rh", {
+    method: "PUT",
+    body: { forms },
+  });
+}
+
 export function metaOAuthConnectHref() {
   const origin = encodeURIComponent(window.location.origin);
   return `/api/integrations/meta/connect?returnOrigin=${origin}`;

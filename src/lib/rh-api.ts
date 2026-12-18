@@ -38,6 +38,10 @@ export type Candidato = {
   creci: string | null;
   experiencia: string;
   observacoes: string;
+  origem?: string;
+  campanhaNome?: string;
+  formId?: string | null;
+  formNome?: string;
   entradaEm: string;
   etapa: RhEtapa;
   userId: string | null;

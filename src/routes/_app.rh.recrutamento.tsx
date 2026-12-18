@@ -119,7 +119,11 @@ function Page() {
             id: item.id,
             etapaId: item.etapa,
             title: item.nome,
-            subtitle: item.creci ? `CRECI ${item.creci}` : "Candidato",
+            subtitle: item.campanhaNome
+              ? `Campanha: ${item.campanhaNome}`
+              : item.creci
+                ? `CRECI ${item.creci}`
+                : "Candidato",
             phone: item.telefone,
             meta: item.email,
             href: "/rh/recrutamento",
@@ -143,6 +147,13 @@ function Page() {
             {ETAPA_LABEL[ficha.etapa]} · {ficha.email} · {ficha.telefone}
             {ficha.creci ? ` · CRECI ${ficha.creci}` : ""}
           </p>
+          {ficha.campanhaNome || ficha.formNome ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {ficha.campanhaNome ? `Campanha: ${ficha.campanhaNome}` : null}
+              {ficha.campanhaNome && ficha.formNome ? " · " : null}
+              {ficha.formNome ? `Formulário: ${ficha.formNome}` : null}
+            </p>
+          ) : null}
           <p className="mt-2 text-sm">{ficha.experiencia}</p>
           <div className="mt-4">
             <DocumentosPanel

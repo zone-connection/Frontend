@@ -1023,7 +1023,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Conferir o lead da campanha",
             detail:
-              "No Gerenciador, a campanha precisa usar formulário de cadastro (Lead Ads) daquela Página — não só clique para WhatsApp ou Instagram. O lead aparece em Leads → Chegaram, origem Facebook Ads.",
+              "No Gerenciador, a campanha precisa usar formulário de cadastro (Lead Ads) daquela Página — não só clique para WhatsApp ou Instagram. O lead aparece em Leads → Chegaram, origem Facebook Ads. Formulário marcado como RH entra em RH → Recrutamento.",
           },
         ],
         how: [
@@ -1037,6 +1037,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           "Página some da lista: essa conta do Facebook não é admin dela, ou ela não foi marcada na autorização.",
           "Conta de anúncios vazia é normal neste momento. O lead entra pela Página, não pela conta.",
           "Campanha de mensagem (WhatsApp/Direct) não cria lead de formulário neste fluxo.",
+          "Campanha de recrutamento: em Conexões, ligue RH no formulário. Quem preencher entra no Recrutamento.",
         ],
       },
     ],
@@ -1260,7 +1261,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Recrutamento",
             detail:
-              "Funil do candidato, do primeiro contato até ficar ativo. Arraste o cartão de etapa. Na ficha dá para encerrar ou transformar o candidato em usuário corretor.",
+              "Funil do candidato, do primeiro contato até ficar ativo. Arraste o cartão de etapa. Na ficha dá para encerrar ou transformar o candidato em usuário corretor. Formulário da Meta marcado como RH entra aqui, com o nome da campanha.",
           },
           {
             title: "Equipe",
