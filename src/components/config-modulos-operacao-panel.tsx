@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { Briefcase, Building2, ClipboardList, Eye, Home, Key, KeyRound, MessageCircle, Users } from "lucide-react";
+import { Briefcase, Building2, ClipboardList, Eye, Home, Key, MessageCircle, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -38,18 +38,6 @@ const CARDS: Array<{
     icon: Home,
   },
   {
-    key: "locacao",
-    title: "Locação",
-    description: "Visão geral de locação no seletor do menu.",
-    icon: KeyRound,
-  },
-  {
-    key: "parcerias",
-    title: "Corretores parceiros",
-    description: "Estoque e repasse com corretores de outras imobiliárias.",
-    icon: Users,
-  },
-  {
     key: "rh",
     title: "RH",
     description: "Recrutamento, equipe, agenda e modelos de contrato.",
@@ -74,7 +62,7 @@ export function ConfigModulosOperacaoPanel() {
   const isAdmin = session?.role === "admin";
   const isSolo = session?.tenant?.plano === "solo";
   const muralOpsAtivas = Boolean(
-    ops?.captacao || ops?.imoveisUsados || ops?.locacao,
+    ops?.captacao || ops?.imoveisUsados,
   );
 
   const load = useCallback(async () => {
@@ -104,7 +92,7 @@ export function ConfigModulosOperacaoPanel() {
     void load();
   }, [load]);
 
-  async function toggle(key: "captacao" | "imoveisUsados" | "locacao" | "parcerias" | "rh") {
+  async function toggle(key: "captacao" | "imoveisUsados" | "rh") {
     if (!ops || !isAdmin) return;
     const next = !ops[key];
     setSavingKey(key);
@@ -135,7 +123,7 @@ export function ConfigModulosOperacaoPanel() {
     if (!isAdmin) return;
     if (checked && !muralOpsAtivas) {
       toast.error(
-        "Ative Captação ou Locação para usar o Mural de Chaves.",
+        "Ative Captação para usar o Mural de Chaves.",
       );
       return;
     }
@@ -394,7 +382,7 @@ export function ConfigModulosOperacaoPanel() {
                       disabled={!ops || !isAdmin || savingKey === card.key}
                       onCheckedChange={() =>
                         void toggle(
-                          card.key as "captacao" | "imoveisUsados" | "locacao" | "parcerias" | "rh",
+                          card.key as "captacao" | "imoveisUsados" | "rh",
                         )
                       }
                     />
@@ -405,7 +393,7 @@ export function ConfigModulosOperacaoPanel() {
                       disabled={!ops || !isAdmin || savingKey === card.key}
                       onClick={() =>
                         void toggle(
-                          card.key as "captacao" | "imoveisUsados" | "locacao" | "parcerias" | "rh",
+                          card.key as "captacao" | "imoveisUsados" | "rh",
                         )
                       }
                     >
@@ -425,8 +413,7 @@ export function ConfigModulosOperacaoPanel() {
             <div className="min-w-0 flex-1">
               <CardTitle className="text-base">Mural de Chaves</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                Quem está com cada chave. Só aparece em Gestão com Captação,
-                Locação ligada.
+                Quem está com cada chave. Só aparece em Gestão com Captação ligada.
               </p>
             </div>
           </CardHeader>

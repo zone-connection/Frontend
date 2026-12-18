@@ -64,8 +64,6 @@ export const TENANT_MODULE_GROUPS: TenantModuleGroup[] = [
       { key: "comercial", label: "Comercial" },
       { key: "captacao", label: "Captação de Imóveis" },
       { key: "imoveisUsados", label: "Venda de Imóveis Usados" },
-      { key: "locacao", label: "Locação" },
-      { key: "parcerias", label: "Corretores parceiros" },
       { key: "rh", label: "RH" },
     ],
   },
@@ -191,7 +189,9 @@ export function isTenantOperationEnabled(
   modules: Record<string, boolean> | null | undefined,
   key: OperationKey,
 ): boolean {
-  if (key === "imoveisUsados") return false;
+  if (key === "imoveisUsados" || key === "locacao" || key === "parcerias") {
+    return false;
+  }
   if (typeof modules?.[key] === "boolean") return modules[key] === true;
   return OPERATION_DEFAULTS[key];
 }
@@ -216,11 +216,11 @@ export function modulesFromTenantJson(
   for (const key of ALL_TENANT_MODULE_KEYS) {
     if (typeof modules[key] === "boolean") base[key] = modules[key]!;
   }
+  base.locacao = false;
+  base.parcerias = false;
   base.muralChaves =
     modules.muralChavesOptIn === true &&
-    (base.captacao === true ||
-      base.imoveisUsados === true ||
-      base.locacao === true);
+    (base.captacao === true || base.imoveisUsados === true);
   if (typeof modules.muralChavesOptIn === "boolean") {
     (base as Record<string, boolean>).muralChavesOptIn = modules.muralChavesOptIn;
   }
@@ -399,6 +399,8 @@ export function normalizeModulesForPlano(
   for (const key of TENANT_OPERATION_KEYS) {
     if (typeof next[key] !== "boolean") next[key] = OPERATION_DEFAULTS[key];
   }
+  next.locacao = false;
+  next.parcerias = false;
 
   applyMuralChavesVisibility(next, modules);
   return next;
@@ -411,9 +413,7 @@ function applyMuralChavesVisibility(
 ) {
   next.muralChaves =
     raw.muralChavesOptIn === true &&
-    (next.captacao === true ||
-      next.imoveisUsados === true ||
-      next.locacao === true);
+    (next.captacao === true || next.imoveisUsados === true);
   if (typeof raw.muralChavesOptIn === "boolean") {
     next.muralChavesOptIn = raw.muralChavesOptIn;
   }

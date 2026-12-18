@@ -2987,11 +2987,6 @@ function TenantsPage() {
                         "Vínculos proposta × imóvel",
                         demoResult.counts.vinculosProposta ?? 0,
                       ],
-                      [
-                        "Corretores parceiros",
-                        demoResult.counts.corretoresParceiros ?? 0,
-                      ],
-                      ["Parcerias", demoResult.counts.parcerias ?? 0],
                       ["Pós-vendas", demoResult.counts.posVendas ?? 0],
                       ["Funcionários", demoResult.counts.funcionarios ?? 0],
                       ["Lembretes", demoResult.counts.lembretes ?? 0],
@@ -3031,19 +3026,6 @@ function TenantsPage() {
                         e-mail cadastrado e a mesma senha. Há sugestões e
                         cancelamentos pelo portal, visitas, propostas e
                         checklist de documentos nos usados.
-                      </p>
-                    ) : null}
-                    {(demoResult.counts.parcerias ?? 0) > 0 ? (
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Portal do corretor parceiro:{" "}
-                        <code>
-                          parceiro.renata.{demoResult.slug}@example.com
-                        </code>{" "}
-                        (parceria ativa) e{" "}
-                        <code>
-                          parceiro.marcos.{demoResult.slug}@example.com
-                        </code>{" "}
-                        (convite), com a mesma senha.
                       </p>
                     ) : null}
                   </div>

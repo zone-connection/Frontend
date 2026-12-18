@@ -14,7 +14,6 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as DemonstracaoRouteImport } from './routes/demonstracao'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as ParceirosRouteImport } from './routes/parceiros'
 import { Route as PortalRouteImport } from './routes/portal'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as TermosRouteImport } from './routes/termos'
@@ -45,14 +44,12 @@ import { Route as AppLeadsRouteImport } from './routes/_app.leads'
 import { Route as AppLeadsFriosRouteImport } from './routes/_app.leads-frios'
 import { Route as AppLeadsPerdidosRouteImport } from './routes/_app.leads-perdidos'
 import { Route as AppLembretesRouteImport } from './routes/_app.lembretes'
-import { Route as AppLocacaoRouteImport } from './routes/_app.locacao'
 import { Route as AppMelhoriasRouteImport } from './routes/_app.melhorias'
 import { Route as AppMetasRouteImport } from './routes/_app.metas'
 import { Route as AppMuralChavesRouteImport } from './routes/_app.mural-chaves'
 import { Route as AppNovidadesRouteImport } from './routes/_app.novidades'
 import { Route as AppOnboardingRouteImport } from './routes/_app.onboarding'
 import { Route as AppOruloOauthCallbackRouteImport } from './routes/_app.orulo-oauth-callback'
-import { Route as AppParceriasRouteImport } from './routes/_app.parcerias'
 import { Route as AppPerfilRouteImport } from './routes/_app.perfil'
 import { Route as AppPermissoesRouteImport } from './routes/_app.permissoes'
 import { Route as AppPresencaRouteImport } from './routes/_app.presenca'
@@ -71,11 +68,6 @@ import { Route as AppUsuariosRouteImport } from './routes/_app.usuarios'
 import { Route as AppVendasRouteImport } from './routes/_app.vendas'
 import { Route as AppWhatsappRouteImport } from './routes/_app.whatsapp'
 import { Route as DocsApiRouteImport } from './routes/docs.api'
-import { Route as ParceirosIndexRouteImport } from './routes/parceiros.index'
-import { Route as ParceirosImoveisRouteImport } from './routes/parceiros.imoveis'
-import { Route as ParceirosLoginRouteImport } from './routes/parceiros.login'
-import { Route as ParceirosOportunidadesRouteImport } from './routes/parceiros.oportunidades'
-import { Route as ParceirosRepassesRouteImport } from './routes/parceiros.repasses'
 import { Route as PortalIndexRouteImport } from './routes/portal.index'
 import { Route as PortalDocumentosRouteImport } from './routes/portal.documentos'
 import { Route as PortalImoveisRouteImport } from './routes/portal.imoveis'
@@ -118,9 +110,6 @@ import { Route as AppImoveisUsadosVendasRouteImport } from './routes/_app.imovei
 import { Route as AppImoveisUsadosVisaoGeralRouteImport } from './routes/_app.imoveis-usados.visao-geral'
 import { Route as AppImoveisIdRouteImport } from './routes/_app.imoveis_.$id'
 import { Route as AppLeadsFilaRouteImport } from './routes/_app.leads_.fila'
-import { Route as AppParceriasIdRouteImport } from './routes/_app.parcerias.$id'
-import { Route as AppParceriasImoveisRouteImport } from './routes/_app.parcerias.imoveis'
-import { Route as AppParceriasVisaoGeralRouteImport } from './routes/_app.parcerias.visao-geral'
 import { Route as AppRhIndexRouteImport } from './routes/_app.rh.index'
 import { Route as AppRhAgendaRouteImport } from './routes/_app.rh.agenda'
 import { Route as AppRhEquipeRouteImport } from './routes/_app.rh.equipe'
@@ -165,11 +154,6 @@ const DemonstracaoRoute = DemonstracaoRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ParceirosRoute = ParceirosRouteImport.update({
-  id: '/parceiros',
-  path: '/parceiros',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PortalRoute = PortalRouteImport.update({
@@ -322,11 +306,6 @@ const AppLembretesRoute = AppLembretesRouteImport.update({
   path: '/lembretes',
   getParentRoute: () => AppRoute,
 } as any)
-const AppLocacaoRoute = AppLocacaoRouteImport.update({
-  id: '/locacao',
-  path: '/locacao',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppMelhoriasRoute = AppMelhoriasRouteImport.update({
   id: '/melhorias',
   path: '/melhorias',
@@ -355,11 +334,6 @@ const AppOnboardingRoute = AppOnboardingRouteImport.update({
 const AppOruloOauthCallbackRoute = AppOruloOauthCallbackRouteImport.update({
   id: '/orulo-oauth-callback',
   path: '/orulo-oauth-callback',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppParceriasRoute = AppParceriasRouteImport.update({
-  id: '/parcerias',
-  path: '/parcerias',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPerfilRoute = AppPerfilRouteImport.update({
@@ -451,31 +425,6 @@ const DocsApiRoute = DocsApiRouteImport.update({
   id: '/docs/api',
   path: '/docs/api',
   getParentRoute: () => rootRouteImport,
-} as any)
-const ParceirosIndexRoute = ParceirosIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => ParceirosRoute,
-} as any)
-const ParceirosImoveisRoute = ParceirosImoveisRouteImport.update({
-  id: '/imoveis',
-  path: '/imoveis',
-  getParentRoute: () => ParceirosRoute,
-} as any)
-const ParceirosLoginRoute = ParceirosLoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => ParceirosRoute,
-} as any)
-const ParceirosOportunidadesRoute = ParceirosOportunidadesRouteImport.update({
-  id: '/oportunidades',
-  path: '/oportunidades',
-  getParentRoute: () => ParceirosRoute,
-} as any)
-const ParceirosRepassesRoute = ParceirosRepassesRouteImport.update({
-  id: '/repasses',
-  path: '/repasses',
-  getParentRoute: () => ParceirosRoute,
 } as any)
 const PortalIndexRoute = PortalIndexRouteImport.update({
   id: '/',
@@ -701,21 +650,6 @@ const AppLeadsFilaRoute = AppLeadsFilaRouteImport.update({
   path: '/leads/fila',
   getParentRoute: () => AppRoute,
 } as any)
-const AppParceriasIdRoute = AppParceriasIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => AppParceriasRoute,
-} as any)
-const AppParceriasImoveisRoute = AppParceriasImoveisRouteImport.update({
-  id: '/imoveis',
-  path: '/imoveis',
-  getParentRoute: () => AppParceriasRoute,
-} as any)
-const AppParceriasVisaoGeralRoute = AppParceriasVisaoGeralRouteImport.update({
-  id: '/visao-geral',
-  path: '/visao-geral',
-  getParentRoute: () => AppParceriasRoute,
-} as any)
 const AppRhIndexRoute = AppRhIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -834,7 +768,6 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/demonstracao': typeof DemonstracaoRoute
   '/login': typeof LoginRoute
-  '/parceiros': typeof ParceirosRouteWithChildren
   '/portal': typeof PortalRouteWithChildren
   '/privacidade': typeof PrivacidadeRoute
   '/termos': typeof TermosRoute
@@ -865,14 +798,12 @@ export interface FileRoutesByFullPath {
   '/leads-frios': typeof AppLeadsFriosRoute
   '/leads-perdidos': typeof AppLeadsPerdidosRoute
   '/lembretes': typeof AppLembretesRoute
-  '/locacao': typeof AppLocacaoRoute
   '/melhorias': typeof AppMelhoriasRoute
   '/metas': typeof AppMetasRoute
   '/mural-chaves': typeof AppMuralChavesRoute
   '/novidades': typeof AppNovidadesRoute
   '/onboarding': typeof AppOnboardingRoute
   '/orulo-oauth-callback': typeof AppOruloOauthCallbackRoute
-  '/parcerias': typeof AppParceriasRouteWithChildren
   '/perfil': typeof AppPerfilRoute
   '/permissoes': typeof AppPermissoesRoute
   '/presenca': typeof AppPresencaRoute
@@ -891,10 +822,6 @@ export interface FileRoutesByFullPath {
   '/vendas': typeof AppVendasRoute
   '/whatsapp': typeof AppWhatsappRoute
   '/docs/api': typeof DocsApiRoute
-  '/parceiros/imoveis': typeof ParceirosImoveisRoute
-  '/parceiros/login': typeof ParceirosLoginRoute
-  '/parceiros/oportunidades': typeof ParceirosOportunidadesRoute
-  '/parceiros/repasses': typeof ParceirosRepassesRoute
   '/portal/documentos': typeof PortalDocumentosRoute
   '/portal/imoveis': typeof PortalImoveisRouteWithChildren
   '/portal/login': typeof PortalLoginRoute
@@ -906,7 +833,6 @@ export interface FileRoutesByFullPath {
   '/produtos/crm-imobiliario': typeof ProdutosCrmImobiliarioRoute
   '/produtos/ia-whatsapp': typeof ProdutosIaWhatsappRoute
   '/produtos/sites-institucionais': typeof ProdutosSitesInstitucionaisRoute
-  '/parceiros/': typeof ParceirosIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/captacao/captacoes': typeof AppCaptacaoCaptacoesRouteWithChildren
   '/captacao/fila': typeof AppCaptacaoFilaRoute
@@ -938,9 +864,6 @@ export interface FileRoutesByFullPath {
   '/imoveis-usados/visao-geral': typeof AppImoveisUsadosVisaoGeralRoute
   '/imoveis/$id': typeof AppImoveisIdRoute
   '/leads/fila': typeof AppLeadsFilaRoute
-  '/parcerias/$id': typeof AppParceriasIdRoute
-  '/parcerias/imoveis': typeof AppParceriasImoveisRoute
-  '/parcerias/visao-geral': typeof AppParceriasVisaoGeralRoute
   '/rh/agenda': typeof AppRhAgendaRoute
   '/rh/equipe': typeof AppRhEquipeRouteWithChildren
   '/rh/modelos': typeof AppRhModelosRoute
@@ -997,14 +920,12 @@ export interface FileRoutesByTo {
   '/leads-frios': typeof AppLeadsFriosRoute
   '/leads-perdidos': typeof AppLeadsPerdidosRoute
   '/lembretes': typeof AppLembretesRoute
-  '/locacao': typeof AppLocacaoRoute
   '/melhorias': typeof AppMelhoriasRoute
   '/metas': typeof AppMetasRoute
   '/mural-chaves': typeof AppMuralChavesRoute
   '/novidades': typeof AppNovidadesRoute
   '/onboarding': typeof AppOnboardingRoute
   '/orulo-oauth-callback': typeof AppOruloOauthCallbackRoute
-  '/parcerias': typeof AppParceriasRouteWithChildren
   '/perfil': typeof AppPerfilRoute
   '/permissoes': typeof AppPermissoesRoute
   '/presenca': typeof AppPresencaRoute
@@ -1022,10 +943,6 @@ export interface FileRoutesByTo {
   '/vendas': typeof AppVendasRoute
   '/whatsapp': typeof AppWhatsappRoute
   '/docs/api': typeof DocsApiRoute
-  '/parceiros/imoveis': typeof ParceirosImoveisRoute
-  '/parceiros/login': typeof ParceirosLoginRoute
-  '/parceiros/oportunidades': typeof ParceirosOportunidadesRoute
-  '/parceiros/repasses': typeof ParceirosRepassesRoute
   '/portal/documentos': typeof PortalDocumentosRoute
   '/portal/login': typeof PortalLoginRoute
   '/portal/mensagens': typeof PortalMensagensRoute
@@ -1036,7 +953,6 @@ export interface FileRoutesByTo {
   '/produtos/crm-imobiliario': typeof ProdutosCrmImobiliarioRoute
   '/produtos/ia-whatsapp': typeof ProdutosIaWhatsappRoute
   '/produtos/sites-institucionais': typeof ProdutosSitesInstitucionaisRoute
-  '/parceiros': typeof ParceirosIndexRoute
   '/portal': typeof PortalIndexRoute
   '/captacao/fila': typeof AppCaptacaoFilaRoute
   '/captacao/funil': typeof AppCaptacaoFunilRoute
@@ -1064,9 +980,6 @@ export interface FileRoutesByTo {
   '/imoveis-usados/visao-geral': typeof AppImoveisUsadosVisaoGeralRoute
   '/imoveis/$id': typeof AppImoveisIdRoute
   '/leads/fila': typeof AppLeadsFilaRoute
-  '/parcerias/$id': typeof AppParceriasIdRoute
-  '/parcerias/imoveis': typeof AppParceriasImoveisRoute
-  '/parcerias/visao-geral': typeof AppParceriasVisaoGeralRoute
   '/rh/agenda': typeof AppRhAgendaRoute
   '/rh/equipe': typeof AppRhEquipeRouteWithChildren
   '/rh/modelos': typeof AppRhModelosRoute
@@ -1096,7 +1009,6 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/demonstracao': typeof DemonstracaoRoute
   '/login': typeof LoginRoute
-  '/parceiros': typeof ParceirosRouteWithChildren
   '/portal': typeof PortalRouteWithChildren
   '/privacidade': typeof PrivacidadeRoute
   '/termos': typeof TermosRoute
@@ -1127,14 +1039,12 @@ export interface FileRoutesById {
   '/_app/leads-frios': typeof AppLeadsFriosRoute
   '/_app/leads-perdidos': typeof AppLeadsPerdidosRoute
   '/_app/lembretes': typeof AppLembretesRoute
-  '/_app/locacao': typeof AppLocacaoRoute
   '/_app/melhorias': typeof AppMelhoriasRoute
   '/_app/metas': typeof AppMetasRoute
   '/_app/mural-chaves': typeof AppMuralChavesRoute
   '/_app/novidades': typeof AppNovidadesRoute
   '/_app/onboarding': typeof AppOnboardingRoute
   '/_app/orulo-oauth-callback': typeof AppOruloOauthCallbackRoute
-  '/_app/parcerias': typeof AppParceriasRouteWithChildren
   '/_app/perfil': typeof AppPerfilRoute
   '/_app/permissoes': typeof AppPermissoesRoute
   '/_app/presenca': typeof AppPresencaRoute
@@ -1153,10 +1063,6 @@ export interface FileRoutesById {
   '/_app/vendas': typeof AppVendasRoute
   '/_app/whatsapp': typeof AppWhatsappRoute
   '/docs/api': typeof DocsApiRoute
-  '/parceiros/imoveis': typeof ParceirosImoveisRoute
-  '/parceiros/login': typeof ParceirosLoginRoute
-  '/parceiros/oportunidades': typeof ParceirosOportunidadesRoute
-  '/parceiros/repasses': typeof ParceirosRepassesRoute
   '/portal/documentos': typeof PortalDocumentosRoute
   '/portal/imoveis': typeof PortalImoveisRouteWithChildren
   '/portal/login': typeof PortalLoginRoute
@@ -1168,7 +1074,6 @@ export interface FileRoutesById {
   '/produtos/crm-imobiliario': typeof ProdutosCrmImobiliarioRoute
   '/produtos/ia-whatsapp': typeof ProdutosIaWhatsappRoute
   '/produtos/sites-institucionais': typeof ProdutosSitesInstitucionaisRoute
-  '/parceiros/': typeof ParceirosIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/_app/captacao/captacoes': typeof AppCaptacaoCaptacoesRouteWithChildren
   '/_app/captacao/fila': typeof AppCaptacaoFilaRoute
@@ -1200,9 +1105,6 @@ export interface FileRoutesById {
   '/_app/imoveis-usados/visao-geral': typeof AppImoveisUsadosVisaoGeralRoute
   '/_app/imoveis_/$id': typeof AppImoveisIdRoute
   '/_app/leads_/fila': typeof AppLeadsFilaRoute
-  '/_app/parcerias/$id': typeof AppParceriasIdRoute
-  '/_app/parcerias/imoveis': typeof AppParceriasImoveisRoute
-  '/_app/parcerias/visao-geral': typeof AppParceriasVisaoGeralRoute
   '/_app/rh/agenda': typeof AppRhAgendaRoute
   '/_app/rh/equipe': typeof AppRhEquipeRouteWithChildren
   '/_app/rh/modelos': typeof AppRhModelosRoute
@@ -1232,7 +1134,6 @@ export interface FileRouteTypes {
     | '/about'
     | '/demonstracao'
     | '/login'
-    | '/parceiros'
     | '/portal'
     | '/privacidade'
     | '/termos'
@@ -1263,14 +1164,12 @@ export interface FileRouteTypes {
     | '/leads-frios'
     | '/leads-perdidos'
     | '/lembretes'
-    | '/locacao'
     | '/melhorias'
     | '/metas'
     | '/mural-chaves'
     | '/novidades'
     | '/onboarding'
     | '/orulo-oauth-callback'
-    | '/parcerias'
     | '/perfil'
     | '/permissoes'
     | '/presenca'
@@ -1289,10 +1188,6 @@ export interface FileRouteTypes {
     | '/vendas'
     | '/whatsapp'
     | '/docs/api'
-    | '/parceiros/imoveis'
-    | '/parceiros/login'
-    | '/parceiros/oportunidades'
-    | '/parceiros/repasses'
     | '/portal/documentos'
     | '/portal/imoveis'
     | '/portal/login'
@@ -1304,7 +1199,6 @@ export interface FileRouteTypes {
     | '/produtos/crm-imobiliario'
     | '/produtos/ia-whatsapp'
     | '/produtos/sites-institucionais'
-    | '/parceiros/'
     | '/portal/'
     | '/captacao/captacoes'
     | '/captacao/fila'
@@ -1336,9 +1230,6 @@ export interface FileRouteTypes {
     | '/imoveis-usados/visao-geral'
     | '/imoveis/$id'
     | '/leads/fila'
-    | '/parcerias/$id'
-    | '/parcerias/imoveis'
-    | '/parcerias/visao-geral'
     | '/rh/agenda'
     | '/rh/equipe'
     | '/rh/modelos'
@@ -1395,14 +1286,12 @@ export interface FileRouteTypes {
     | '/leads-frios'
     | '/leads-perdidos'
     | '/lembretes'
-    | '/locacao'
     | '/melhorias'
     | '/metas'
     | '/mural-chaves'
     | '/novidades'
     | '/onboarding'
     | '/orulo-oauth-callback'
-    | '/parcerias'
     | '/perfil'
     | '/permissoes'
     | '/presenca'
@@ -1420,10 +1309,6 @@ export interface FileRouteTypes {
     | '/vendas'
     | '/whatsapp'
     | '/docs/api'
-    | '/parceiros/imoveis'
-    | '/parceiros/login'
-    | '/parceiros/oportunidades'
-    | '/parceiros/repasses'
     | '/portal/documentos'
     | '/portal/login'
     | '/portal/mensagens'
@@ -1434,7 +1319,6 @@ export interface FileRouteTypes {
     | '/produtos/crm-imobiliario'
     | '/produtos/ia-whatsapp'
     | '/produtos/sites-institucionais'
-    | '/parceiros'
     | '/portal'
     | '/captacao/fila'
     | '/captacao/funil'
@@ -1462,9 +1346,6 @@ export interface FileRouteTypes {
     | '/imoveis-usados/visao-geral'
     | '/imoveis/$id'
     | '/leads/fila'
-    | '/parcerias/$id'
-    | '/parcerias/imoveis'
-    | '/parcerias/visao-geral'
     | '/rh/agenda'
     | '/rh/equipe'
     | '/rh/modelos'
@@ -1493,7 +1374,6 @@ export interface FileRouteTypes {
     | '/about'
     | '/demonstracao'
     | '/login'
-    | '/parceiros'
     | '/portal'
     | '/privacidade'
     | '/termos'
@@ -1524,14 +1404,12 @@ export interface FileRouteTypes {
     | '/_app/leads-frios'
     | '/_app/leads-perdidos'
     | '/_app/lembretes'
-    | '/_app/locacao'
     | '/_app/melhorias'
     | '/_app/metas'
     | '/_app/mural-chaves'
     | '/_app/novidades'
     | '/_app/onboarding'
     | '/_app/orulo-oauth-callback'
-    | '/_app/parcerias'
     | '/_app/perfil'
     | '/_app/permissoes'
     | '/_app/presenca'
@@ -1550,10 +1428,6 @@ export interface FileRouteTypes {
     | '/_app/vendas'
     | '/_app/whatsapp'
     | '/docs/api'
-    | '/parceiros/imoveis'
-    | '/parceiros/login'
-    | '/parceiros/oportunidades'
-    | '/parceiros/repasses'
     | '/portal/documentos'
     | '/portal/imoveis'
     | '/portal/login'
@@ -1565,7 +1439,6 @@ export interface FileRouteTypes {
     | '/produtos/crm-imobiliario'
     | '/produtos/ia-whatsapp'
     | '/produtos/sites-institucionais'
-    | '/parceiros/'
     | '/portal/'
     | '/_app/captacao/captacoes'
     | '/_app/captacao/fila'
@@ -1597,9 +1470,6 @@ export interface FileRouteTypes {
     | '/_app/imoveis-usados/visao-geral'
     | '/_app/imoveis_/$id'
     | '/_app/leads_/fila'
-    | '/_app/parcerias/$id'
-    | '/_app/parcerias/imoveis'
-    | '/_app/parcerias/visao-geral'
     | '/_app/rh/agenda'
     | '/_app/rh/equipe'
     | '/_app/rh/modelos'
@@ -1629,7 +1499,6 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   DemonstracaoRoute: typeof DemonstracaoRoute
   LoginRoute: typeof LoginRoute
-  ParceirosRoute: typeof ParceirosRouteWithChildren
   PortalRoute: typeof PortalRouteWithChildren
   PrivacidadeRoute: typeof PrivacidadeRoute
   TermosRoute: typeof TermosRoute
@@ -1678,13 +1547,6 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/parceiros': {
-      id: '/parceiros'
-      path: '/parceiros'
-      fullPath: '/parceiros'
-      preLoaderRoute: typeof ParceirosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portal': {
@@ -1897,13 +1759,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLembretesRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/locacao': {
-      id: '/_app/locacao'
-      path: '/locacao'
-      fullPath: '/locacao'
-      preLoaderRoute: typeof AppLocacaoRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/melhorias': {
       id: '/_app/melhorias'
       path: '/melhorias'
@@ -1944,13 +1799,6 @@ declare module '@tanstack/react-router' {
       path: '/orulo-oauth-callback'
       fullPath: '/orulo-oauth-callback'
       preLoaderRoute: typeof AppOruloOauthCallbackRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/parcerias': {
-      id: '/_app/parcerias'
-      path: '/parcerias'
-      fullPath: '/parcerias'
-      preLoaderRoute: typeof AppParceriasRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/perfil': {
@@ -2078,41 +1926,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/docs/api'
       preLoaderRoute: typeof DocsApiRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/parceiros/': {
-      id: '/parceiros/'
-      path: '/'
-      fullPath: '/parceiros/'
-      preLoaderRoute: typeof ParceirosIndexRouteImport
-      parentRoute: typeof ParceirosRoute
-    }
-    '/parceiros/imoveis': {
-      id: '/parceiros/imoveis'
-      path: '/imoveis'
-      fullPath: '/parceiros/imoveis'
-      preLoaderRoute: typeof ParceirosImoveisRouteImport
-      parentRoute: typeof ParceirosRoute
-    }
-    '/parceiros/login': {
-      id: '/parceiros/login'
-      path: '/login'
-      fullPath: '/parceiros/login'
-      preLoaderRoute: typeof ParceirosLoginRouteImport
-      parentRoute: typeof ParceirosRoute
-    }
-    '/parceiros/oportunidades': {
-      id: '/parceiros/oportunidades'
-      path: '/oportunidades'
-      fullPath: '/parceiros/oportunidades'
-      preLoaderRoute: typeof ParceirosOportunidadesRouteImport
-      parentRoute: typeof ParceirosRoute
-    }
-    '/parceiros/repasses': {
-      id: '/parceiros/repasses'
-      path: '/repasses'
-      fullPath: '/parceiros/repasses'
-      preLoaderRoute: typeof ParceirosRepassesRouteImport
-      parentRoute: typeof ParceirosRoute
     }
     '/portal/': {
       id: '/portal/'
@@ -2407,27 +2220,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/leads/fila'
       preLoaderRoute: typeof AppLeadsFilaRouteImport
       parentRoute: typeof AppRoute
-    }
-    '/_app/parcerias/$id': {
-      id: '/_app/parcerias/$id'
-      path: '/$id'
-      fullPath: '/parcerias/$id'
-      preLoaderRoute: typeof AppParceriasIdRouteImport
-      parentRoute: typeof AppParceriasRoute
-    }
-    '/_app/parcerias/imoveis': {
-      id: '/_app/parcerias/imoveis'
-      path: '/imoveis'
-      fullPath: '/parcerias/imoveis'
-      preLoaderRoute: typeof AppParceriasImoveisRouteImport
-      parentRoute: typeof AppParceriasRoute
-    }
-    '/_app/parcerias/visao-geral': {
-      id: '/_app/parcerias/visao-geral'
-      path: '/visao-geral'
-      fullPath: '/parcerias/visao-geral'
-      preLoaderRoute: typeof AppParceriasVisaoGeralRouteImport
-      parentRoute: typeof AppParceriasRoute
     }
     '/_app/rh/': {
       id: '/_app/rh/'
@@ -2725,22 +2517,6 @@ const AppImoveisUsadosRouteChildren: AppImoveisUsadosRouteChildren = {
 const AppImoveisUsadosRouteWithChildren =
   AppImoveisUsadosRoute._addFileChildren(AppImoveisUsadosRouteChildren)
 
-interface AppParceriasRouteChildren {
-  AppParceriasIdRoute: typeof AppParceriasIdRoute
-  AppParceriasImoveisRoute: typeof AppParceriasImoveisRoute
-  AppParceriasVisaoGeralRoute: typeof AppParceriasVisaoGeralRoute
-}
-
-const AppParceriasRouteChildren: AppParceriasRouteChildren = {
-  AppParceriasIdRoute: AppParceriasIdRoute,
-  AppParceriasImoveisRoute: AppParceriasImoveisRoute,
-  AppParceriasVisaoGeralRoute: AppParceriasVisaoGeralRoute,
-}
-
-const AppParceriasRouteWithChildren = AppParceriasRoute._addFileChildren(
-  AppParceriasRouteChildren,
-)
-
 interface AppRhEquipeRouteChildren {
   AppRhEquipeIdRoute: typeof AppRhEquipeIdRoute
 }
@@ -2799,14 +2575,12 @@ interface AppRouteChildren {
   AppLeadsFriosRoute: typeof AppLeadsFriosRoute
   AppLeadsPerdidosRoute: typeof AppLeadsPerdidosRoute
   AppLembretesRoute: typeof AppLembretesRoute
-  AppLocacaoRoute: typeof AppLocacaoRoute
   AppMelhoriasRoute: typeof AppMelhoriasRoute
   AppMetasRoute: typeof AppMetasRoute
   AppMuralChavesRoute: typeof AppMuralChavesRoute
   AppNovidadesRoute: typeof AppNovidadesRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppOruloOauthCallbackRoute: typeof AppOruloOauthCallbackRoute
-  AppParceriasRoute: typeof AppParceriasRouteWithChildren
   AppPerfilRoute: typeof AppPerfilRoute
   AppPermissoesRoute: typeof AppPermissoesRoute
   AppPresencaRoute: typeof AppPresencaRoute
@@ -2856,14 +2630,12 @@ const AppRouteChildren: AppRouteChildren = {
   AppLeadsFriosRoute: AppLeadsFriosRoute,
   AppLeadsPerdidosRoute: AppLeadsPerdidosRoute,
   AppLembretesRoute: AppLembretesRoute,
-  AppLocacaoRoute: AppLocacaoRoute,
   AppMelhoriasRoute: AppMelhoriasRoute,
   AppMetasRoute: AppMetasRoute,
   AppMuralChavesRoute: AppMuralChavesRoute,
   AppNovidadesRoute: AppNovidadesRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppOruloOauthCallbackRoute: AppOruloOauthCallbackRoute,
-  AppParceriasRoute: AppParceriasRouteWithChildren,
   AppPerfilRoute: AppPerfilRoute,
   AppPermissoesRoute: AppPermissoesRoute,
   AppPresencaRoute: AppPresencaRoute,
@@ -2886,26 +2658,6 @@ const AppRouteChildren: AppRouteChildren = {
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
-
-interface ParceirosRouteChildren {
-  ParceirosImoveisRoute: typeof ParceirosImoveisRoute
-  ParceirosLoginRoute: typeof ParceirosLoginRoute
-  ParceirosOportunidadesRoute: typeof ParceirosOportunidadesRoute
-  ParceirosRepassesRoute: typeof ParceirosRepassesRoute
-  ParceirosIndexRoute: typeof ParceirosIndexRoute
-}
-
-const ParceirosRouteChildren: ParceirosRouteChildren = {
-  ParceirosImoveisRoute: ParceirosImoveisRoute,
-  ParceirosLoginRoute: ParceirosLoginRoute,
-  ParceirosOportunidadesRoute: ParceirosOportunidadesRoute,
-  ParceirosRepassesRoute: ParceirosRepassesRoute,
-  ParceirosIndexRoute: ParceirosIndexRoute,
-}
-
-const ParceirosRouteWithChildren = ParceirosRoute._addFileChildren(
-  ParceirosRouteChildren,
-)
 
 interface PortalImoveisRouteChildren {
   PortalImoveisIdRoute: typeof PortalImoveisIdRoute
@@ -2954,7 +2706,6 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   DemonstracaoRoute: DemonstracaoRoute,
   LoginRoute: LoginRoute,
-  ParceirosRoute: ParceirosRouteWithChildren,
   PortalRoute: PortalRouteWithChildren,
   PrivacidadeRoute: PrivacidadeRoute,
   TermosRoute: TermosRoute,
