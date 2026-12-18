@@ -643,33 +643,7 @@ export function LeadsDistribuirDialog({
       next[c.id] = split[i] ?? 0;
     });
     setQtdCorretores(next);
-    setSaving(true);
-    try {
-      const result = await distribuirLeadsCorretores({
-        ...(usarSelecao ? { leadIds: selecionados } : {}),
-        alocacoes: resumo.corretores.map((c) => ({
-          corretorId: c.id,
-          quantidade: Number(next[c.id]) || 0,
-        })),
-      });
-      const detalhe = result.distribuicao
-        .filter((d) => d.quantidade > 0)
-        .map((d) => `${d.nome}: ${d.quantidade}`)
-        .join(" · ");
-      toast.success(
-        `${result.total} lead(s) enviados aos corretores.${detalhe ? ` ${detalhe}` : ""}`,
-      );
-      onOpenChange(false);
-      onDone();
-    } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message
-          : "Não foi possível distribuir os leads.",
-      );
-    } finally {
-      setSaving(false);
-    }
+    toast.success("Quantidades divididas entre os corretores. Confirme para enviar.");
   }
 
   async function handleConfirm() {
