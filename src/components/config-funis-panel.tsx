@@ -320,6 +320,7 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
     (t) =>
       t !== "venda_usados" &&
       t !== "pos_venda" &&
+      t !== "captacao" &&
       (funilTipoVisivel(t, tenantModules) ||
         funis.some((f) => funilTipoOf(f) === t)),
   );
@@ -1117,7 +1118,10 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
                 <Label>Tipo de operação</Label>
                 <div className="flex flex-col gap-1.5">
                   {FUNIL_TIPOS.filter(
-                    (tipo) => tipo !== "venda_usados" && tipo !== "pos_venda",
+                    (tipo) =>
+                      tipo !== "venda_usados" &&
+                      tipo !== "pos_venda" &&
+                      tipo !== "captacao",
                   ).map((tipo) => (
                     <label key={tipo} className="flex items-center gap-2 text-sm">
                       <input

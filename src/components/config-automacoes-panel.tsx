@@ -100,6 +100,7 @@ export function ConfigAutomacoesPanel() {
         (tipo) =>
           tipo !== "venda_usados" &&
           tipo !== "pos_venda" &&
+          tipo !== "captacao" &&
           funilTipoVisivel(tipo, tenantModules),
       ),
     [tenantModules],

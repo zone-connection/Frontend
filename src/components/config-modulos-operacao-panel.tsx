@@ -53,6 +53,9 @@ export function ConfigModulosOperacaoPanel() {
   const [adminVerClientes, setAdminVerClientes] = useState(false);
   const [gerenteVerLeadsGerais, setGerenteVerLeadsGerais] = useState(false);
   const [whatsappStaffCanSend, setWhatsappStaffCanSend] = useState(false);
+  const [ozapConectado, setOzapConectado] = useState(
+    getSession()?.tenant?.hasOzapConnection === true,
+  );
   const [fichaAnaliseGuiada, setFichaAnaliseGuiada] = useState(false);
   const [vendaDiretaFunil, setVendaDiretaFunil] = useState(false);
   const [leadsFrios, setLeadsFrios] = useState(false);
@@ -68,7 +71,11 @@ export function ConfigModulosOperacaoPanel() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await fetchTenantOperationModules();
+      const [data, me] = await Promise.all([
+        fetchTenantOperationModules(),
+        fetchMe().catch(() => null),
+      ]);
+      setOzapConectado(me?.tenant?.hasOzapConnection === true);
       setOps(data.operations);
       setMuralChaves(data.muralChaves === true);
       setAdminVerClientes(data.adminVerClientesCorretor === true);
@@ -491,7 +498,7 @@ export function ConfigModulosOperacaoPanel() {
             </CardContent>
           </Card>
         ) : null}
-        {isAdmin ? (
+        {isAdmin && ozapConectado ? (
           <Card>
             <CardHeader className="flex-row items-start gap-3 space-y-0">
               <div className="rounded-lg border bg-muted/40 p-2">
@@ -512,7 +519,7 @@ export function ConfigModulosOperacaoPanel() {
               <div>
                 <p className="text-sm font-medium">Equipe pode enviar</p>
                 <p className="text-xs text-muted-foreground">
-                  Só vale se a imobiliária tiver OZap conectado.
+                  Há pelo menos uma instância OZap nesta imobiliária.
                 </p>
               </div>
               <Switch
