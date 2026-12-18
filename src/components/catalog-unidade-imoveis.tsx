@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { IdSearchSelect } from "@/components/id-search-select";
 import {
   FormDialogActions,
   FormDialogBody,
@@ -21,6 +22,7 @@ import {
   CAPTACAO_ORIGENS_PADRAO,
   createCaptacao,
   createCaptacaoImovel,
+  fetchCaptacaoResponsaveis,
   createProprietario,
   deleteCaptacaoImovel,
   deleteCaptacaoImovelFoto,
@@ -184,9 +186,9 @@ export function CatalogUnidadeImoveis({
         fetchProprietarios().catch(() => [] as Proprietario[]),
         fetchVendasUsado().catch(() => [] as VendaUsado[]),
         fetchFunis("venda_usados").catch(() => [] as Funil[]),
-        fetchUsadosResponsaveis().catch(
-          () => [] as Array<{ id: string; name: string }>,
-        ),
+        fetchCaptacaoResponsaveis()
+          .catch(() => fetchUsadosResponsaveis())
+          .catch(() => [] as Array<{ id: string; name: string }>),
       ]);
       setItems(list);
       setProprietarios(props);
@@ -720,17 +722,19 @@ export function CatalogUnidadeImoveis({
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <Label>Responsável</Label>
-                        <select
-                          className="flex h-10 w-full rounded-xl border border-border/80 bg-background px-3 text-sm shadow-sm"
+                        <IdSearchSelect
                           value={responsavelCaptacaoId}
-                          onChange={(e) => setResponsavelCaptacaoId(e.target.value)}
-                        >
-                          {responsaveis.map((u) => (
-                            <option key={u.id} value={u.id}>
-                              {u.name}
-                            </option>
-                          ))}
-                        </select>
+                          options={responsaveis.map((u) => ({
+                            id: u.id,
+                            label: u.name,
+                            keywords: "email" in u ? String(u.email ?? "") : "",
+                          }))}
+                          onChange={setResponsavelCaptacaoId}
+                          placeholder="Selecione o responsável"
+                          searchPlaceholder="Pesquisar usuário…"
+                          emptyLabel="Nenhum usuário encontrado"
+                          allowNone={false}
+                        />
                       </div>
                       <div className="space-y-1.5">
                         <Label>Origem</Label>

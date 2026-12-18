@@ -2481,8 +2481,19 @@ export function ImoveisPage({
                       </h3>
                       <p className="mt-1 flex items-start gap-1.5 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
                         <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#079ED4]" />
-                        {item.proprietario?.nome ?? "Sem proprietário"}
-                        {item.cidade ? ` · ${item.cidade}` : ""}
+                        <span>
+                          {[item.logradouro, item.numero].filter(Boolean).join(", ") ||
+                            "Endereço não informado"}
+                          {[item.bairro, item.cidade].filter(Boolean).length
+                            ? ` · ${[item.bairro, item.cidade].filter(Boolean).join(" · ")}`
+                            : ""}
+                        </span>
+                      </p>
+                      <p className="mt-1 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
+                        Proprietário: {item.proprietario?.nome ?? "Não informado"}
+                      </p>
+                      <p className="text-sm text-[#5C6B76] dark:text-[#94a3b8]">
+                        Responsável: {item.captacoes?.[0]?.responsavel?.name ?? "Não informado"}
                       </p>
                     </div>
                     <p className="text-lg font-bold tabular-nums text-[#0B3148] dark:text-[#f8fafc]">
