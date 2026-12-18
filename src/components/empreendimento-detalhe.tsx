@@ -5,11 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { brl } from "@/lib/crm-types";
 import {
+  empreendimentoEmailShareUrl,
   empreendimentoImagens,
   empreendimentoLocalidadeNome,
   empreendimentoShareText,
   empreendimentoShareUrl,
   empreendimentoStatusLabel,
+  empreendimentoWhatsAppShareUrl,
   empreendimentoTipoLabel,
   updateEmpreendimento,
   type Empreendimento,
@@ -20,6 +22,12 @@ import { getSession } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   ArrowLeft,
   Bath,
   BedDouble,
@@ -29,7 +37,10 @@ import {
   FileText,
   Globe,
   Layers,
+  Link2,
+  Mail,
   MapPin,
+  MessageCircle,
   Ruler,
   Share2,
   Sparkles,
@@ -128,7 +139,6 @@ export function EmpreendimentoDetalhe({
   const [modo, setModo] = useState<ModoFicha>("completa");
   const [aba, setAba] = useState("sobre");
   const tenant = getSession()?.tenant;
-  const imobiliaria = tenant?.name?.trim() || "Imobiliária";
   const tenantSlug = tenant?.slug?.trim() || "";
   const vitrine = item.vitrine;
   const tipologias = tipologiasVisiveis(item);
@@ -278,24 +288,42 @@ export function EmpreendimentoDetalhe({
     [modo, vitrine, unidade.length, diferenciais.length, lazer.length, infra.length, tipologias.length, plantas.length, local, item.endereco],
   );
 
-  async function compartilhar() {
-    if (!tenantSlug) {
+  function sharePayload() {
+    const session = getSession();
+    const corretorNome = session?.name?.trim() || "";
+    if (!tenantSlug || !corretorNome) {
       toast.error("Não foi possível montar o link de compartilhamento.");
-      return;
+      return null;
     }
-    const url = empreendimentoShareUrl(tenantSlug, item.nome);
-    const text = empreendimentoShareText(item.nome, imobiliaria, tenantSlug);
+    const corretor = { name: corretorNome, codigo: session?.codigo };
+    const url = empreendimentoShareUrl(tenantSlug, item.nome, corretor);
+    const text = empreendimentoShareText(
+      item.nome,
+      corretorNome,
+      tenantSlug,
+      corretor,
+    );
+    return { url, text };
+  }
+
+  function compartilharWhatsApp() {
+    const payload = sharePayload();
+    if (!payload) return;
+    window.open(empreendimentoWhatsAppShareUrl(payload.text), "_blank", "noopener,noreferrer");
+  }
+
+  function compartilharEmail() {
+    const payload = sharePayload();
+    if (!payload) return;
+    window.location.href = empreendimentoEmailShareUrl(item.nome, payload.text);
+  }
+
+  async function compartilharLink() {
+    const payload = sharePayload();
+    if (!payload) return;
     try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({ title: item.nome, text, url });
-        return;
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success("Texto copiado. Cole no WhatsApp para enviar.");
+      await navigator.clipboard.writeText(payload.url);
+      toast.success("Link copiado.");
     } catch {
       toast.error("Não foi possível copiar o link.");
     }
@@ -375,10 +403,28 @@ export function EmpreendimentoDetalhe({
               <span>Exibir no site</span>
             </label>
           ) : null}
-          <Button type="button" size="sm" className="rounded-full" onClick={() => void compartilhar()}>
-            <Share2 className="mr-1.5 h-4 w-4" />
-            Compartilhar
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="sm" className="rounded-full">
+                <Share2 className="mr-1.5 h-4 w-4" />
+                Compartilhar
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={compartilharWhatsApp}>
+                <MessageCircle className="mr-2 h-4 w-4" />
+                WhatsApp
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={compartilharEmail}>
+                <Mail className="mr-2 h-4 w-4" />
+                E-mail
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void compartilharLink()}>
+                <Link2 className="mr-2 h-4 w-4" />
+                Link
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 

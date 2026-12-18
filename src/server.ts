@@ -1,6 +1,7 @@
 import "./lib/error-capture";
 
 import { isApiPath, proxyApiRequest } from "./lib/api-proxy";
+import { withEmpreendimentoOg } from "./lib/empreendimento-og";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 
@@ -121,7 +122,8 @@ export default {
         }
       }
       const normalized = await normalizeCatastrophicSsrResponse(response);
-      return withSecurityHeaders(normalized);
+      const withOg = await withEmpreendimentoOg(request, normalized, env);
+      return withSecurityHeaders(withOg);
     } catch (error) {
       console.error(error);
       if (isAssetPath(pathname)) {

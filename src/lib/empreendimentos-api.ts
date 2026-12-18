@@ -302,6 +302,13 @@ export type EmpreendimentoPublico = {
   cor: string | null;
   vitrine: EmpreendimentoVitrine | null;
   imoveis?: unknown[];
+  compartilhador?: {
+    nome: string;
+    telefone: string | null;
+    email: string | null;
+    creci: string | null;
+    slug: string;
+  } | null;
 };
 
 export function slugifyPublico(value: string) {
@@ -315,30 +322,55 @@ export function slugifyPublico(value: string) {
   return slug || "empreendimento";
 }
 
-export function empreendimentoShareUrl(tenantSlug: string, nome: string) {
+export function slugifyCorretorPublico(name: string, codigo?: string | null) {
+  const nomeSlug = slugifyPublico(name);
+  const nome = nomeSlug === "empreendimento" ? "corretor" : nomeSlug;
+  const code = codigo?.trim() ? slugifyPublico(codigo) : "";
+  const slug = code && code !== "empreendimento" ? `${nome}-${code}` : nome;
+  return slug.slice(0, 80);
+}
+
+export function empreendimentoShareUrl(
+  tenantSlug: string,
+  nome: string,
+  corretor?: { name: string; codigo?: string | null } | null,
+) {
   const origin =
     typeof window !== "undefined"
       ? window.location.origin
       : "https://www.zoneconnection.com.br";
-  return `${origin}/publico/empreendimento/${encodeURIComponent(tenantSlug)}/${slugifyPublico(nome)}`;
+  const base = `${origin}/publico/empreendimento/${encodeURIComponent(tenantSlug)}`;
+  const imovel = slugifyPublico(nome);
+  if (!corretor?.name?.trim()) return `${base}/${imovel}`;
+  return `${base}/${encodeURIComponent(slugifyCorretorPublico(corretor.name, corretor.codigo))}/${imovel}`;
 }
 
 export function empreendimentoShareText(
   nome: string,
-  imobiliaria: string,
+  corretorNome: string,
   tenantSlug: string,
+  corretor?: { name: string; codigo?: string | null } | null,
 ) {
-  return `${nome} | ${imobiliaria} - ${empreendimentoShareUrl(tenantSlug, nome)}`;
+  return `${nome} | ${corretorNome} - ${empreendimentoShareUrl(tenantSlug, nome, corretor)}`;
+}
+
+export function empreendimentoWhatsAppShareUrl(text: string) {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function empreendimentoEmailShareUrl(nome: string, text: string) {
+  return `mailto:?subject=${encodeURIComponent(nome)}&body=${encodeURIComponent(text)}`;
 }
 
 export async function fetchEmpreendimentoPublico(
   tenantSlug: string,
   slug: string,
+  corretorSlug?: string,
 ): Promise<EmpreendimentoPublico> {
-  return apiFetch<EmpreendimentoPublico>(
-    `/publico/empreendimentos/${encodeURIComponent(tenantSlug)}/${encodeURIComponent(slug)}`,
-    { skipAuth: true },
-  );
+  const path = corretorSlug
+    ? `/publico/empreendimentos/${encodeURIComponent(tenantSlug)}/${encodeURIComponent(corretorSlug)}/${encodeURIComponent(slug)}`
+    : `/publico/empreendimentos/${encodeURIComponent(tenantSlug)}/${encodeURIComponent(slug)}`;
+  return apiFetch<EmpreendimentoPublico>(path, { skipAuth: true });
 }
 
 export async function fetchEmpreendimentoPublicoById(

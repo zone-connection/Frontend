@@ -131,6 +131,7 @@ import { Route as AppImoveisUsadosVendasIdRouteImport } from './routes/_app.imov
 import { Route as AppRhEquipeIdRouteImport } from './routes/_app.rh.equipe.$id'
 import { Route as PublicoEmpreendimentoTenantSlugRouteImport } from './routes/publico.empreendimento.$tenant.$slug'
 import { Route as PublicoPropostaReciboCompradorTokenRouteImport } from './routes/publico.proposta.recibo.$compradorToken'
+import { Route as PublicoEmpreendimentoTenantCorretorSlugRouteImport } from './routes/publico.empreendimento.$tenant.$corretor.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -762,6 +763,12 @@ const PublicoPropostaReciboCompradorTokenRoute =
     path: '/publico/proposta/recibo/$compradorToken',
     getParentRoute: () => rootRouteImport,
   } as any)
+const PublicoEmpreendimentoTenantCorretorSlugRoute =
+  PublicoEmpreendimentoTenantCorretorSlugRouteImport.update({
+    id: '/publico/empreendimento/$tenant/$corretor/$slug',
+    path: '/publico/empreendimento/$tenant/$corretor/$slug',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -885,6 +892,7 @@ export interface FileRoutesByFullPath {
   '/captacao/imoveis/': typeof AppCaptacaoImoveisIndexRoute
   '/captacao/proprietarios/': typeof AppCaptacaoProprietariosIndexRoute
   '/imoveis-usados/vendas/': typeof AppImoveisUsadosVendasIndexRoute
+  '/publico/empreendimento/$tenant/$corretor/$slug': typeof PublicoEmpreendimentoTenantCorretorSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -1001,6 +1009,7 @@ export interface FileRoutesByTo {
   '/captacao/imoveis': typeof AppCaptacaoImoveisIndexRoute
   '/captacao/proprietarios': typeof AppCaptacaoProprietariosIndexRoute
   '/imoveis-usados/vendas': typeof AppImoveisUsadosVendasIndexRoute
+  '/publico/empreendimento/$tenant/$corretor/$slug': typeof PublicoEmpreendimentoTenantCorretorSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1126,6 +1135,7 @@ export interface FileRoutesById {
   '/_app/captacao/imoveis/': typeof AppCaptacaoImoveisIndexRoute
   '/_app/captacao/proprietarios/': typeof AppCaptacaoProprietariosIndexRoute
   '/_app/imoveis-usados/vendas/': typeof AppImoveisUsadosVendasIndexRoute
+  '/publico/empreendimento/$tenant/$corretor/$slug': typeof PublicoEmpreendimentoTenantCorretorSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1251,6 +1261,7 @@ export interface FileRouteTypes {
     | '/captacao/imoveis/'
     | '/captacao/proprietarios/'
     | '/imoveis-usados/vendas/'
+    | '/publico/empreendimento/$tenant/$corretor/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1367,6 +1378,7 @@ export interface FileRouteTypes {
     | '/captacao/imoveis'
     | '/captacao/proprietarios'
     | '/imoveis-usados/vendas'
+    | '/publico/empreendimento/$tenant/$corretor/$slug'
   id:
     | '__root__'
     | '/'
@@ -1491,6 +1503,7 @@ export interface FileRouteTypes {
     | '/_app/captacao/imoveis/'
     | '/_app/captacao/proprietarios/'
     | '/_app/imoveis-usados/vendas/'
+    | '/publico/empreendimento/$tenant/$corretor/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1510,6 +1523,7 @@ export interface RootRouteChildren {
   PublicoPropostaTokenRoute: typeof PublicoPropostaTokenRoute
   PublicoEmpreendimentoTenantSlugRoute: typeof PublicoEmpreendimentoTenantSlugRoute
   PublicoPropostaReciboCompradorTokenRoute: typeof PublicoPropostaReciboCompradorTokenRoute
+  PublicoEmpreendimentoTenantCorretorSlugRoute: typeof PublicoEmpreendimentoTenantCorretorSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2368,6 +2382,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoPropostaReciboCompradorTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/publico/empreendimento/$tenant/$corretor/$slug': {
+      id: '/publico/empreendimento/$tenant/$corretor/$slug'
+      path: '/publico/empreendimento/$tenant/$corretor/$slug'
+      fullPath: '/publico/empreendimento/$tenant/$corretor/$slug'
+      preLoaderRoute: typeof PublicoEmpreendimentoTenantCorretorSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -2718,6 +2739,8 @@ const rootRouteChildren: RootRouteChildren = {
   PublicoEmpreendimentoTenantSlugRoute: PublicoEmpreendimentoTenantSlugRoute,
   PublicoPropostaReciboCompradorTokenRoute:
     PublicoPropostaReciboCompradorTokenRoute,
+  PublicoEmpreendimentoTenantCorretorSlugRoute:
+    PublicoEmpreendimentoTenantCorretorSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
