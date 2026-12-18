@@ -626,25 +626,20 @@ export function LeadsDistribuirDialog({
       toast.success("Leads divididos pelas campanhas de cada corretor.");
       return;
     }
-    const online = resumo.corretores.filter((c) => c.online);
-    if (online.length === 0) {
+    const destinos = resumo.corretores;
+    if (destinos.length === 0) {
+      toast.error("Cadastre corretores ativos em Usuários para poder distribuir.");
+      return;
+    }
+    if (destinos.length === 1) {
       toast.error(
-        "Nenhum corretor online agora. Quem estiver no CRM com sessão ativa recebe a divisão.",
+        "Só um corretor na lista. Informe a quantidade no campo dele em vez de enviar o pool inteiro.",
       );
       return;
     }
-    if (online.length === 1) {
-      toast.error(
-        "Só um corretor está online. Informe a quantidade no campo dele em vez de enviar o pool inteiro.",
-      );
-      return;
-    }
-    const split = splitEvenly(disponiveis, online.length);
+    const split = splitEvenly(disponiveis, destinos.length);
     const next: Record<string, number> = {};
-    resumo.corretores.forEach((c) => {
-      next[c.id] = 0;
-    });
-    online.forEach((c, i) => {
+    destinos.forEach((c, i) => {
       next[c.id] = split[i] ?? 0;
     });
     setQtdCorretores(next);
@@ -662,7 +657,7 @@ export function LeadsDistribuirDialog({
         .map((d) => `${d.nome}: ${d.quantidade}`)
         .join(" · ");
       toast.success(
-        `${result.total} lead(s) enviados aos corretores online.${detalhe ? ` ${detalhe}` : ""}`,
+        `${result.total} lead(s) enviados aos corretores.${detalhe ? ` ${detalhe}` : ""}`,
       );
       onOpenChange(false);
       onDone();
