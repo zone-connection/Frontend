@@ -25,19 +25,12 @@ export const MENU_OCULTAVEIS = [
     items: [
       { to: "/construtoras", label: "Construtoras" },
       { to: "/imoveis", label: "Imóveis" },
+      { to: "/captacao/proprietarios", label: "Proprietários" },
+      { to: "/mural-chaves", label: "Mural de chaves" },
       { to: "/documentacao", label: "Documentação" },
       { to: "/propostas", label: "Propostas" },
       { to: "/contratos", label: "Contratos" },
       { to: "/vendas", label: "Vendas" },
-    ],
-  },
-  {
-    grupo: "Captação",
-    items: [
-      { to: "/captacao/captacoes", label: "Captações" },
-      { to: "/captacao/funil", label: "Funil de captação" },
-      { to: "/captacao/proprietarios", label: "Proprietários" },
-      { to: "/mural-chaves", label: "Mural de chaves" },
     ],
   },
   {

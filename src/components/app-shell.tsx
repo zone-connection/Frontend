@@ -291,17 +291,12 @@ const ATENDIMENTO_LEAVES: NavLeaf[] = [
 const IMOVEIS_VENDAS_LEAVES: NavLeaf[] = [
   { to: "/construtoras", label: "Construtoras", icon: HardHat },
   { to: "/imoveis", label: "Imóveis", icon: Building2 },
+  { to: "/captacao/proprietarios", label: "Proprietários", icon: Users },
+  { to: "/mural-chaves", label: "Mural de chaves", icon: Key },
   { to: "/documentacao", label: "Documentação", icon: FolderOpen },
   { to: "/propostas", label: "Propostas", icon: ClipboardList },
   { to: "/contratos", label: "Contratos", icon: FileSignature },
   { to: "/vendas", label: "Vendas", icon: DollarSign },
-];
-
-const CAPTACAO_LEAVES: NavLeaf[] = [
-  { to: "/captacao/captacoes", label: "Captações", icon: Building2 },
-  { to: "/captacao/funil", label: "Funil de captação", icon: Funnel },
-  { to: "/captacao/proprietarios", label: "Proprietários", icon: Users },
-  { to: "/mural-chaves", label: "Mural de chaves", icon: Key },
 ];
 
 const FINANCEIRO_MENU_LEAVES: NavLeaf[] = [
@@ -367,13 +362,6 @@ const NAV_SECTIONS: NavSection[] = [
     label: "Imóveis",
     icon: Building2,
     items: IMOVEIS_VENDAS_LEAVES,
-  },
-  {
-    id: "captacao",
-    grupo: "captacao",
-    label: "Captação",
-    icon: Search,
-    items: CAPTACAO_LEAVES,
   },
   {
     id: "equipe",
