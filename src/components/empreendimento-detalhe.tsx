@@ -207,7 +207,7 @@ export function EmpreendimentoDetalhe({
     },
     {
       label: "Valor por m²",
-      value: vitrine?.valorM2 != null ? brl(Math.round(vitrine.valorM2)) : null,
+      value: vitrine?.valorM2 != null ? brl(vitrine.valorM2) : null,
       icon: Ruler,
       destaque: true,
     },

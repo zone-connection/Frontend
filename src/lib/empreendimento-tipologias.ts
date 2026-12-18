@@ -2,6 +2,7 @@ import type {
   Empreendimento,
   EmpreendimentoTipologia,
 } from "@/lib/empreendimentos-api";
+import { calcularValorM2 } from "@/lib/valor-m2";
 
 type CatalogoTipologia = Pick<
   Empreendimento,
@@ -20,7 +21,10 @@ export function tipologiasVisiveis(
   item: CatalogoTipologia,
 ): EmpreendimentoTipologia[] {
   if (item.vitrine?.tipologias?.length) {
-    return item.vitrine.tipologias;
+    return item.vitrine.tipologias.map((row) => ({
+      ...row,
+      valorM2: calcularValorM2(row.valor, row.areaM2),
+    }));
   }
   const nome = item.vitrine?.tiposUnidade?.[0] ?? "";
   const hasLegacy =
@@ -42,7 +46,7 @@ export function tipologiasVisiveis(
       banheiros: item.banheiros ?? null,
       vagas: item.vagas ?? null,
       valor: item.valorReferencia ?? null,
-      valorM2: null,
+      valorM2: calcularValorM2(item.valorReferencia, item.areaM2),
       pavimento:
         item.vitrine?.andares != null ? String(item.vitrine.andares) : null,
       plantaUrl: null,

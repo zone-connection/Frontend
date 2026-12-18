@@ -113,6 +113,7 @@ import {
   type EmpreendimentoTipologia,
 } from "@/lib/empreendimentos-api";
 import { tipologiasVisiveis } from "@/lib/empreendimento-tipologias";
+import { calcularValorM2 } from "@/lib/valor-m2";
 import { brl } from "@/lib/crm-types";
 import {
   formatMoneyInput,
@@ -365,17 +366,31 @@ function tipologiaFromApi(row: EmpreendimentoTipologia): TipologiaFormRow {
     ...row,
     key: newTipologiaKey(),
     valor: row.valor != null ? maskReaisInput(String(Math.round(row.valor))) : "",
-    valorM2:
-      row.valorM2 != null ? maskReaisInput(String(Math.round(row.valorM2))) : "",
+    valorM2: (() => {
+      const calculado = calcularValorM2(row.valor, row.areaM2);
+      return calculado != null ? formatMoneyInput(calculado) : "";
+    })(),
     plantaUrl: row.plantaUrl ?? null,
     plantaFile: null,
     plantaPreview: null,
   };
 }
 
-function tipologiaToApi(row: TipologiaFormRow): EmpreendimentoTipologia {
+function valorM2DaTipologia(
+  row: TipologiaFormRow,
+  valorImovel: string,
+): number | null {
+  const valorTipologia = parseOptionalMoneyInput(row.valor);
+  const valor =
+    valorTipologia ?? parseOptionalMoneyInput(valorImovel);
+  return calcularValorM2(valor, row.areaM2);
+}
+
+function tipologiaToApi(
+  row: TipologiaFormRow,
+  valorImovel = "",
+): EmpreendimentoTipologia {
   const parsed = parseOptionalMoneyInput(row.valor);
-  const parsedM2 = parseOptionalMoneyInput(row.valorM2);
   return {
     nome: row.nome,
     areaM2: row.areaM2,
@@ -384,7 +399,7 @@ function tipologiaToApi(row: TipologiaFormRow): EmpreendimentoTipologia {
     banheiros: row.banheiros,
     vagas: row.vagas,
     valor: parsed != null ? Math.round(parsed) : null,
-    valorM2: parsedM2 != null ? Math.round(parsedM2) : null,
+    valorM2: valorM2DaTipologia(row, valorImovel),
     pavimento: row.pavimento,
     plantaUrl:
       row.plantaUrl && /^https?:\/\//i.test(row.plantaUrl)
@@ -600,7 +615,7 @@ function formFromEmpreendimento(item: Empreendimento): EmpreendimentoForm {
         ? formatMoneyInput(item.vitrine.valorMax)
         : "",
     vitrineValorM2:
-      item.vitrine?.valorM2 != null ? String(Math.round(item.vitrine.valorM2)) : "",
+      item.vitrine?.valorM2 != null ? formatMoneyInput(item.vitrine.valorM2) : "",
     vitrinePlantas: item.vitrine?.plantas ?? [],
     vitrineTipologias: (() => {
       const rows = tipologiasVisiveis(item).map(tipologiaFromApi);
@@ -1125,7 +1140,9 @@ export function ImoveisPage({
           row.plantaUrl ||
           row.plantaFile,
       );
-      let tipologias = rawTipologias.map(tipologiaToApi);
+      let tipologias = rawTipologias.map((row) =>
+        tipologiaToApi(row, form.valorReferencia),
+      );
       const areas = tipologias
         .map((row) => row.areaM2)
         .filter((value): value is number => value != null);
@@ -1205,7 +1222,7 @@ export function ImoveisPage({
               .map((row) => row.valorM2)
               .filter((value): value is number => value != null);
             if (fromTip.length) return Math.min(...fromTip);
-            return parseAreaM2(form.vitrineValorM2);
+            return calcularValorM2(valorReferencia, areaM2);
           })(),
           latitude: parseAreaM2(form.vitrineLatitude),
           longitude: parseAreaM2(form.vitrineLongitude),
@@ -3742,23 +3759,17 @@ export function ImoveisPage({
                     placeholder="Ex.: 200000"
                   />
                 </FormField>
-                <FormField label="Valor do m² (R$)" htmlFor={`tipologia-valorm2-${row.key}`}>
+                <FormField label="Valor por m² (R$/m²)" htmlFor={`tipologia-valorm2-${row.key}`}>
                   <Input
                     id={`tipologia-valorm2-${row.key}`}
                     type="text"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={row.valorM2}
-                    onChange={(event) => {
-                      const valorM2 = maskReaisInput(event.target.value);
-                      setForm((prev) => ({
-                        ...prev,
-                        vitrineTipologias: prev.vitrineTipologias.map((item, i) =>
-                          i === index ? { ...item, valorM2 } : item,
-                        ),
-                      }));
-                    }}
-                    placeholder="Ex.: 8500"
+                    readOnly
+                    tabIndex={-1}
+                    value={(() => {
+                      const calculado = valorM2DaTipologia(row, form.valorReferencia);
+                      return calculado != null ? formatMoneyInput(calculado) : "";
+                    })()}
+                    placeholder="Preenchido pelo valor e pela metragem"
                   />
                 </FormField>
               </div>
@@ -3994,14 +4005,24 @@ export function ImoveisPage({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="imovel-valor-m2">Valor por m²</Label>
+                <Label htmlFor="imovel-valor-m2">Valor por m² (R$/m²)</Label>
                 <Input
                   id="imovel-valor-m2"
-                  inputMode="numeric"
-                  value={form.vitrineValorM2}
-                  onChange={(event) =>
-                    setField("vitrineValorM2", event.target.value.replace(/\D/g, ""))
-                  }
+                  readOnly
+                  tabIndex={-1}
+                  value={(() => {
+                    const fromTip = form.vitrineTipologias
+                      .map((row) => valorM2DaTipologia(row, form.valorReferencia))
+                      .filter((value): value is number => value != null);
+                    const calculado = fromTip.length
+                      ? Math.min(...fromTip)
+                      : calcularValorM2(
+                          parseOptionalMoneyInput(form.valorReferencia),
+                          parseAreaM2(form.areaM2),
+                        );
+                    return calculado != null ? formatMoneyInput(calculado) : "";
+                  })()}
+                  placeholder="Preenchido pelo valor e pela metragem"
                 />
               </div>
             </div>

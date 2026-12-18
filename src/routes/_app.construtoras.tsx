@@ -64,6 +64,7 @@ import {
 } from "@/components/image-upload-field";
 import {
   dashCardTone,
+  FinanceKpiCard,
   type FinanceKpiTone,
 } from "@/components/finance-kpi-card";
 import type { LucideIcon } from "lucide-react";
@@ -113,9 +114,13 @@ import {
   X,
   Wallet,
   UsersRound,
+  Upload,
+  Download,
 } from "lucide-react";
+import { ConstrutorasImportDialog } from "@/components/construtoras-import-dialog";
+import { exportarConstrutoras } from "@/lib/construtoras-planilha";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { cn, formatCep } from "@/lib/utils";
 import {
   FILTER_BAR_SURFACE,
   FILTER_CONTROL,
@@ -220,6 +225,7 @@ type FormState = {
   cor: string;
   contato: string;
   endereco: string;
+  cep: string;
   viabilizadorNome: string;
   viabilizadorContato: string;
   cca: string;
@@ -231,6 +237,7 @@ const emptyForm = (): FormState => ({
   cor: "",
   contato: "",
   endereco: "",
+  cep: "",
   viabilizadorNome: "",
   viabilizadorContato: "",
   cca: "",
@@ -376,6 +383,7 @@ function ConstrutorasPage() {
   );
   const [logoBusy, setLogoBusy] = useState(false);
   const [search, setSearch] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   const [vendasConstrutoraId, setVendasConstrutoraId] = useState(
     routeSearch.id ?? "",
   );
@@ -615,6 +623,7 @@ function ConstrutorasPage() {
       cor: item.cor ?? "",
       contato: item.contato ? formatPhone(item.contato) : "",
       endereco: item.endereco ?? "",
+      cep: item.cep ? formatCep(item.cep) : "",
       viabilizadorNome: item.viabilizadorNome ?? "",
       viabilizadorContato: item.viabilizadorContato
         ? formatPhone(item.viabilizadorContato)
@@ -687,12 +696,18 @@ function ConstrutorasPage() {
       toast.error("A pasta do Drive deve ser uma URL https válida.");
       return;
     }
+    if (form.cep.trim() && form.cep.replace(/\D/g, "").length !== 8) {
+      setFormTab("contato");
+      toast.error("Informe um CEP com 8 dígitos.");
+      return;
+    }
 
     const payload = {
       nome: form.nome.trim(),
       cor: form.cor.trim() || null,
       contato: form.contato.trim() || null,
       endereco: form.endereco.trim() || null,
+      cep: form.cep.trim() || null,
       viabilizadorNome: form.viabilizadorNome.trim() || null,
       ...(canSeeViabilizadorContato
         ? { viabilizadorContato: form.viabilizadorContato.trim() || null }
@@ -710,6 +725,7 @@ function ConstrutorasPage() {
           cor: payload.cor,
           contato: payload.contato ?? undefined,
           endereco: payload.endereco ?? undefined,
+          cep: payload.cep,
           viabilizadorNome: payload.viabilizadorNome ?? undefined,
           ...(canSeeViabilizadorContato
             ? {
@@ -1076,12 +1092,33 @@ function ConstrutorasPage() {
             : "Cadastro, books e visibilidade por construtora."
         }
         actions={
-          canCreate ? (
-            <Button onClick={openCreate}>
-              <Plus className="w-4 h-4 mr-1" />
-              Nova construtora
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreate ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setImportOpen(true)}
+              >
+                <Upload className="mr-1 h-4 w-4" />
+                Importar
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={items.length === 0}
+              onClick={() => exportarConstrutoras(items)}
+            >
+              <Download className="mr-1 h-4 w-4" />
+              Exportar
             </Button>
-          ) : undefined
+            {canCreate ? (
+              <Button onClick={openCreate}>
+                <Plus className="w-4 h-4 mr-1" />
+                Nova construtora
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
@@ -1786,6 +1823,14 @@ function ConstrutorasPage() {
         </TabsContent>
       </Tabs>
 
+      <ConstrutorasImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        existentes={items}
+        ccas={ccas.map((item) => item.label)}
+        onImported={() => void loadItems()}
+      />
+
       <FormDialogShell
         open={open}
         onOpenChange={(next) => {
@@ -2001,6 +2046,8 @@ function ConstrutorasPage() {
                 <CampoCep
                   id="construtora-cep"
                   disabled={readOnly}
+                  value={form.cep}
+                  onChange={(cep) => setField("cep", cep)}
                   onEncontrado={(endereco) =>
                     setField("endereco", linhaDeEndereco(endereco))
                   }

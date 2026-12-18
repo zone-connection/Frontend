@@ -126,14 +126,19 @@ export function CampoCep({
   id,
   disabled,
   publico = false,
+  value,
+  onChange,
   onEncontrado,
 }: {
   id: string;
   disabled?: boolean;
   publico?: boolean;
+  value?: string;
+  onChange?: (cep: string) => void;
   onEncontrado: (endereco: EnderecoCep) => void;
 }) {
-  const [cep, setCep] = useState("");
+  const [cepInterno, setCepInterno] = useState("");
+  const cep = value ?? cepInterno;
   const { loading, buscar } = useConsultaCep(publico);
 
   return (
@@ -151,7 +156,8 @@ export function CampoCep({
         className="h-10 bg-background"
         onChange={(e) => {
           const valor = formatCep(e.target.value);
-          setCep(valor);
+          if (onChange) onChange(valor);
+          else setCepInterno(valor);
           consultarSeCepCompleto(valor, buscar, onEncontrado);
         }}
       />

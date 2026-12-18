@@ -273,7 +273,7 @@ export function EmpreendimentoOruloFicha({
               label="Valor por m²"
               value={
                 vitrine?.valorM2 != null
-                  ? brl(Math.round(vitrine.valorM2))
+                  ? brl(vitrine.valorM2)
                   : null
               }
             />

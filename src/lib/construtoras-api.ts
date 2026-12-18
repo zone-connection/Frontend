@@ -8,6 +8,7 @@ export type Construtora = {
   cor: string | null;
   contato: string | null;
   endereco: string | null;
+  cep?: string | null;
   viabilizadorNome: string | null;
   viabilizadorContato: string | null;
   cca: string | null;
@@ -46,6 +47,7 @@ export type CreateConstrutoraInput = {
   cor?: string | null;
   contato?: string;
   endereco?: string;
+  cep?: string | null;
   viabilizadorNome?: string;
   viabilizadorContato?: string;
   cca?: string | null;
@@ -58,6 +60,7 @@ export type UpdateConstrutoraInput = {
   cor?: string | null;
   contato?: string | null;
   endereco?: string | null;
+  cep?: string | null;
   viabilizadorNome?: string | null;
   viabilizadorContato?: string | null;
   cca?: string | null;
@@ -103,6 +106,24 @@ export async function fetchConstrutoras(params?: {
   if (params?.search) qs.set("search", params.search);
   const query = qs.toString();
   return apiFetch<Construtora[]>(`/construtoras${query ? `?${query}` : ""}`);
+}
+
+export async function importarConstrutorasPlanilha(
+  itens: Array<{
+    nome: string;
+    cca?: string;
+    telefone?: string;
+    endereco?: string;
+    cep?: string;
+    viabilizador?: string;
+    contato?: string;
+    linkBook?: string;
+  }>,
+) {
+  return apiFetch<{
+    criados: number;
+    erros: Array<{ linha: number; mensagem: string }>;
+  }>("/construtoras/importar", { method: "POST", body: { itens } });
 }
 
 export async function createConstrutora(

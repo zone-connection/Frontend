@@ -37,7 +37,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCep } from "@/lib/utils";
-import { maskMoneyInput } from "@/lib/money-input";
+import {
+  formatMoneyInput,
+  maskMoneyInput,
+  parseOptionalMoneyInput,
+} from "@/lib/money-input";
+import { calcularValorM2, metragemDoImovel, parseMetragem } from "@/lib/valor-m2";
 import { consultarSeCepCompleto, useConsultaCep } from "@/lib/cep-lookup";
 import {
   type ImovelCadastroFields,
@@ -530,6 +535,24 @@ export function ImovelFichaFields({
                 onChange={(e) =>
                   set("valorCondominio", maskMoneyInput(e.target.value))
                 }
+              />
+            </Field>
+            <Field label="Valor por m² (R$/m²)">
+              <Input
+                className={fieldInput}
+                readOnly
+                tabIndex={-1}
+                value={(() => {
+                  const calculado = calcularValorM2(
+                    parseOptionalMoneyInput(value.valor),
+                    metragemDoImovel(
+                      parseMetragem(value.area),
+                      parseMetragem(value.areaConstruida),
+                    ),
+                  );
+                  return calculado != null ? formatMoneyInput(calculado) : "";
+                })()}
+                placeholder="Preenchido pelo valor e pela metragem"
               />
             </Field>
           </div>
