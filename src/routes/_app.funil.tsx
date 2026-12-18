@@ -566,6 +566,7 @@ export function ComercialFunilBoard({
   const [fichaEntrada, setFichaEntrada] = useState<{
     lead: Lead;
     stage: StageId;
+    comStatus?: boolean;
   } | null>(null);
   const [fichaConstrutoraId, setFichaConstrutoraId] = useState("");
   const [fichaEmpreendimentoId, setFichaEmpreendimentoId] = useState("");
@@ -1675,23 +1676,79 @@ export function ComercialFunilBoard({
     }
   }
 
+  function indiceEtapa(stage: StageId) {
+    return funnelStages.findIndex((item) => item.id === stage);
+  }
+
+  function etapaPorPapel(papel: string) {
+    return funnelStages.find((item) => item.papel === papel) ?? null;
+  }
+
+  function depoisDaAnalise(stage: StageId) {
+    const analise = etapaPorPapel("analise");
+    if (!analise) return false;
+    const papel = funnelStages.find((item) => item.id === stage)?.papel;
+    if (
+      papel === "analise" ||
+      papel === "proposta" ||
+      papel === "venda" ||
+      papel === "perdido"
+    ) {
+      return false;
+    }
+    return indiceEtapa(stage) > indiceEtapa(analise.id);
+  }
+
+  function antesDaAnalise(stage: StageId) {
+    const analise = etapaPorPapel("analise");
+    if (!analise) return false;
+    const indice = indiceEtapa(stage);
+    return indice >= 0 && indice < indiceEtapa(analise.id);
+  }
+
+  function etapaDoStatus(status1: string, escolhida: StageId) {
+    if (/reprov/i.test(status1)) {
+      return etapaPorPapel("reprovado")?.id ?? escolhida;
+    }
+    return escolhida;
+  }
+
   async function confirmarEntradaAnalise() {
     if (!fichaEntrada) return;
     if (!fichaConstrutoraId || !fichaEmpreendimentoId || !fichaFonte) {
       toast.error("Informe a construtora, o empreendimento e a fonte.");
       return;
     }
+    if (fichaEntrada.comStatus && (!statusEtapa1 || !statusEtapa2)) {
+      toast.error("Informe o status da análise e o status do andamento.");
+      return;
+    }
     setFichaSaving(true);
     try {
-      await abrirFichaGuiada({
+      const doc = await abrirFichaGuiada({
         leadId: fichaEntrada.lead.id,
         nome: fichaEntrada.lead.nome,
         construtoraId: fichaConstrutoraId,
         empreendimentoId: fichaEmpreendimentoId,
         fonte: fichaFonte,
       });
-      await updateLeadStage(fichaEntrada.lead.id, fichaEntrada.stage);
-      toast.success(`${fichaEntrada.lead.nome} entrou em análise e a ficha foi aberta.`);
+      const destino = fichaEntrada.comStatus
+        ? etapaDoStatus(statusEtapa1, fichaEntrada.stage)
+        : fichaEntrada.stage;
+      if (fichaEntrada.comStatus) {
+        await updateDocumentacao(doc.id, {
+          status1: statusEtapa1,
+          status2: statusEtapa2,
+        });
+      }
+      await updateLeadStage(fichaEntrada.lead.id, destino);
+      const stageName =
+        funnelStages.find((item) => item.id === destino)?.name ?? destino;
+      toast.success(
+        fichaEntrada.comStatus
+          ? `${fichaEntrada.lead.nome} foi para ${stageName}.`
+          : `${fichaEntrada.lead.nome} entrou em análise e a ficha foi aberta.`,
+      );
       setFichaEntrada(null);
     } catch (err) {
       toast.error(
@@ -1803,23 +1860,25 @@ export function ComercialFunilBoard({
   }
 
   async function abrirStatusEtapa(lead: Lead, stage: StageId) {
-    const papel = funnelStages.find((s) => s.id === stage)?.papel;
     try {
       const docs = await fetchDocumentacoes();
       const doc = docs.find((item) => item.leadId === lead.id);
-      if (!doc) {
-        toast.error("Este lead ainda não tem ficha de documentação.");
+      if (!doc || antesDaAnalise(lead.stage)) {
+        setFichaConstrutoraId("");
+        setFichaEmpreendimentoId("");
+        setFichaFonte("");
+        setStatusEtapa1("");
+        setStatusEtapa2("");
+        setFichaEntrada({ lead, stage, comStatus: true });
+        void loadCatalogoFicha();
         return;
       }
       if (doc.autor.id !== getSession()?.id) {
         toast.error("Só quem abriu a ficha pode atualizar os status.");
         return;
       }
-      const preferido = papel === "reprovado" ? "Reprovado" : "Aprovado";
-      setStatusEtapa1(
-        documentacaoStatus1.includes(preferido) ? preferido : doc.status1,
-      );
-      setStatusEtapa2(doc.status2 || "Andamento");
+      setStatusEtapa1(doc.status1 || "");
+      setStatusEtapa2(doc.status2 || "");
       setStatusEtapa({ lead, stage, doc });
     } catch (err) {
       toast.error(
@@ -1842,14 +1901,14 @@ export function ComercialFunilBoard({
         status1: statusEtapa1,
         status2: statusEtapa2,
       });
+      const destino = etapaDoStatus(statusEtapa1, statusEtapa.stage);
       await updateLeadStage(
         statusEtapa.lead.id,
-        statusEtapa.stage,
+        destino,
         isCorretor ? { omitTriagem: true } : undefined,
       );
       const stageName =
-        funnelStages.find((s) => s.id === statusEtapa.stage)?.name ??
-        statusEtapa.stage;
+        funnelStages.find((s) => s.id === destino)?.name ?? destino;
       toast.success(`${statusEtapa.lead.nome} foi para ${stageName}.`);
       setStatusEtapa(null);
     } catch (err) {
@@ -1913,7 +1972,7 @@ export function ComercialFunilBoard({
       void prepararVenda(lead, stage);
       return;
     }
-    if (fichaGuiada && (papel === "aprovado" || papel === "reprovado")) {
+    if (fichaGuiada && depoisDaAnalise(stage)) {
       void abrirStatusEtapa(lead, stage);
       return;
     }
@@ -2051,7 +2110,7 @@ export function ComercialFunilBoard({
       void prepararVenda(target, stage);
       return;
     }
-    if (fichaGuiada && (papelDetalhe === "aprovado" || papelDetalhe === "reprovado")) {
+    if (fichaGuiada && depoisDaAnalise(stage)) {
       const target = detailLead;
       setDetailLead(null);
       void abrirStatusEtapa(target, stage);
@@ -3178,12 +3237,16 @@ export function ComercialFunilBoard({
       />
 
       <Dialog open={!!fichaEntrada && !vendaDireta} onOpenChange={(open) => !open && !fichaSaving && setFichaEntrada(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className={fichaEntrada?.comStatus ? "max-w-lg" : "max-w-md"}>
           <DialogHeader>
-            <DialogTitle>Entrar em análise</DialogTitle>
+            <DialogTitle>
+              {fichaEntrada?.comStatus ? "Avançar etapa" : "Entrar em análise"}
+            </DialogTitle>
             <DialogDescription>
               {fichaEntrada
-                ? `Informe a construtora, o empreendimento e a fonte de ${fichaEntrada.lead.nome}. Os três são obrigatórios.`
+                ? fichaEntrada.comStatus
+                  ? `Informe a construtora, o empreendimento, a fonte e os dois status de ${fichaEntrada.lead.nome}. Sem isso o lead não avança.`
+                  : `Informe a construtora, o empreendimento e a fonte de ${fichaEntrada.lead.nome}. Os três são obrigatórios.`
                 : null}
             </DialogDescription>
           </DialogHeader>
@@ -3229,13 +3292,39 @@ export function ComercialFunilBoard({
                 </SelectContent>
               </Select>
             </div>
+            {fichaEntrada?.comStatus ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label>Status da análise</Label>
+                  <Select value={statusEtapa1} onValueChange={setStatusEtapa1}>
+                    <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                    <SelectContent>
+                      {documentacaoStatus1.map((label) => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Status do andamento</Label>
+                  <Select value={statusEtapa2} onValueChange={setStatusEtapa2}>
+                    <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                    <SelectContent>
+                      {documentacaoStatus2.map((label) => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setFichaEntrada(null)}>
               Cancelar
             </Button>
             <Button type="button" disabled={fichaSaving} onClick={() => void confirmarEntradaAnalise()}>
-              Abrir ficha
+              {fichaEntrada?.comStatus ? "Avançar" : "Abrir ficha"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3245,13 +3334,11 @@ export function ComercialFunilBoard({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {funnelStages.find((s) => s.id === statusEtapa?.stage)?.papel === "reprovado"
-                ? "Reprovado"
-                : "Aprovados"}
+              {funnelStages.find((s) => s.id === statusEtapa?.stage)?.name ?? "Status da etapa"}
             </DialogTitle>
             <DialogDescription>
               {statusEtapa
-                ? `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}.`
+                ? `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}. Reprovado envia o lead para a etapa de reprovado.`
                 : null}
             </DialogDescription>
           </DialogHeader>
