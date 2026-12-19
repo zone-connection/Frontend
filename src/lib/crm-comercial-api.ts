@@ -286,6 +286,10 @@ export const createCatalogItem = (path: string, body: Record<string, unknown>) =
   localOr(() => mockCrm.createCatalogItem(path, body), () => apiFetch(`/crm-comercial/catalogos/${path}`, { method: "POST", body }));
 export const updateCatalogItem = (path: string, id: string, body: Record<string, unknown>) =>
   localOr(() => mockCrm.updateCatalogItem(path, id, body), () => apiFetch(`/crm-comercial/catalogos/${path}/${id}`, { method: "PATCH", body }));
+export const reorderEtapas = (ids: string[]) =>
+  localOr(() => mockCrm.reorderEtapas(ids), () => apiFetch<Stage[]>("/crm-comercial/catalogos/etapas/ordem", { method: "PATCH", body: { ids } }));
+export const restoreEtapasPadrao = () =>
+  localOr(() => mockCrm.restoreEtapasPadrao(), () => apiFetch<Stage[]>("/crm-comercial/catalogos/etapas/padrao", { method: "POST" }));
 
 export function formatDate(value?: string | null) {
   if (!value) return "—";

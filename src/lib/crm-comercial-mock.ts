@@ -374,7 +374,7 @@ export const mockCrm = {
     };
   },
   funil: (): Funil => ({
-    stages: stages.filter((stage) => stage.kind !== "perdido").map((stage) => ({
+    stages: stages.filter((stage) => stage.ativo && stage.kind !== "perdido").map((stage) => ({
       ...stage,
       cards: companies
         .filter((item) => item.oportunidade?.stage.id === stage.id)
@@ -750,7 +750,21 @@ export const mockCrm = {
     return decorateActivity(updated);
   },
   createCatalogItem: (path: string, body: Record<string, unknown>) => {
-    const item = { id: `${path}-${Date.now()}`, nome: String(body.nome ?? "Novo item"), ativo: true };
+    const nome = String(body.nome ?? "Novo item");
+    if (path === "etapas") {
+      const stage: Stage = {
+        id: `st-${Date.now()}`,
+        slug: nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `etapa-${Date.now()}`,
+        nome,
+        ordem: Math.max(0, ...stages.map((item) => item.ordem)) + 1,
+        cor: String(body.cor ?? "#079ED4"),
+        kind: body.kind === "convertido" || body.kind === "perdido" ? body.kind : "aberto",
+        ativo: true,
+      };
+      stages.push(stage);
+      return stage;
+    }
+    const item = { id: `${path}-${Date.now()}`, nome, ativo: true };
     if (path === "origens") sources.push(item);
     if (path === "motivos-perda") lossReasons.push(item);
     if (path === "tipos-atividade") activityTypes.push(item);
@@ -758,7 +772,30 @@ export const mockCrm = {
     return item;
   },
   updateCatalogItem: (path: string, id: string, body: Record<string, unknown>) => {
-    const lists = [sources, lossReasons, activityTypes, objectionTypes, stages];
+    const stage = stages.find((entry) => entry.id === id);
+    if (stage) {
+      const nextKind = body.kind === "convertido" || body.kind === "perdido" || body.kind === "aberto" ? body.kind : stage.kind;
+      const nextAtivo = typeof body.ativo === "boolean" ? body.ativo : stage.ativo;
+      if (stage.ativo && (!nextAtivo || nextKind !== stage.kind)) {
+        const remaining = stages.filter((item) => item.ativo && item.kind === stage.kind && item.id !== stage.id);
+        if (remaining.length === 0) throw new Error("Mantenha ao menos uma etapa deste tipo no funil.");
+      }
+      if (stage.ativo && !nextAtivo) {
+        const fallback = stages.filter((item) => item.ativo && item.kind === "aberto" && item.id !== stage.id).sort((a, b) => a.ordem - b.ordem)[0];
+        if (!fallback) throw new Error("Mantenha ao menos uma etapa aberta no funil.");
+        companies = companies.map((company) => {
+          if (company.oportunidade?.stage.id !== stage.id) return company;
+          return { ...company, oportunidade: { ...company.oportunidade, stage: fallback } };
+        });
+      }
+      if (typeof body.nome === "string") stage.nome = body.nome;
+      if (typeof body.cor === "string") stage.cor = body.cor;
+      if (typeof body.ordem === "number") stage.ordem = body.ordem;
+      stage.kind = nextKind;
+      stage.ativo = nextAtivo;
+      return stage;
+    }
+    const lists = [sources, lossReasons, activityTypes, objectionTypes];
     for (const list of lists) {
       const item = list.find((entry) => entry.id === id);
       if (!item) continue;
@@ -767,6 +804,35 @@ export const mockCrm = {
       return item;
     }
     return { id, path, ...body };
+  },
+  reorderEtapas: (ids: string[]) => {
+    ids.forEach((id, index) => {
+      const stage = stages.find((item) => item.id === id);
+      if (stage) stage.ordem = index + 1;
+    });
+    return [...stages].sort((a, b) => a.ordem - b.ordem);
+  },
+  restoreEtapasPadrao: () => {
+    const defaults: Stage[] = [
+      { id: "st-nao", slug: "nao-contatado", nome: "Não contatado", ordem: 1, cor: "#64748B", kind: "aberto", ativo: true },
+      { id: "st-primeiro", slug: "primeiro-contato", nome: "Primeiro contato", ordem: 2, cor: "#079ED4", kind: "aberto", ativo: true },
+      { id: "st-negociacao", slug: "em-negociacao", nome: "Em negociação", ordem: 3, cor: "#0EA5E9", kind: "aberto", ativo: true },
+      { id: "st-demo-ag", slug: "demonstracao-agendada", nome: "Demonstração agendada", ordem: 4, cor: "#8B5CF6", kind: "aberto", ativo: true },
+      { id: "st-demo-ok", slug: "demonstracao-realizada", nome: "Demonstração realizada", ordem: 5, cor: "#6366F1", kind: "aberto", ativo: true },
+      { id: "st-proposta", slug: "proposta-enviada", nome: "Proposta enviada", ordem: 6, cor: "#F59E0B", kind: "aberto", ativo: true },
+      { id: "st-convertido", slug: "cliente-convertido", nome: "Cliente convertido", ordem: 7, cor: "#10B981", kind: "convertido", ativo: true },
+      { id: "st-perdido", slug: "perdido", nome: "Perdido", ordem: 8, cor: "#EF4444", kind: "perdido", ativo: true },
+    ];
+    for (const padrao of defaults) {
+      const existing = stages.find((item) => item.slug === padrao.slug);
+      if (existing) Object.assign(existing, padrao, { id: existing.id });
+      else stages.push({ ...padrao });
+    }
+    const custom = stages.filter((item) => !defaults.some((padrao) => padrao.slug === item.slug)).sort((a, b) => a.ordem - b.ordem);
+    custom.forEach((item, index) => {
+      item.ordem = defaults.length + index + 1;
+    });
+    return [...stages].sort((a, b) => a.ordem - b.ordem);
   },
   setActivityStatus: (id: string, status: Activity["status"]) => {
     companies = companies.map((company) => {
