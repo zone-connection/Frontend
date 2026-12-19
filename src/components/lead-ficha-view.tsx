@@ -67,6 +67,7 @@ import {
   rendaExibicao,
   rotuloInteresseAlvo,
   type Lead,
+  type LeadConjuge,
   type LeadEmpreendimentoInteresse,
 } from "@/lib/crm-types";
 import { fetchCaptacaoImoveis } from "@/lib/captacao-api";
@@ -97,7 +98,10 @@ export type LeadFieldKey =
   | "tipoRenda"
   | "estadoCivil"
   | "orcamentoMax"
-  | "cpf";
+  | "cpf"
+  | "rg";
+
+export type LeadConjugeFieldKey = keyof LeadConjuge;
 
 type FichaAction = {
   label: string;
@@ -238,6 +242,8 @@ export function LeadFichaView({
   onSelectStage,
   onChangePrioridade,
   onSaveField,
+  onToggleConjuge,
+  onSaveConjuge,
   onCall,
   onWhatsApp,
   perdaAction,
@@ -268,6 +274,8 @@ export function LeadFichaView({
   onSelectStage?: (stageId: string) => void;
   onChangePrioridade?: (prioridade: Lead["prioridade"]) => void;
   onSaveField?: (field: LeadFieldKey, value: string) => Promise<void>;
+  onToggleConjuge?: (ativo: boolean) => Promise<void>;
+  onSaveConjuge?: (field: LeadConjugeFieldKey, value: string) => Promise<void>;
   onCall: () => void;
   onWhatsApp: () => void;
   perdaAction?: FichaAction;
@@ -298,6 +306,9 @@ export function LeadFichaView({
     return true;
   });
   const [tab, setTab] = useState<(typeof TABS)[number]>("Dados");
+  const [conjugeAtivo, setConjugeAtivo] = useState(lead.temConjuge === true);
+  const [conjugeSaving, setConjugeSaving] = useState(false);
+  const [proponenteAba, setProponenteAba] = useState<1 | 2>(1);
   const [pendingStage, setPendingStage] = useState<string | null>(null);
   const [imovelOpen, setImovelOpen] = useState(false);
   const [compativeisOpen, setCompativeisOpen] = useState(false);
@@ -323,6 +334,13 @@ export function LeadFichaView({
   useEffect(() => {
     setPendingStage(null);
   }, [lead.stage, lead.id]);
+  useEffect(() => {
+    setConjugeAtivo(lead.temConjuge === true);
+    if (lead.temConjuge !== true) setProponenteAba(1);
+  }, [lead.id, lead.temConjuge]);
+  useEffect(() => {
+    setProponenteAba(1);
+  }, [lead.id]);
   useEffect(() => {
     setTab("Dados");
     setTemProposta((lead.propostasCount ?? 0) > 0);
@@ -932,61 +950,154 @@ export function LeadFichaView({
           {tab === "Ligações" ? <LeadChamadasPanel leadId={lead.id} /> : null}
 
           {tab === "Dados" ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Data label="Nome" value={lead.nome} onSave={onSaveField ? (value) => onSaveField("nome", value) : undefined} />
-              <Data label="Telefone" value={lead.telefone ? formatPhone(lead.telefone) : "—"} editValue={lead.telefone || ""} onSave={onSaveField ? (value) => onSaveField("telefone", value) : undefined} />
-              <Data label="E-mail" value={email || "—"} editValue={email} onSave={onSaveField ? (value) => onSaveField("email", value) : undefined} />
-              <Data
-                label="Origem"
-                value={
-                  lead.aquisicao?.campanha ||
-                  lead.aquisicao?.formulario ||
-                  lead.origem ||
-                  "—"
-                }
-                editValue={lead.origem || ""}
-                onSave={lead.aquisicao || !onSaveField ? undefined : (value) => onSaveField("origem", value)}
-              />
-              {lead.aquisicao ? (
-                <>
-                  <Data label="Canal do anúncio" value={lead.aquisicao.canal} />
-                  <Data
-                    label="Campanha"
-                    value={lead.aquisicao.campanha || "—"}
-                  />
-                  <Data
-                    label="Anúncio"
-                    value={lead.aquisicao.anuncio || "—"}
-                  />
-                  {lead.aquisicao.formulario ? (
-                    <Data
-                      label="Formulário"
-                      value={lead.aquisicao.formulario}
-                    />
-                  ) : null}
-                  <Data
-                    label="Custo do lead"
-                    value={
-                      lead.aquisicao.custoDisponivel &&
-                      lead.aquisicao.custo != null
-                        ? brl(lead.aquisicao.custo)
-                        : lead.aquisicao.custoNota || "—"
-                    }
-                  />
-                </>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">Cônjuge</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {conjugeAtivo
+                      ? "Escolha o proponente para ver os dados dele."
+                      : "Ative para incluir o cônjuge como segundo proponente."}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant={conjugeAtivo ? "outline" : "default"}
+                  disabled={!onToggleConjuge || conjugeSaving}
+                  onClick={() => {
+                    if (!onToggleConjuge) return;
+                    const next = !conjugeAtivo;
+                    setConjugeAtivo(next);
+                    setConjugeSaving(true);
+                    void onToggleConjuge(next)
+                      .catch(() => setConjugeAtivo(!next))
+                      .finally(() => setConjugeSaving(false));
+                  }}
+                >
+                  {conjugeAtivo ? "Desativar" : "Ativar"}
+                </Button>
+              </div>
+
+              {conjugeAtivo ? (
+                <div className="flex gap-2">
+                  {([1, 2] as const).map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setProponenteAba(item)}
+                      className={cn(
+                        "h-8 rounded-full px-3 text-xs font-medium",
+                        proponenteAba === item
+                          ? "bg-[#079ED4] text-white"
+                          : "bg-muted text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      Proponente {item}
+                    </button>
+                  ))}
+                </div>
               ) : null}
-              <Data label="Prioridade" value={lead.prioridade} />
-              <Data label="Cidade" value={lead.cidade || "—"} editValue={lead.cidade || ""} onSave={onSaveField ? (value) => onSaveField("cidade", value) : undefined} />
-              <Data label="Bairro" value={lead.bairro || "—"} editValue={lead.bairro || ""} onSave={onSaveField ? (value) => onSaveField("bairro", value) : undefined} />
-              <Data label="Renda" value={rendaExibicao(lead)} editValue={lead.renda != null ? formatMoneyInput(lead.renda) : ""} onSave={onSaveField ? (value) => onSaveField("renda", value) : undefined} />
-              <Data label="Tipo de renda" value={lead.tipoRenda || "—"} editValue={lead.tipoRenda || ""} onSave={onSaveField ? (value) => onSaveField("tipoRenda", value) : undefined} />
-              <Data label="Estado civil" value={lead.estadoCivil || "—"} editValue={lead.estadoCivil || ""} onSave={onSaveField ? (value) => onSaveField("estadoCivil", value) : undefined} />
-              <Data label="Orçamento" value={lead.orcamentoMax != null ? brl(lead.orcamentoMax) : "—"} editValue={lead.orcamentoMax != null ? formatMoneyInput(lead.orcamentoMax) : ""} onSave={onSaveField ? (value) => onSaveField("orcamentoMax", value) : undefined} />
-              <Data label="CPF" value={lead.cpf || "—"} editValue={lead.cpf || ""} onSave={onSaveField ? (value) => onSaveField("cpf", value) : undefined} />
-              <Data label="Corretor" value={lead.corretor || "—"} />
-              <Data label="Equipe" value={equipe || lead.equipe || "—"} />
-              {lead.empreendimento?.nome ? <Data label="Empreendimento" value={lead.empreendimento.nome} /> : null}
-              {lead.construtora?.nome ? <Data label="Construtora" value={lead.construtora.nome} /> : null}
+
+              {conjugeAtivo && proponenteAba === 1 ? (
+                <section className="space-y-2">
+                  <h3 className="text-sm font-semibold">Proponente 1</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Data label="Nome" value={lead.nome} onSave={onSaveField ? (value) => onSaveField("nome", value) : undefined} />
+                    <Data label="Telefone" value={lead.telefone ? formatPhone(lead.telefone) : "—"} editValue={lead.telefone || ""} onSave={onSaveField ? (value) => onSaveField("telefone", value) : undefined} />
+                    <Data label="E-mail" value={email || "—"} editValue={email} onSave={onSaveField ? (value) => onSaveField("email", value) : undefined} />
+                    <Data label="Renda" value={rendaExibicao(lead)} editValue={lead.renda != null ? formatMoneyInput(lead.renda) : ""} onSave={onSaveField ? (value) => onSaveField("renda", value) : undefined} />
+                    <Data label="Tipo de renda" value={lead.tipoRenda || "—"} editValue={lead.tipoRenda || ""} onSave={onSaveField ? (value) => onSaveField("tipoRenda", value) : undefined} />
+                    <Data label="Estado civil" value={lead.estadoCivil || "—"} editValue={lead.estadoCivil || ""} onSave={onSaveField ? (value) => onSaveField("estadoCivil", value) : undefined} />
+                    <Data label="CPF" value={lead.cpf || "—"} editValue={lead.cpf || ""} onSave={onSaveField ? (value) => onSaveField("cpf", value) : undefined} />
+                    <Data label="RG" value={lead.rg || "—"} editValue={lead.rg || ""} onSave={onSaveField ? (value) => onSaveField("rg", value) : undefined} />
+                  </div>
+                </section>
+              ) : null}
+
+              {conjugeAtivo && proponenteAba === 2 ? (
+                <section className="space-y-2">
+                  <h3 className="text-sm font-semibold">Proponente 2</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Data label="Nome" value={lead.conjuge?.nome || "—"} editValue={lead.conjuge?.nome || ""} onSave={onSaveConjuge ? (value) => onSaveConjuge("nome", value) : undefined} />
+                    <Data label="Telefone" value={lead.conjuge?.telefone ? formatPhone(lead.conjuge.telefone) : "—"} editValue={lead.conjuge?.telefone || ""} onSave={onSaveConjuge ? (value) => onSaveConjuge("telefone", value) : undefined} />
+                    <Data label="E-mail" value={lead.conjuge?.email || "—"} editValue={lead.conjuge?.email || ""} onSave={onSaveConjuge ? (value) => onSaveConjuge("email", value) : undefined} />
+                    <Data label="Renda" value={lead.conjuge?.renda != null ? brl(lead.conjuge.renda) : "—"} editValue={lead.conjuge?.renda != null ? formatMoneyInput(lead.conjuge.renda) : ""} onSave={onSaveConjuge ? (value) => onSaveConjuge("renda", value) : undefined} />
+                    <Data label="Tipo de renda" value={lead.conjuge?.tipoRenda || "—"} editValue={lead.conjuge?.tipoRenda || ""} onSave={onSaveConjuge ? (value) => onSaveConjuge("tipoRenda", value) : undefined} />
+                    <Data label="Estado civil" value={lead.conjuge?.estadoCivil || "—"} editValue={lead.conjuge?.estadoCivil || ""} onSave={onSaveConjuge ? (value) => onSaveConjuge("estadoCivil", value) : undefined} />
+                    <Data label="CPF" value={lead.conjuge?.cpf || "—"} editValue={lead.conjuge?.cpf || ""} onSave={onSaveConjuge ? (value) => onSaveConjuge("cpf", value) : undefined} />
+                    <Data label="RG" value={lead.conjuge?.rg || "—"} editValue={lead.conjuge?.rg || ""} onSave={onSaveConjuge ? (value) => onSaveConjuge("rg", value) : undefined} />
+                  </div>
+                </section>
+              ) : null}
+
+              {conjugeAtivo && proponenteAba === 2 ? null : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {conjugeAtivo ? null : (
+                  <>
+                    <Data label="Nome" value={lead.nome} onSave={onSaveField ? (value) => onSaveField("nome", value) : undefined} />
+                    <Data label="Telefone" value={lead.telefone ? formatPhone(lead.telefone) : "—"} editValue={lead.telefone || ""} onSave={onSaveField ? (value) => onSaveField("telefone", value) : undefined} />
+                    <Data label="E-mail" value={email || "—"} editValue={email} onSave={onSaveField ? (value) => onSaveField("email", value) : undefined} />
+                  </>
+                )}
+                <Data
+                  label="Origem"
+                  value={
+                    lead.aquisicao?.campanha ||
+                    lead.aquisicao?.formulario ||
+                    lead.origem ||
+                    "—"
+                  }
+                  editValue={lead.origem || ""}
+                  onSave={lead.aquisicao || !onSaveField ? undefined : (value) => onSaveField("origem", value)}
+                />
+                {lead.aquisicao ? (
+                  <>
+                    <Data label="Canal do anúncio" value={lead.aquisicao.canal} />
+                    <Data
+                      label="Campanha"
+                      value={lead.aquisicao.campanha || "—"}
+                    />
+                    <Data
+                      label="Anúncio"
+                      value={lead.aquisicao.anuncio || "—"}
+                    />
+                    {lead.aquisicao.formulario ? (
+                      <Data
+                        label="Formulário"
+                        value={lead.aquisicao.formulario}
+                      />
+                    ) : null}
+                    <Data
+                      label="Custo do lead"
+                      value={
+                        lead.aquisicao.custoDisponivel &&
+                        lead.aquisicao.custo != null
+                          ? brl(lead.aquisicao.custo)
+                          : lead.aquisicao.custoNota || "—"
+                      }
+                    />
+                  </>
+                ) : null}
+                <Data label="Prioridade" value={lead.prioridade} />
+                <Data label="Cidade" value={lead.cidade || "—"} editValue={lead.cidade || ""} onSave={onSaveField ? (value) => onSaveField("cidade", value) : undefined} />
+                <Data label="Bairro" value={lead.bairro || "—"} editValue={lead.bairro || ""} onSave={onSaveField ? (value) => onSaveField("bairro", value) : undefined} />
+                {conjugeAtivo ? null : (
+                  <>
+                    <Data label="Renda" value={rendaExibicao(lead)} editValue={lead.renda != null ? formatMoneyInput(lead.renda) : ""} onSave={onSaveField ? (value) => onSaveField("renda", value) : undefined} />
+                    <Data label="Tipo de renda" value={lead.tipoRenda || "—"} editValue={lead.tipoRenda || ""} onSave={onSaveField ? (value) => onSaveField("tipoRenda", value) : undefined} />
+                    <Data label="Estado civil" value={lead.estadoCivil || "—"} editValue={lead.estadoCivil || ""} onSave={onSaveField ? (value) => onSaveField("estadoCivil", value) : undefined} />
+                  </>
+                )}
+                <Data label="Orçamento" value={lead.orcamentoMax != null ? brl(lead.orcamentoMax) : "—"} editValue={lead.orcamentoMax != null ? formatMoneyInput(lead.orcamentoMax) : ""} onSave={onSaveField ? (value) => onSaveField("orcamentoMax", value) : undefined} />
+                {conjugeAtivo ? null : (
+                  <Data label="CPF" value={lead.cpf || "—"} editValue={lead.cpf || ""} onSave={onSaveField ? (value) => onSaveField("cpf", value) : undefined} />
+                )}
+                <Data label="Corretor" value={lead.corretor || "—"} />
+                <Data label="Equipe" value={equipe || lead.equipe || "—"} />
+                {lead.empreendimento?.nome ? <Data label="Empreendimento" value={lead.empreendimento.nome} /> : null}
+                {lead.construtora?.nome ? <Data label="Construtora" value={lead.construtora.nome} /> : null}
+              </div>
+              )}
             </div>
           ) : null}
 

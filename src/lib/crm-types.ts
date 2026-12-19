@@ -11,6 +11,17 @@ export type StageId = string;
 
 export type ContatoTipo = "lead" | "cliente";
 
+export type LeadConjuge = {
+  nome?: string | null;
+  telefone?: string | null;
+  email?: string | null;
+  cpf?: string | null;
+  rg?: string | null;
+  estadoCivil?: string | null;
+  tipoRenda?: string | null;
+  renda?: number | null;
+};
+
 export type LeadCanalPortais = "Facebook" | "Instagram" | "OLX";
 
 function textoCanal(lead: {
@@ -159,6 +170,10 @@ export interface Lead {
   tipoRenda: string | null;
   /** Estado civil do cliente (opcional). */
   estadoCivil: string | null;
+  /** Cônjuge ativo como segundo proponente. */
+  temConjuge?: boolean;
+  /** Dados do cônjuge / Proponente 2. */
+  conjuge?: LeadConjuge | null;
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;
