@@ -107,11 +107,6 @@ import {
 import { fetchPropostas, type Proposta } from "@/lib/propostas-api";
 import { PropostaCadastroDialog } from "@/components/propostas-page";
 import {
-  createProposta,
-  fetchPropostas,
-  type Proposta,
-} from "@/lib/propostas-api";
-import {
   dedupeStatusOptions,
   docPipelineFromStatus1,
   isStatusAnalise,

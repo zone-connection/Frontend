@@ -155,10 +155,20 @@ import { CatalogUnidadeImoveis } from "@/components/catalog-unidade-imoveis";
 import { ImoveisImportDialog } from "@/components/imoveis-import-dialog";
 import { ImovelFotoThumb } from "@/components/imovel-foto-thumb";
 import {
+  CAPTACAO_IMOVEL_TIPO_LABEL,
+  fetchCaptacaoImoveis,
+  formatBrl,
+  imovelCapaUrl,
   IMOVEL_CARACTERISTICAS_DIFERENCIAIS,
   IMOVEL_DETALHES_IMOVEL,
   IMOVEL_LOCALIZACAO_INFRA,
+  type Imovel,
 } from "@/lib/captacao-api";
+import {
+  fetchVendasUsado,
+  VENDA_STATUS_LABEL,
+  type VendaUsado,
+} from "@/lib/imoveis-usados-api";
 import { AmenityChips } from "@/components/imovel-ficha-fields";
 import {
   ArrowRight,
@@ -716,13 +726,13 @@ function CapaCategoriaUpload({
 
 export function ImoveisPage({
   embedded = false,
+  proprietarioId,
   openMatchesId,
   somenteDialogo = false,
   ocultarPrazoEntrega = false,
   onDialogoFechado,
 }: {
   embedded?: boolean;
-  /** A captação só entra nesta lista depois de captada, já como imóvel do catálogo. */
   proprietarioId?: string;
   openMatchesId?: string;
   /** Abre só o assistente de cadastro, por cima da tela de captação. */
@@ -759,10 +769,15 @@ export function ImoveisPage({
   const tagOptions = catalog.empreendimento_tag;
 
   const [items, setItems] = useState<Empreendimento[]>([]);
+  const [captacaoImoveis, setCaptacaoImoveis] = useState<Imovel[]>([]);
+  const [estoqueUsados, setEstoqueUsados] = useState<VendaUsado[]>([]);
   const [construtoras, setConstrutoras] = useState<Construtora[]>([]);
   const [loading, setLoading] = useState(true);
   const showImoveisSkeleton = useDeferredLoading(
-    loading && items.length === 0,
+    loading &&
+      items.length === 0 &&
+      captacaoImoveis.length === 0 &&
+      estoqueUsados.length === 0,
   );
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<TableSort>(DEFAULT_TABLE_SORT);
@@ -921,10 +936,39 @@ export function ImoveisPage({
       .catch(() => setMatchAlerts([]));
   }, [embedded]);
 
+  const loadCaptacaoImoveis = useCallback(async () => {
+    if (embedded) {
+      setCaptacaoImoveis([]);
+      return;
+    }
+    try {
+      setCaptacaoImoveis(
+        await fetchCaptacaoImoveis(
+          proprietarioId ? { proprietarioId } : undefined,
+        ),
+      );
+    } catch {
+      setCaptacaoImoveis([]);
+    }
+  }, [embedded, proprietarioId]);
+
   const loadItems = useCallback(async () => {
     setLoading(true);
     try {
-      setItems(await fetchEmpreendimentos({ ativo: true }));
+      const [lancamentos, estoque] = await Promise.all([
+        fetchEmpreendimentos({ ativo: true }),
+        loadCaptacaoImoveis().then(() =>
+          embedded
+            ? ([] as VendaUsado[])
+            : fetchVendasUsado().catch(() => [] as VendaUsado[]),
+        ),
+      ]);
+      setItems(lancamentos);
+      setEstoqueUsados(
+        estoque.filter(
+          (item) => item.status === "disponivel" || item.status === "reservado",
+        ),
+      );
     } catch (err) {
       if (!(err instanceof ApiError && err.status >= 500)) {
         toast.error(
@@ -936,7 +980,7 @@ export function ImoveisPage({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadCaptacaoImoveis]);
 
   useEffect(() => {
     void loadItems();
@@ -1682,15 +1726,12 @@ export function ImoveisPage({
   );
 
   const sorted = useMemo(() => {
+    if (origemCatalogo === "captacoes") return [];
     const base =
-      origemCatalogo === "captacoes"
-        ? filtered.filter((item) => veioDaCaptacao(item))
-        : origemCatalogo === "orulo"
+      origemCatalogo === "orulo"
         ? filtered.filter((item) => item.oruloBuildingId != null)
         : origemCatalogo === "lancamentos"
-          ? filtered.filter(
-              (item) => item.oruloBuildingId == null && !veioDaCaptacao(item),
-            )
+          ? filtered.filter((item) => item.oruloBuildingId == null)
           : filtered;
     return sortByTableOrder(
       base,
@@ -1703,12 +1744,12 @@ export function ImoveisPage({
 
   const kpiImoveis = useMemo(
     () => ({
-      total: items.length,
-      empreendimentos: items.filter((item) => !veioDaCaptacao(item)).length,
+      total: items.length + captacaoImoveis.length + estoqueUsados.length,
+      empreendimentos: items.length,
       litoral: items.filter((item) => empreendimentoHasLitoral(item)).length,
       matches: items.filter((item) => (item.matchTotal ?? 0) > 0).length,
     }),
-    [items],
+    [captacaoImoveis, estoqueUsados.length, items],
   );
 
   const captacaoFiltered = useMemo(() => {
@@ -1882,7 +1923,7 @@ export function ImoveisPage({
           <div>
             <h2 className="text-base font-semibold">Cadastro de imóveis</h2>
             <p className="text-sm text-muted-foreground">
-              Imóveis desta imobiliária.
+              Lançamentos desta imobiliária.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1904,7 +1945,7 @@ export function ImoveisPage({
       ) : (
         <PageHeader
           title="Imóveis"
-          description="Um só catálogo. A captação entra aqui quando o imóvel é captado."
+          description="Cadastre lançamentos e unidades de captação/usados."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {gerarPdfButton}
@@ -2262,7 +2303,7 @@ export function ImoveisPage({
           <CardContent className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
             <Building2 className="w-8 h-8 opacity-40" />
             <p className="text-center max-w-sm">
-              {items.length === 0
+              {items.length === 0 && captacaoImoveis.length === 0 && estoqueUsados.length === 0
                 ? canCreate
                   ? "Nenhum imóvel no catálogo. Use “Novo imóvel” para começar."
                   : "Nenhum imóvel no catálogo ainda."
