@@ -34,6 +34,7 @@ const ROLE_ROUTES: Record<Role, readonly string[]> = {
     "/tenants",
     "/integracoes",
     "/prospeccao",
+    "/crm-comercial",
     "/billing",
     "/financeiro/visao-geral",
     "/financeiro/clientes-fornecedores",
@@ -267,6 +268,7 @@ export function canAccessRoute(
     if (path === "/tenants" || path.startsWith("/tenants/")) return true;
     if (path === "/integracoes" || path.startsWith("/integracoes/")) return true;
     if (path === "/prospeccao" || path.startsWith("/prospeccao/")) return true;
+    if (path === "/crm-comercial" || path.startsWith("/crm-comercial/")) return true;
     if (path === "/billing" || path.startsWith("/billing/")) return true;
     if (path === "/financeiro" || path.startsWith("/financeiro/")) return true;
     return false;

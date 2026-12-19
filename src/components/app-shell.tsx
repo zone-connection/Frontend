@@ -420,6 +420,21 @@ const NAV_SECTIONS: NavSection[] = [
   }),
   leafSection("conta", { to: "/novidades", label: "Novidades", icon: Sparkles }),
   {
+    id: "comercial",
+    grupo: "comercial",
+    label: "Comercial",
+    icon: Target,
+    platformOnly: true,
+    items: [
+      { to: "/crm-comercial", label: "Visão geral", icon: LayoutDashboard, exact: true },
+      { to: "/crm-comercial/imobiliarias", label: "Imobiliárias", icon: Building2 },
+      { to: "/crm-comercial/funil", label: "Funil comercial", icon: Kanban },
+      { to: "/crm-comercial/atividades", label: "Atividades", icon: Calendar },
+      { to: "/crm-comercial/metas", label: "Metas", icon: Goal },
+      { to: "/crm-comercial/configuracoes", label: "Configurações", icon: Settings },
+    ],
+  },
+  {
     id: "plataforma",
     grupo: "plataforma",
     label: "Plataforma",
@@ -429,7 +444,6 @@ const NAV_SECTIONS: NavSection[] = [
       { to: "/tenants", label: "Clientes", icon: Building2 },
       { to: "/billing", label: "Billing", icon: Receipt },
       { to: "/integracoes", label: "Integrações", icon: Plug },
-      { to: "/prospeccao", label: "Prospecção", icon: Target },
       { to: "/onboarding", label: "Implantação", icon: ClipboardList },
       { to: "/suporte", label: "Suporte", icon: Headset },
       { to: "/melhorias", label: "Melhorias", icon: Lightbulb },
@@ -962,6 +976,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return NAV_SECTIONS.filter(
         (section) =>
           section.id === "financeiro" ||
+          section.id === "comercial" ||
           section.id === "plataforma" ||
           section.id === "conta",
       )
@@ -971,10 +986,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             (item) =>
               !isNavGroup(item) &&
               (section.id === "financeiro" ||
+                section.id === "comercial" ||
                 item.to === "/tenants" ||
                 item.to === "/billing" ||
                 item.to === "/integracoes" ||
-                item.to === "/prospeccao" ||
                 item.to === "/perfil"),
           ),
         }))
@@ -1540,6 +1555,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       "relatorios",
       "financeiro",
       "treinamento",
+      "comercial",
       "conta",
       "plataforma",
     ];
