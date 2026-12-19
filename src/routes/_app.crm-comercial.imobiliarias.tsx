@@ -1,10 +1,15 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { Building2, Flame, PhoneOff, UserRoundX, UserX, CalendarClock, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { CrmKpi } from "@/components/crm-comercial-kpi";
 import { FILTRO_CAMPO, FiltrosPainel } from "@/components/filtros-painel";
+import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
+import { SkeletonTableRows } from "@/components/skeletons";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,7 +35,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TablePager } from "@/components/table-pager";
+import { funnelStageHeaderClass, funnelStageHeaderStyle, STATUS_CHIP_CLASS } from "@/lib/catalog-colors";
 import { FILTER_CONTROL, FILTER_NATIVE, FILTER_SEARCH_ICON, TABLE_LUX, TABLE_SHELL } from "@/lib/filter-bar";
+import { prioridadeBadgeClass } from "@/lib/crm-types";
 import { ApiError } from "@/lib/api";
 import {
   createEmpresa,
@@ -49,8 +56,16 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/crm-comercial/imobiliarias")({
-  component: Page,
+  component: ImobiliariasRoute,
 });
+
+function ImobiliariasRoute() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (pathname !== "/crm-comercial/imobiliarias" && pathname !== "/crm-comercial/imobiliarias/") {
+    return <Outlet />;
+  }
+  return <Page />;
+}
 
 const emptyForm = {
   nome: "",
@@ -69,6 +84,7 @@ const emptyForm = {
 };
 
 function Page() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<CompanyListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -215,59 +231,136 @@ function Page() {
         </FiltrosPainel>
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className={TABLE_SHELL}>
-        <Table className={TABLE_LUX}>
+      <Card className={cn("min-w-0", TABLE_SHELL)}>
+        <Table
+          containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
+          className={cn("w-full min-w-208 table-fixed", TABLE_LUX)}
+        >
           <TableHeader>
             <TableRow>
-              <TableHead>Imobiliária</TableHead>
-              <TableHead>Cidade</TableHead>
-              <TableHead>Sistema</TableHead>
-              <TableHead>Potencial</TableHead>
-              <TableHead>Etapa</TableHead>
-              <TableHead>Decisor</TableHead>
+              <TableHead className="w-[28%]">Imobiliária</TableHead>
+              <TableHead className="w-[14%]">Cidade</TableHead>
+              <TableHead className="w-[14%]">Sistema</TableHead>
+              <TableHead className="w-24">Potencial</TableHead>
+              <TableHead className="w-40">Etapa</TableHead>
+              <TableHead className="w-36">Decisor</TableHead>
               <TableHead>Próxima ação</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={7}>Carregando…</TableCell>
-              </TableRow>
+            {loading && items.length === 0 ? (
+              <SkeletonTableRows rows={8} cols={7} />
             ) : items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7}>Nenhuma imobiliária cadastrada.</TableCell>
+                <TableCell colSpan={7} className="h-24 text-center text-sm text-muted-foreground">
+                  Nenhuma imobiliária encontrada com esses filtros.
+                </TableCell>
               </TableRow>
             ) : (
-              items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell>
-                    <Link
-                      to="/crm-comercial/imobiliarias/$id"
-                      params={{ id: item.id }}
-                      className="font-medium text-[#079ED4] hover:underline"
-                    >
-                      {item.nome}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    {[item.cidade, item.estado].filter(Boolean).join("/") || "—"}
-                  </TableCell>
-                  <TableCell>{item.sistemaAtual || "—"}</TableCell>
-                  <TableCell>{POTENCIAL_LABEL[item.potencial]}</TableCell>
-                  <TableCell>{item.oportunidade?.stage.nome ?? "—"}</TableCell>
-                  <TableCell>{item.temDecisor ? "Identificado" : "Não identificado"}</TableCell>
-                  <TableCell>
-                    {item.proximaAtividade
-                      ? item.proximaAtividade.titulo
-                      : item.oportunidade?.semProximaAcao || "—"}
-                  </TableCell>
-                </TableRow>
-              ))
+              items.map((item) => {
+                const cidade = [item.cidade, item.estado].filter(Boolean).join("/");
+                const proxima = item.proximaAtividade?.titulo || item.oportunidade?.semProximaAcao || "";
+                const stage = item.oportunidade?.stage;
+                return (
+                  <TableRow
+                    key={item.id}
+                    className="group cursor-pointer hover:bg-muted/40"
+                    onClick={() =>
+                      void navigate({
+                        to: "/crm-comercial/imobiliarias/$id",
+                        params: { id: item.id },
+                      })
+                    }
+                  >
+                    <TableCell>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Avatar className="h-8 w-8">
+                          <AvatarFallback
+                            className={cn("text-[10px] text-white", lostLeadAvatarClass(item.nome))}
+                          >
+                            {item.nome
+                              .split(" ")
+                              .map((part) => part[0])
+                              .slice(0, 2)
+                              .join("")}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <div className="table-person-name truncate text-sm leading-snug">{item.nome}</div>
+                          <div className="truncate text-[10px] text-muted-foreground">
+                            {item.cnpj || item.source?.nome || "Sem CNPJ"}
+                          </div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="truncate text-sm">
+                      {cidade || <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell className="truncate" title={item.sistemaAtual || undefined}>
+                      {item.sistemaAtual ? (
+                        <span
+                          className={cn(
+                            "inline-flex max-w-36 items-center rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                            sistemaChipClass(item.sistemaAtual),
+                          )}
+                        >
+                          <span className="truncate">{item.sistemaAtual}</span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        className={cn(
+                          prioridadeBadgeClass(potencialPrioridade(item.potencial)),
+                          "h-6! w-auto! max-w-36 justify-center rounded-full px-2.5",
+                        )}
+                      >
+                        {POTENCIAL_LABEL[item.potencial]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {stage ? (
+                        <Badge
+                          className={cn(
+                            funnelStageHeaderClass(stage.cor),
+                            "h-6! w-auto! max-w-36 justify-center rounded-full border-transparent px-2.5 text-white shadow-none hover:brightness-110",
+                          )}
+                          style={funnelStageHeaderStyle(stage.cor)}
+                          title={stage.nome}
+                        >
+                          {stage.nome}
+                        </Badge>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          STATUS_CHIP_CLASS,
+                          "h-6! w-auto! max-w-40 justify-center rounded-full px-2.5",
+                          item.temDecisor
+                            ? "border-transparent bg-emerald-100 text-emerald-800 hover:bg-emerald-100"
+                            : "border-transparent bg-slate-100 text-slate-600 hover:bg-slate-100",
+                        )}
+                      >
+                        {item.temDecisor ? "Identificado" : "Não identificado"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="truncate text-sm" title={proxima || undefined}>
+                      {proxima || <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
         <TablePager page={page} totalPages={totalPages} total={total} onPageChange={setPage} />
-      </div>
+      </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -360,6 +453,29 @@ function Page() {
       </Dialog>
     </div>
   );
+}
+
+const SISTEMA_CHIP = [
+  "bg-[#F04464] text-white",
+  "bg-[#12B76A] text-white",
+  "bg-[#F79009] text-white",
+  "bg-[#2E90FA] text-white",
+  "bg-[#875BF7] text-white",
+  "bg-[#EE46BC] text-white",
+  "bg-[#0E9384] text-white",
+  "bg-[#EF6820] text-white",
+];
+
+function sistemaChipClass(sistema: string) {
+  let n = 0;
+  for (const ch of sistema) n = (n + ch.charCodeAt(0)) % SISTEMA_CHIP.length;
+  return SISTEMA_CHIP[n];
+}
+
+function potencialPrioridade(potencial: Potencial) {
+  if (potencial === "alto") return "Alta" as const;
+  if (potencial === "medio") return "Média" as const;
+  return "Baixa" as const;
 }
 
 function FiltroSelect({

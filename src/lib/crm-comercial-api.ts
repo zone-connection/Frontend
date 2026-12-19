@@ -1,4 +1,14 @@
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
+import { crmComercialMockAtivo, mockCrm } from "@/lib/crm-comercial-mock";
+
+async function localOr<T>(mock: () => T, real: () => Promise<T>): Promise<T> {
+  if (!crmComercialMockAtivo()) return real();
+  try {
+    return mock();
+  } catch (err) {
+    throw new ApiError(err instanceof Error ? err.message : "Não foi possível usar o exemplo local.", 404);
+  }
+}
 
 export type Potencial = "baixo" | "medio" | "alto";
 export type StageKind = "aberto" | "convertido" | "perdido";
@@ -82,6 +92,7 @@ export type CompanyListItem = {
 };
 
 export type CompanyDetail = CompanyListItem & {
+  createdAt?: string;
   site: string;
   instagram: string;
   observacoes: string;
@@ -145,6 +156,8 @@ export type Funil = {
         estado: string;
         potencial: Potencial;
         contatoPrincipal: string;
+        telefone: string;
+        whatsapp: string;
         responsavel: { id: string; name: string } | null;
         ultimoContatoEm: string | null;
         proximaAtividade: Activity | null;
@@ -204,10 +217,12 @@ function qs(params: Record<string, string | number | undefined>) {
   return text ? `?${text}` : "";
 }
 
-export const fetchCatalogos = () => apiFetch<Catalogos>("/crm-comercial/catalogos");
-export const fetchResponsaveis = () => apiFetch<Responsavel[]>("/crm-comercial/responsaveis");
+export const fetchCatalogos = () =>
+  localOr(() => mockCrm.catalogos(), () => apiFetch<Catalogos>("/crm-comercial/catalogos"));
+export const fetchResponsaveis = () =>
+  localOr(() => mockCrm.responsaveis(), () => apiFetch<Responsavel[]>("/crm-comercial/responsaveis"));
 export const fetchDashboard = (de?: string, ate?: string) =>
-  apiFetch<Dashboard>(`/crm-comercial/dashboard${qs({ de, ate })}`);
+  localOr(() => mockCrm.dashboard(), () => apiFetch<Dashboard>(`/crm-comercial/dashboard${qs({ de, ate })}`));
 export type EmpresasResumo = {
   total: number;
   potencialAlto: number;
@@ -224,48 +239,51 @@ export type AtividadesResumo = {
   concluidas: number;
 };
 
-export const fetchEmpresasResumo = () => apiFetch<EmpresasResumo>("/crm-comercial/empresas/resumo");
-export const fetchAtividadesResumo = () => apiFetch<AtividadesResumo>("/crm-comercial/atividades/resumo");
+export const fetchEmpresasResumo = () =>
+  localOr(() => mockCrm.empresasResumo(), () => apiFetch<EmpresasResumo>("/crm-comercial/empresas/resumo"));
+export const fetchAtividadesResumo = () =>
+  localOr(() => mockCrm.atividadesResumo(), () => apiFetch<AtividadesResumo>("/crm-comercial/atividades/resumo"));
 export const fetchEmpresas = (params: Record<string, string | number | undefined>) =>
-  apiFetch<PageResult<CompanyListItem>>(`/crm-comercial/empresas${qs(params)}`);
-export const fetchEmpresa = (id: string) => apiFetch<CompanyDetail>(`/crm-comercial/empresas/${id}`);
+  localOr(() => mockCrm.empresas(params), () => apiFetch<PageResult<CompanyListItem>>(`/crm-comercial/empresas${qs(params)}`));
+export const fetchEmpresa = (id: string) =>
+  localOr(() => mockCrm.empresa(id), () => apiFetch<CompanyDetail>(`/crm-comercial/empresas/${id}`));
 export const createEmpresa = (body: Record<string, unknown>) =>
-  apiFetch<CompanyDetail>("/crm-comercial/empresas", { method: "POST", body });
+  localOr(() => mockCrm.createEmpresa(body), () => apiFetch<CompanyDetail>("/crm-comercial/empresas", { method: "POST", body }));
 export const updateEmpresa = (id: string, body: Record<string, unknown>) =>
-  apiFetch<CompanyDetail>(`/crm-comercial/empresas/${id}`, { method: "PATCH", body });
+  localOr(() => mockCrm.updateEmpresa(id, body), () => apiFetch<CompanyDetail>(`/crm-comercial/empresas/${id}`, { method: "PATCH", body }));
 export const deleteEmpresa = (id: string) =>
-  apiFetch<{ ok: boolean }>(`/crm-comercial/empresas/${id}`, { method: "DELETE" });
+  localOr(() => mockCrm.deleteEmpresa(id), () => apiFetch<{ ok: boolean }>(`/crm-comercial/empresas/${id}`, { method: "DELETE" }));
 export const createContato = (companyId: string, body: Record<string, unknown>) =>
-  apiFetch<Contact>(`/crm-comercial/empresas/${companyId}/contatos`, { method: "POST", body });
+  localOr(() => mockCrm.createContato(companyId, body), () => apiFetch<Contact>(`/crm-comercial/empresas/${companyId}/contatos`, { method: "POST", body }));
 export const updateContato = (id: string, body: Record<string, unknown>) =>
-  apiFetch<Contact>(`/crm-comercial/contatos/${id}`, { method: "PATCH", body });
+  localOr(() => mockCrm.updateContato(id, body), () => apiFetch<Contact>(`/crm-comercial/contatos/${id}`, { method: "PATCH", body }));
 export const deleteContato = (id: string) =>
-  apiFetch<{ ok: boolean }>(`/crm-comercial/contatos/${id}`, { method: "DELETE" });
+  localOr(() => mockCrm.deleteContato(id), () => apiFetch<{ ok: boolean }>(`/crm-comercial/contatos/${id}`, { method: "DELETE" }));
 export const createInteracao = (companyId: string, body: Record<string, unknown>) =>
-  apiFetch(`/crm-comercial/empresas/${companyId}/interacoes`, { method: "POST", body });
+  localOr(() => mockCrm.createInteracao(companyId, body), () => apiFetch(`/crm-comercial/empresas/${companyId}/interacoes`, { method: "POST", body }));
 export const createObjecao = (companyId: string, body: Record<string, unknown>) =>
-  apiFetch(`/crm-comercial/empresas/${companyId}/objecoes`, { method: "POST", body });
-export const fetchFunil = () => apiFetch<Funil>("/crm-comercial/funil");
+  localOr(() => mockCrm.createObjecao(companyId, body), () => apiFetch(`/crm-comercial/empresas/${companyId}/objecoes`, { method: "POST", body }));
+export const fetchFunil = () => localOr(() => mockCrm.funil(), () => apiFetch<Funil>("/crm-comercial/funil"));
 export const moveOportunidade = (id: string, body: Record<string, unknown>) =>
-  apiFetch<CompanyDetail>(`/crm-comercial/oportunidades/${id}/etapa`, { method: "PATCH", body });
+  localOr(() => mockCrm.move(id, body), () => apiFetch<CompanyDetail>(`/crm-comercial/oportunidades/${id}/etapa`, { method: "PATCH", body }));
 export const fetchAtividades = (params: Record<string, string | number | undefined>) =>
-  apiFetch<PageResult<Activity>>(`/crm-comercial/atividades${qs(params)}`);
+  localOr(() => mockCrm.atividades(params), () => apiFetch<PageResult<Activity>>(`/crm-comercial/atividades${qs(params)}`));
 export const createAtividade = (body: Record<string, unknown>) =>
-  apiFetch<Activity>("/crm-comercial/atividades", { method: "POST", body });
+  localOr(() => mockCrm.createAtividade(body), () => apiFetch<Activity>("/crm-comercial/atividades", { method: "POST", body }));
 export const updateAtividade = (id: string, body: Record<string, unknown>) =>
-  apiFetch<Activity>(`/crm-comercial/atividades/${id}`, { method: "PATCH", body });
+  localOr(() => mockCrm.updateAtividade(id, body), () => apiFetch<Activity>(`/crm-comercial/atividades/${id}`, { method: "PATCH", body }));
 export const concluirAtividade = (id: string) =>
-  apiFetch(`/crm-comercial/atividades/${id}/concluir`, { method: "POST" });
+  localOr(() => mockCrm.setActivityStatus(id, "concluida"), () => apiFetch(`/crm-comercial/atividades/${id}/concluir`, { method: "POST" }));
 export const cancelarAtividade = (id: string) =>
-  apiFetch(`/crm-comercial/atividades/${id}/cancelar`, { method: "POST" });
+  localOr(() => mockCrm.setActivityStatus(id, "cancelada"), () => apiFetch(`/crm-comercial/atividades/${id}/cancelar`, { method: "POST" }));
 export const fetchMeta = (periodo: string) =>
-  apiFetch<GoalView>(`/crm-comercial/metas${qs({ periodo })}`);
+  localOr(() => mockCrm.meta(periodo), () => apiFetch<GoalView>(`/crm-comercial/metas${qs({ periodo })}`));
 export const saveMeta = (body: Record<string, unknown>) =>
-  apiFetch("/crm-comercial/metas", { method: "PUT", body });
+  localOr(() => mockCrm.saveMeta(body), () => apiFetch("/crm-comercial/metas", { method: "PUT", body }));
 export const createCatalogItem = (path: string, body: Record<string, unknown>) =>
-  apiFetch(`/crm-comercial/catalogos/${path}`, { method: "POST", body });
+  localOr(() => mockCrm.createCatalogItem(path, body), () => apiFetch(`/crm-comercial/catalogos/${path}`, { method: "POST", body }));
 export const updateCatalogItem = (path: string, id: string, body: Record<string, unknown>) =>
-  apiFetch(`/crm-comercial/catalogos/${path}/${id}`, { method: "PATCH", body });
+  localOr(() => mockCrm.updateCatalogItem(path, id, body), () => apiFetch(`/crm-comercial/catalogos/${path}/${id}`, { method: "PATCH", body }));
 
 export function formatDate(value?: string | null) {
   if (!value) return "—";
