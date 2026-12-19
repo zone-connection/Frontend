@@ -230,6 +230,7 @@ export type EmpresasResumo = {
   semProxima: number;
   naoContatadas: number;
   semRetorno: number;
+  perdidas: number;
 };
 
 export type AtividadesResumo = {

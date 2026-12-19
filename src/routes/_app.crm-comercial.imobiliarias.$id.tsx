@@ -8,6 +8,7 @@ import {
   Clock,
   Mail,
   MapPin,
+  Pencil,
   Phone,
   Trash2,
   UserRound,
@@ -26,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FILTER_NATIVE } from "@/lib/filter-bar";
+import { UFS_BRASIL } from "@/lib/ufs";
 import { ApiError } from "@/lib/api";
 import { getWhatsAppUrl } from "@/lib/env";
 import { phoneDigits, whatsAppDigits } from "@/lib/phone";
@@ -38,6 +40,7 @@ import {
   deleteEmpresa,
   fetchCatalogos,
   fetchEmpresa,
+  fetchResponsaveis,
   formatDateTime,
   INTERACAO_LABEL,
   moveOportunidade,
@@ -48,6 +51,7 @@ import {
   type CompanyDetail,
   type Contact,
   type Potencial,
+  type Responsavel,
 } from "@/lib/crm-comercial-api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -82,6 +86,25 @@ function Page() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Dados");
   const [perdaOpen, setPerdaOpen] = useState(false);
   const [lossReasonId, setLossReasonId] = useState("");
+  const [lossNote, setLossNote] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
+  const [excluirOpen, setExcluirOpen] = useState(false);
+  const [responsaveis, setResponsaveis] = useState<Responsavel[]>([]);
+  const [editForm, setEditForm] = useState({
+    nome: "",
+    cnpj: "",
+    cidade: "",
+    estado: "",
+    whatsapp: "",
+    instagram: "",
+    qtdCorretores: "",
+    sistemaAtual: "",
+    sourceId: "",
+    responsavelId: "",
+    potencial: "medio" as Potencial,
+    interesse: "medio" as Potencial,
+    observacoes: "",
+  });
   const [contact, setContact] = useState({
     nome: "",
     cargo: "",
@@ -103,9 +126,10 @@ function Page() {
 
   async function load() {
     try {
-      const [detail, cats] = await Promise.all([fetchEmpresa(id), fetchCatalogos()]);
+      const [detail, cats, people] = await Promise.all([fetchEmpresa(id), fetchCatalogos(), fetchResponsaveis()]);
       setCompany(detail);
       setCatalogos(cats);
+      setResponsaveis(people);
       setError("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Não foi possível abrir a imobiliária.");
@@ -154,10 +178,15 @@ function Page() {
       await moveOportunidade(company.oportunidade.id, {
         stageId,
         lossReasonId: target?.kind === "perdido" ? reasonId || null : null,
+        lossNote: target?.kind === "perdido" ? lossNote.trim() : "",
         semProximaAcao: company.oportunidade.semProximaAcao,
       });
-      toast.success(target?.kind === "perdido" ? "Imobiliária marcada como perdida." : "Etapa atualizada.");
+      toast.success(target?.kind === "perdido" ? `${company.nome} saiu da lista e do funil.` : "Etapa atualizada.");
       setPerdaOpen(false);
+      if (target?.kind === "perdido") {
+        void navigate({ to: "/crm-comercial/imobiliarias" });
+        return;
+      }
       await load();
     } catch (err) {
       if (err instanceof ApiError && err.message.includes("próxima atividade")) {
@@ -269,8 +298,44 @@ function Page() {
     }
   }
 
+  function abrirEdicao() {
+    if (!company) return;
+    setEditForm({
+      nome: company.nome,
+      cnpj: company.cnpj ?? "",
+      cidade: company.cidade,
+      estado: company.estado,
+      whatsapp: company.contatos.find((item) => item.principal)?.whatsapp || company.contatos[0]?.whatsapp || "",
+      instagram: company.instagram,
+      qtdCorretores: company.qtdCorretores?.toString() ?? "",
+      sistemaAtual: company.sistemaAtual,
+      sourceId: company.source?.id ?? "",
+      responsavelId: company.oportunidade?.responsavel?.id ?? "",
+      potencial: company.potencial,
+      interesse: company.interesse,
+      observacoes: company.observacoes,
+    });
+    setEditOpen(true);
+  }
+
+  async function salvarEdicao(event: FormEvent) {
+    event.preventDefault();
+    try {
+      await updateEmpresa(id, {
+        ...editForm,
+        qtdCorretores: editForm.qtdCorretores ? Number(editForm.qtdCorretores) : null,
+        sourceId: editForm.sourceId || null,
+        responsavelId: editForm.responsavelId || null,
+      });
+      toast.success("Imobiliária atualizada.");
+      setEditOpen(false);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível salvar.");
+    }
+  }
+
   async function removeCompany() {
-    if (!window.confirm("Excluir esta imobiliária e o histórico comercial dela?")) return;
     try {
       await deleteEmpresa(id);
       toast.success("Imobiliária excluída.");
@@ -359,6 +424,9 @@ function Page() {
               className="bg-[#25D366] hover:bg-[#1ebe5d]"
             >
               <FaWhatsapp /> WhatsApp
+            </Button>
+            <Button type="button" variant="outline" onClick={abrirEdicao}>
+              <Pencil /> Editar
             </Button>
             {company.oportunidade?.stage.kind !== "perdido" ? (
               <Button type="button" variant="destructive" onClick={() => setPerdaOpen(true)}>
@@ -531,7 +599,12 @@ function Page() {
               <Data label="CNPJ" value={company.cnpj || "—"} editValue={company.cnpj || ""} onSave={(value) => saveField("cnpj", value)} />
               <Data label="Cidade" value={company.cidade || "—"} editValue={company.cidade} onSave={(value) => saveField("cidade", value)} />
               <Data label="Estado" value={company.estado || "—"} editValue={company.estado} onSave={(value) => saveField("estado", value)} />
-              <Data label="Site" value={company.site || "—"} editValue={company.site} onSave={(value) => saveField("site", value)} />
+              <Data
+                label="WhatsApp"
+                value={company.contatos.find((item) => item.principal)?.whatsapp || company.contatos[0]?.whatsapp || "—"}
+                editValue={company.contatos.find((item) => item.principal)?.whatsapp || company.contatos[0]?.whatsapp || ""}
+                onSave={(value) => saveField("whatsapp", value)}
+              />
               <Data label="Instagram" value={company.instagram || "—"} editValue={company.instagram} onSave={(value) => saveField("instagram", value)} />
               <Data label="Corretores" value={company.qtdCorretores?.toString() || "—"} editValue={company.qtdCorretores?.toString() || ""} onSave={(value) => saveField("qtdCorretores", value)} />
               <Data label="Sistema atual" value={company.sistemaAtual || "—"} editValue={company.sistemaAtual} onSave={(value) => saveField("sistemaAtual", value)} />
@@ -743,7 +816,8 @@ function Page() {
               <QuickAction label="Adicionar contato" onClick={() => setTab("Contatos")} />
               <QuickAction label="Registrar interação" onClick={() => setTab("Histórico")} />
               <QuickAction label="Registrar objeção" onClick={() => setTab("Objeções")} />
-              <QuickAction label="Excluir imobiliária" onClick={() => void removeCompany()} />
+              <QuickAction label="Editar cadastro" onClick={abrirEdicao} />
+              <QuickAction label="Excluir imobiliária" onClick={() => setExcluirOpen(true)} />
             </ul>
           </section>
           <section className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm">
@@ -774,17 +848,128 @@ function Page() {
                 </option>
               ))}
             </select>
+            {catalogos?.lossReasons.find((item) => item.id === lossReasonId)?.nome === "Outro motivo" ? (
+              <Textarea placeholder="Descreva o motivo" value={lossNote} onChange={(e) => setLossNote(e.target.value)} />
+            ) : null}
           </div>
           <Button
             type="button"
             disabled={!lossReasonId}
             onClick={() => {
+              const motivo = catalogos?.lossReasons.find((item) => item.id === lossReasonId);
+              if (motivo?.nome === "Outro motivo" && !lossNote.trim()) {
+                toast.error("Descreva o motivo da perda.");
+                return;
+              }
               const lost = catalogos?.stages.find((item) => item.kind === "perdido");
               if (lost) void moveTo(lost.id, lossReasonId);
             }}
           >
             Confirmar perda
           </Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Editar imobiliária</DialogTitle>
+          </DialogHeader>
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={salvarEdicao}>
+            <div>
+              <Label>Nome</Label>
+              <Input required value={editForm.nome} onChange={(e) => setEditForm({ ...editForm, nome: e.target.value })} />
+            </div>
+            <div>
+              <Label>CNPJ</Label>
+              <Input value={editForm.cnpj} onChange={(e) => setEditForm({ ...editForm, cnpj: e.target.value })} />
+            </div>
+            <div>
+              <Label>Cidade</Label>
+              <Input value={editForm.cidade} onChange={(e) => setEditForm({ ...editForm, cidade: e.target.value })} />
+            </div>
+            <div>
+              <Label>Estado</Label>
+              <select className={FILTER_NATIVE} value={editForm.estado} onChange={(e) => setEditForm({ ...editForm, estado: e.target.value })}>
+                <option value="">Selecione</option>
+                {UFS_BRASIL.map((uf) => (
+                  <option key={uf} value={uf}>{uf}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label>WhatsApp</Label>
+              <Input value={editForm.whatsapp} onChange={(e) => setEditForm({ ...editForm, whatsapp: e.target.value })} />
+            </div>
+            <div>
+              <Label>Instagram</Label>
+              <Input value={editForm.instagram} onChange={(e) => setEditForm({ ...editForm, instagram: e.target.value })} />
+            </div>
+            <div>
+              <Label>Corretores</Label>
+              <Input value={editForm.qtdCorretores} onChange={(e) => setEditForm({ ...editForm, qtdCorretores: e.target.value })} />
+            </div>
+            <div>
+              <Label>Sistema atual</Label>
+              <Input value={editForm.sistemaAtual} onChange={(e) => setEditForm({ ...editForm, sistemaAtual: e.target.value })} />
+            </div>
+            <div>
+              <Label>Origem</Label>
+              <select className={FILTER_NATIVE} value={editForm.sourceId} onChange={(e) => setEditForm({ ...editForm, sourceId: e.target.value })}>
+                <option value="">Sem origem</option>
+                {catalogos?.sources.filter((item) => item.ativo).map((item) => (
+                  <option key={item.id} value={item.id}>{item.nome}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label>Responsável</Label>
+              <select className={FILTER_NATIVE} value={editForm.responsavelId} onChange={(e) => setEditForm({ ...editForm, responsavelId: e.target.value })}>
+                <option value="">Eu</option>
+                {responsaveis.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label>Potencial</Label>
+              <select className={FILTER_NATIVE} value={editForm.potencial} onChange={(e) => setEditForm({ ...editForm, potencial: e.target.value as Potencial })}>
+                <option value="baixo">Baixo</option>
+                <option value="medio">Médio</option>
+                <option value="alto">Alto</option>
+              </select>
+            </div>
+            <div>
+              <Label>Interesse</Label>
+              <select className={FILTER_NATIVE} value={editForm.interesse} onChange={(e) => setEditForm({ ...editForm, interesse: e.target.value as Potencial })}>
+                <option value="baixo">Baixo</option>
+                <option value="medio">Médio</option>
+                <option value="alto">Alto</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <Label>Observações</Label>
+              <Textarea value={editForm.observacoes} onChange={(e) => setEditForm({ ...editForm, observacoes: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2 flex justify-end">
+              <Button type="submit">Salvar</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={excluirOpen} onOpenChange={setExcluirOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Excluir imobiliária?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {company.nome} será apagada da lista, do funil e do histórico comercial. Esta ação não pode ser desfeita.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setExcluirOpen(false)}>Cancelar</Button>
+            <Button type="button" variant="destructive" onClick={() => void removeCompany()}>Excluir</Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

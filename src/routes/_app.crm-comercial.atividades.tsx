@@ -1,12 +1,11 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+﻿import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft,
   Building2,
   CalendarCheck,
+  Check,
   CalendarClock,
   CalendarDays,
-  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -20,14 +19,11 @@ import {
   Phone,
   Plus,
   Presentation,
-  Save,
   Search,
   Trash2,
   TriangleAlert,
-  Type,
-  UserRound,
-  X,
 } from "lucide-react";
+import { AtividadeForm, atividadeFormVazio, type AtividadeFormMode, type AtividadeFormState } from "@/components/crm-comercial-atividade-form";
 import { CrmKpi } from "@/components/crm-comercial-kpi";
 import { FILTRO_CAMPO, FiltrosPainel } from "@/components/filtros-painel";
 import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
@@ -57,7 +53,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
 import { FILTER_CONTROL, FILTER_SEARCH_ICON, TABLE_LUX, TABLE_SHELL } from "@/lib/filter-bar";
 import { ApiError } from "@/lib/api";
 import {
@@ -85,33 +80,7 @@ export const Route = createFileRoute("/_app/crm-comercial/atividades")({
 
 const PAGE_SIZE = 8;
 
-const selectClass =
-  "h-11 w-full rounded-xl border border-slate-200 bg-white pl-4 pr-10 text-sm text-[#16324A] shadow-none dark:border-white/15 dark:bg-[#1c2430] dark:text-[#f8fafc]";
-
 type Vista = "todas" | "pendentes" | "atrasadas" | "concluidas";
-type DialogMode = "nova" | "editar" | "reagendar";
-
-type AtividadeFormState = {
-  companyId: string;
-  typeId: string;
-  titulo: string;
-  descricao: string;
-  data: string;
-  horario: string;
-  responsavelId: string;
-};
-
-function formVazio(): AtividadeFormState {
-  return {
-    companyId: "",
-    typeId: "",
-    titulo: "",
-    descricao: "",
-    data: hojeIso(),
-    horario: "10:00",
-    responsavelId: "",
-  };
-}
 
 function formDaAtividade(item: Activity): AtividadeFormState {
   return {
@@ -143,8 +112,8 @@ function Page() {
   const [responsaveis, setResponsaveis] = useState<Responsavel[]>([]);
   const [formAberto, setFormAberto] = useState(false);
   const [editing, setEditing] = useState<Activity | null>(null);
-  const [dialogMode, setDialogMode] = useState<DialogMode>("nova");
-  const [form, setForm] = useState<AtividadeFormState>(formVazio);
+  const [dialogMode, setDialogMode] = useState<AtividadeFormMode>("nova");
+  const [form, setForm] = useState<AtividadeFormState>(atividadeFormVazio);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -199,10 +168,10 @@ function Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, q, vista, somenteHoje, typeId, responsavelId, de, ate]);
 
-  function openDialog(mode: DialogMode, item: Activity | null = null) {
+  function openDialog(mode: AtividadeFormMode, item: Activity | null = null) {
     setDialogMode(mode);
     setEditing(item);
-    setForm(item ? formDaAtividade(item) : formVazio());
+    setForm(item ? formDaAtividade(item) : atividadeFormVazio());
     setFormAberto(true);
   }
 
@@ -626,195 +595,6 @@ function Page() {
       </div>
 
     </div>
-  );
-}
-
-function AtividadeForm({
-  mode,
-  form,
-  empresas,
-  tipos,
-  responsaveis,
-  onChange,
-  onBack,
-  onSave,
-}: {
-  mode: DialogMode;
-  form: AtividadeFormState;
-  empresas: CompanyListItem[];
-  tipos: Catalogos["activityTypes"];
-  responsaveis: Responsavel[];
-  onChange: (form: AtividadeFormState) => void;
-  onBack: () => void;
-  onSave: () => void;
-}) {
-  const titulo =
-    mode === "reagendar" ? "Reagendar atividade" : mode === "editar" ? "Editar atividade" : "Criar atividade";
-  const descricao =
-    mode === "reagendar"
-      ? "Atualize a data e o horário deste compromisso comercial."
-      : mode === "editar"
-        ? "Ajuste os dados da atividade e mantenha o follow-up em dia."
-        : "Agende um novo compromisso comercial e mantenha a prospecção organizada.";
-
-  return (
-    <div className="w-full space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <CalendarDays className="h-5 w-5" />
-          </span>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{titulo}</h1>
-            <p className="text-sm text-muted-foreground">{descricao}</p>
-          </div>
-        </div>
-        <Button type="button" variant="ghost" onClick={onBack}>
-          <ArrowLeft className="h-4 w-4" />
-          Voltar
-        </Button>
-      </div>
-
-      <div className="space-y-6 rounded-3xl border border-primary/10 bg-gradient-to-br from-card to-primary/[0.03] p-6 shadow-sm">
-        <Section icon={CalendarDays} title="Tipo de atividade" hint="Escolha qual é o tipo de atividade.">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {tipos.map((tipo) => {
-              const visual = tipoVisual(tipo.nome);
-              const Icon = visual.icon;
-              const selected = form.typeId === tipo.id;
-              return (
-                <button
-                  key={tipo.id}
-                  type="button"
-                  onClick={() => onChange({ ...form, typeId: tipo.id })}
-                  className={cn(
-                    "flex min-h-14 items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition",
-                    selected
-                      ? "border-primary bg-background shadow-sm"
-                      : cn(visual.className, "border-transparent hover:brightness-[0.98]"),
-                  )}
-                >
-                  <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-sm", visual.well)}>
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <span className="min-w-0 flex-1 text-sm font-semibold leading-tight">{tipo.nome}</span>
-                  {selected ? (
-                    <span className="grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground">
-                      <Check className="h-3 w-3" />
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </Section>
-
-        <Section icon={Building2} title="Imobiliária" hint="Escolha a imobiliária deste compromisso.">
-          <select
-            className={selectClass}
-            value={form.companyId}
-            onChange={(event) => onChange({ ...form, companyId: event.target.value })}
-          >
-            <option value="">Selecione</option>
-            {empresas.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.nome}
-              </option>
-            ))}
-          </select>
-        </Section>
-
-        <Section icon={Type} title="Título" hint="Descreva rapidamente a atividade.">
-          <Input
-            className={selectClass}
-            placeholder="Ex: Retornar ligação, demonstração com a equipe..."
-            value={form.titulo}
-            onChange={(event) => onChange({ ...form, titulo: event.target.value })}
-          />
-        </Section>
-
-        <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2">
-          <Section icon={CalendarDays} title="Data">
-            <Input
-              className={selectClass}
-              type="date"
-              value={form.data}
-              onChange={(event) => onChange({ ...form, data: event.target.value })}
-            />
-          </Section>
-          <Section icon={Clock3} title="Horário">
-            <Input
-              className={selectClass}
-              type="time"
-              value={form.horario}
-              onChange={(event) => onChange({ ...form, horario: event.target.value })}
-            />
-          </Section>
-        </div>
-
-        <Section icon={UserRound} title="Responsável">
-          <select
-            className={selectClass}
-            value={form.responsavelId}
-            onChange={(event) => onChange({ ...form, responsavelId: event.target.value })}
-          >
-            <option value="">Eu</option>
-            {responsaveis.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </Section>
-
-        <Section icon={FileText} title="Descrição">
-          <div className="relative">
-            <Textarea
-              className="min-h-28 rounded-xl"
-              maxLength={500}
-              placeholder="Adicione mais detalhes sobre a atividade..."
-              value={form.descricao}
-              onChange={(event) => onChange({ ...form, descricao: event.target.value.slice(0, 500) })}
-            />
-            <span className="absolute bottom-2 right-3 text-xs text-muted-foreground">{form.descricao.length}/500</span>
-          </div>
-        </Section>
-
-        <div className="flex items-center justify-between gap-3 border-t pt-4">
-          <Button type="button" variant="outline" onClick={onBack}>
-            <X className="h-4 w-4" />
-            Cancelar
-          </Button>
-          <Button type="button" onClick={onSave}>
-            <Save className="h-4 w-4" />
-            Salvar
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Section({
-  icon: Icon,
-  title,
-  hint,
-  children,
-}: {
-  icon: typeof CalendarDays;
-  title: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="space-y-2">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Icon className="h-4 w-4 text-muted-foreground" />
-        {title}
-      </div>
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-      {children}
-    </section>
   );
 }
 

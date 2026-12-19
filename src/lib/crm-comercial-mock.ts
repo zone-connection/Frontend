@@ -319,16 +319,18 @@ export const mockCrm = {
   }),
   responsaveis: () => responsaveis,
   empresasResumo: (): EmpresasResumo => {
+    const ativas = companies.filter((item) => item.oportunidade?.stage.kind !== "perdido");
     const abertas = companies.filter((item) => item.oportunidade?.stage.kind === "aberto");
     return {
-      total: companies.length,
-      potencialAlto: companies.filter((item) => item.potencial === "alto").length,
-      semDecisor: companies.filter((item) => !item.temDecisor).length,
+      total: ativas.length,
+      potencialAlto: ativas.filter((item) => item.potencial === "alto").length,
+      semDecisor: ativas.filter((item) => !item.temDecisor).length,
       semProxima: abertas.filter((item) => !item.proximaAtividade && !item.oportunidade?.semProximaAcao).length,
-      naoContatadas: companies.filter((item) => item.oportunidade?.stage.slug === "nao-contatado").length,
+      naoContatadas: ativas.filter((item) => item.oportunidade?.stage.slug === "nao-contatado").length,
       semRetorno: abertas.filter(
         (item) => item.oportunidade?.stage.slug !== "nao-contatado" && daysSince(item.oportunidade?.ultimoContatoEm ?? null) >= 7,
       ).length,
+      perdidas: companies.filter((item) => item.oportunidade?.stage.kind === "perdido").length,
     };
   },
   empresas: (params: Record<string, string | number | undefined>): PageResult<CompanyListItem> => {
@@ -338,6 +340,8 @@ export const mockCrm = {
       if (params.potencial && item.potencial !== params.potencial) return false;
       if (params.interesse && item.interesse !== params.interesse) return false;
       if (params.sourceId && item.source?.id !== params.sourceId) return false;
+      if (params.perdidas === "true" && item.oportunidade?.stage.kind !== "perdido") return false;
+      if (params.perdidas !== "true" && !params.stageId && item.oportunidade?.stage.kind === "perdido") return false;
       if (params.stageId && item.oportunidade?.stage.id !== params.stageId) return false;
       if (params.semDecisor === "true" && item.temDecisor) return false;
       if (params.semProxima === "true") {
@@ -370,7 +374,7 @@ export const mockCrm = {
     };
   },
   funil: (): Funil => ({
-    stages: stages.map((stage) => ({
+    stages: stages.filter((stage) => stage.kind !== "perdido").map((stage) => ({
       ...stage,
       cards: companies
         .filter((item) => item.oportunidade?.stage.id === stage.id)
@@ -512,9 +516,19 @@ export const mockCrm = {
       responsavelId: String(body.responsavelId ?? "resp-1"),
       corretores: Number(body.qtdCorretores ?? 0),
       ultimoContato: null,
+      contato: String(body.whatsapp ?? "").trim()
+        ? { nome: "Contato principal", cargo: "", decisor: false }
+        : undefined,
     });
-    companies = [created, ...companies];
-    return created;
+    const whatsapp = String(body.whatsapp ?? "").trim();
+    const withPhone = whatsapp
+      ? {
+          ...created,
+          contatos: created.contatos.map((item) => ({ ...item, whatsapp, telefone: whatsapp })),
+        }
+      : created;
+    companies = [withPhone, ...companies];
+    return withPhone;
   },
   updateEmpresa: (id: string, body: Record<string, unknown>) => {
     companies = companies.map((item) =>
@@ -522,12 +536,49 @@ export const mockCrm = {
         ? {
             ...item,
             nome: String(body.nome ?? item.nome),
+            cnpj: body.cnpj === undefined ? item.cnpj : String(body.cnpj || "") || null,
             cidade: String(body.cidade ?? item.cidade),
             estado: String(body.estado ?? item.estado),
+            site: String(body.site ?? item.site),
+            contatos:
+              body.whatsapp === undefined
+                ? item.contatos
+                : item.contatos.some((contato) => contato.principal)
+                  ? item.contatos.map((contato) =>
+                      contato.principal ? { ...contato, whatsapp: String(body.whatsapp ?? "") } : contato,
+                    )
+                  : String(body.whatsapp ?? "").trim()
+                    ? [
+                        {
+                          id: `${item.id}-ct`,
+                          companyId: item.id,
+                          nome: "Contato principal",
+                          cargo: "",
+                          telefone: String(body.whatsapp ?? ""),
+                          whatsapp: String(body.whatsapp ?? ""),
+                          email: "",
+                          observacoes: "",
+                          principal: true,
+                          decisor: false,
+                        },
+                        ...item.contatos,
+                      ]
+                    : item.contatos,
+            instagram: String(body.instagram ?? item.instagram),
+            qtdCorretores: body.qtdCorretores === undefined ? item.qtdCorretores : body.qtdCorretores == null ? null : Number(body.qtdCorretores),
             sistemaAtual: String(body.sistemaAtual ?? item.sistemaAtual),
+            source: body.sourceId === undefined ? item.source : sourceById(String(body.sourceId || "")),
             observacoes: String(body.observacoes ?? item.observacoes),
             potencial: (body.potencial as Potencial) || item.potencial,
             interesse: (body.interesse as Potencial) || item.interesse,
+            oportunidade: item.oportunidade
+              ? {
+                  ...item.oportunidade,
+                  responsavel: body.responsavelId
+                    ? responsaveis.find((resp) => resp.id === body.responsavelId) ?? item.oportunidade.responsavel
+                    : item.oportunidade.responsavel,
+                }
+              : item.oportunidade,
           }
         : item,
     );
