@@ -388,6 +388,7 @@ export const mockCrm = {
           contatoPrincipal: item.contatos.find((contato) => contato.principal)?.nome ?? "",
           telefone: item.contatos.find((contato) => contato.principal)?.telefone ?? "",
           whatsapp: item.contatos.find((contato) => contato.principal)?.whatsapp ?? "",
+          sistemaAtual: item.sistemaAtual,
           responsavel: item.oportunidade?.responsavel ?? null,
           ultimoContatoEm: item.oportunidade?.ultimoContatoEm ?? null,
           proximaAtividade: item.proximaAtividade ? decorateActivity(item.proximaAtividade) : null,

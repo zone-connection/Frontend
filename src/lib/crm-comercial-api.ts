@@ -158,6 +158,7 @@ export type Funil = {
         contatoPrincipal: string;
         telefone: string;
         whatsapp: string;
+        sistemaAtual: string;
         responsavel: { id: string; name: string } | null;
         ultimoContatoEm: string | null;
         proximaAtividade: Activity | null;

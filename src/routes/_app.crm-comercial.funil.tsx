@@ -270,6 +270,17 @@ function Page() {
                         >
                           {POTENCIAL_LABEL[card.potencial]}
                         </Badge>
+                        {card.sistemaAtual ? (
+                          <span
+                            title={card.sistemaAtual}
+                            className={cn(
+                              "inline-flex h-5 max-w-28 items-center rounded-full px-2 text-[10px] font-semibold",
+                              sistemaChipClass(card.sistemaAtual),
+                            )}
+                          >
+                            <span className="truncate">{card.sistemaAtual}</span>
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                     <div className="grid grid-cols-[14px_minmax(0,1fr)_22px] items-center gap-1.5 text-xs text-muted-foreground">
@@ -517,4 +528,21 @@ function Page() {
       </Dialog>
     </div>
   );
+}
+
+const SISTEMA_CHIP = [
+  "bg-[#F04464] text-white",
+  "bg-[#12B76A] text-white",
+  "bg-[#F79009] text-white",
+  "bg-[#2E90FA] text-white",
+  "bg-[#875BF7] text-white",
+  "bg-[#EE46BC] text-white",
+  "bg-[#0E9384] text-white",
+  "bg-[#EF6820] text-white",
+];
+
+function sistemaChipClass(sistema: string) {
+  let n = 0;
+  for (const ch of sistema) n = (n + ch.charCodeAt(0)) % SISTEMA_CHIP.length;
+  return SISTEMA_CHIP[n];
 }
