@@ -21,6 +21,9 @@ export type TenantCompanyProfile = Pick<
   | "intermediacaoModeloNome"
   | "intermediacaoTemplateUrl"
   | "logoUrl"
+  | "emailOperacional"
+  | "exibirPrevisaoSubordinados"
+  | "leadsAtrasadosLimite"
 >;
 
 export type UpdateTenantCompanyInput = {
@@ -36,6 +39,9 @@ export type UpdateTenantCompanyInput = {
   contaBancaria?: string;
   pix?: string;
   representanteLegal?: string;
+  emailOperacional?: boolean;
+  exibirPrevisaoSubordinados?: boolean;
+  leadsAtrasadosLimite?: number;
 };
 
 export async function fetchTenantCompany(): Promise<TenantCompanyProfile> {
@@ -74,6 +80,7 @@ export type TenantOperationModules = {
   imoveisUsados: boolean;
   locacao: boolean;
   parcerias: boolean;
+  rh: boolean;
 };
 
 export type TenantModulesResponse = {
@@ -86,6 +93,8 @@ export type TenantModulesResponse = {
   corretoresCriamPropostas: boolean;
   muralChaves: boolean;
   fichaAnaliseGuiada: boolean;
+  vendaDiretaFunil: boolean;
+  leadsFrios: boolean;
 };
 
 export async function fetchTenantOperationModules(): Promise<TenantModulesResponse> {
@@ -97,6 +106,7 @@ export async function updateTenantOperationModules(input: {
   imoveisUsados?: boolean;
   locacao?: boolean;
   parcerias?: boolean;
+  rh?: boolean;
   hideClientesNav?: boolean;
   adminVerClientesCorretor?: boolean;
   gerenteVerLeadsGerais?: boolean;
@@ -104,6 +114,8 @@ export async function updateTenantOperationModules(input: {
   corretoresCriamPropostas?: boolean;
   muralChavesOptIn?: boolean;
   fichaAnaliseGuiada?: boolean;
+  vendaDiretaFunil?: boolean;
+  leadsFrios?: boolean;
 }): Promise<TenantModulesResponse> {
   return apiFetch<TenantModulesResponse>("/tenant/modules", {
     method: "PATCH",

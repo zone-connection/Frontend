@@ -109,6 +109,11 @@ export const GUIA_GROUPS: GuiaGroup[] = [
               "Novo lead: nome, telefone, e-mail, origem, cidade, interesse, prioridade, renda, tags, CCA, construtora/empreendimento. Sem equipe = pool do admin. Para pool de equipe, escolha o gerente e a opção de pool.",
           },
           {
+            title: "Ver imóveis compatíveis",
+            detail:
+              "Na ficha do lead, em Ações rápidas, Imóveis compatíveis lista os imóveis gerais cuja renda a partir de é menor ou igual à renda do lead. Sem renda no lead, a lista fica vazia.",
+          },
+          {
             title: "Importar planilha ou arquivo",
             detail:
               "Aceita Excel, CSV, PDF e Word. Confira o mapeamento, corrija inválidos e importe só os válidos. Origem e tags precisam existir em Configurações.",
@@ -815,17 +820,17 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         href: "/metas",
         who: "Admin define imobiliária, gerente e corretor. Gerente define a equipe. Corretor acompanha (e pode ter meta pessoal).",
         summary:
-          "Alvo de vendas, documentações ou VGV, em período diário até anual. O realizado sobe sozinho conforme as fichas do período.",
+          "Alvo de vendas, documentações, VGV, leads criados, ligações ou agendamentos, em período diário até anual. O realizado sobe sozinho no período.",
         actions: [
           {
             title: "Criar meta",
             detail:
-              "Tipo (vendas / docs / VGV), período, valor, escopo (corretor, gerente/equipe, imobiliária).",
+              "Tipo (vendas, docs, VGV, leads criados, ligações ou agendamentos), período, valor, escopo (corretor, gerente/equipe, imobiliária).",
           },
           {
             title: "Acompanhar o progresso",
             detail:
-              "Barra = realizado ÷ meta. Vendas e VGV usam Status 2 Vendido; documentações usam fichas criadas no período.",
+              "Barra = realizado ÷ meta. Vendas e VGV usam Status 2 Vendido; documentações usam fichas criadas no período; leads usam o cadastro do lead; ligações usam o histórico com tipo Ligação; agendamentos usam visitas e reuniões da agenda, dos lembretes ou do histórico.",
           },
           {
             title: "Editar ou encerrar",
@@ -942,6 +947,11 @@ export const GUIA_GROUPS: GuiaGroup[] = [
             detail:
               "Admin = operação + gestão + financeiro (se o plano tiver). Gerente = time (não no Solo). Corretor = carteira. Analista = documentação/análise (não no Solo/Bronze). Treinee ≈ corretor com mais cadastro de catálogo. Financeiro = só o módulo Financeiro, com permissões de visualizar/criar/editar/excluir (não no Bronze).",
           },
+          {
+            title: "Excluir usuário",
+            detail:
+              "A conta some mesmo com vínculos. Leads, vendas, comissões e o restante do histórico permanecem. Não dá para excluir a própria conta nem o último administrador.",
+          },
         ],
         tips: [
           "Solo: CRM + fechamento + metas + financeiro enxuto. Bronze: CRM operacional. Prata: administrativo ou financeiro. Ouro: tudo.",
@@ -1023,7 +1033,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Conferir o lead da campanha",
             detail:
-              "No Gerenciador, a campanha precisa usar formulário de cadastro (Lead Ads) daquela Página — não só clique para WhatsApp ou Instagram. O lead aparece em Leads → Chegaram, origem Facebook Ads.",
+              "No Gerenciador, a campanha precisa usar formulário de cadastro (Lead Ads) daquela Página — não só clique para WhatsApp ou Instagram. O lead aparece em Leads → Chegaram, origem Facebook Ads. Formulário marcado como RH entra em RH → Recrutamento.",
           },
         ],
         how: [
@@ -1037,6 +1047,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           "Página some da lista: essa conta do Facebook não é admin dela, ou ela não foi marcada na autorização.",
           "Conta de anúncios vazia é normal neste momento. O lead entra pela Página, não pela conta.",
           "Campanha de mensagem (WhatsApp/Direct) não cria lead de formulário neste fluxo.",
+          "Campanha de recrutamento: em Conexões, ligue RH no formulário. Quem preencher entra no Recrutamento.",
         ],
       },
     ],
@@ -1233,6 +1244,55 @@ export const GUIA_GROUPS: GuiaGroup[] = [
             note: "O valor dos sócios absorve o centavo de arredondamento.",
             example: "50% corretor de R$ 17.100 = R$ 8.550",
           },
+        ],
+      },
+    ],
+  },
+  {
+    id: "rh",
+    label: "RH",
+    kicker: "Pessoas da imobiliária",
+    description: "Recrutamento, equipe, agenda e modelos de contrato.",
+    image: "/guia/hero.png",
+    topics: [
+      {
+        id: "rh",
+        title: "RH",
+        href: "/rh",
+        who: "Administrador da imobiliária e quem tem o papel RH.",
+        summary:
+          "O RH cuida de quem entra na imobiliária e de quem já é corretor. O menu fica abaixo de Equipe e pode ser desligado nas configurações.",
+        actions: [
+          {
+            title: "Visão geral",
+            detail:
+              "Indicadores do período: candidatos, entrevistas, contratações, corretores ativos e vendas da equipe. Os blocos de baixo apontam o que precisa de atenção.",
+          },
+          {
+            title: "Recrutamento",
+            detail:
+              "Funil do candidato, do primeiro contato até ficar ativo. Arraste o cartão de etapa. Na ficha dá para encerrar ou transformar o candidato em usuário corretor. Formulário da Meta marcado como RH entra aqui, com o nome da campanha.",
+          },
+          {
+            title: "Equipe",
+            detail:
+              "Corretores já cadastrados no CRM. Dá para ver em cards ou em tabela. A ficha guarda documentos, treinamentos, vendas e o desligamento.",
+          },
+          {
+            title: "Agenda",
+            detail:
+              "O mesmo calendário dos lembretes, só com entrevista, retorno, reunião, documentos, assinatura, treinamento e avaliação.",
+          },
+          {
+            title: "Modelos",
+            detail:
+              "Arquivos de contrato separados: um para corretor com CRECI e outro sem CRECI. Envie o PDF ou DOCX e baixe quando for usar.",
+          },
+        ],
+        how: [
+          "Cadastre o candidato no recrutamento.",
+          "Avance as etapas até a contratação.",
+          "Acompanhe a pessoa na equipe e na agenda.",
         ],
       },
     ],

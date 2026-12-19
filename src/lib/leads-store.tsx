@@ -18,6 +18,7 @@ import {
   fetchLeadAssignees,
   fetchLeads,
   mapApiLead,
+  notifyLeadsChanged,
   markLeadLostApi,
   markLeadsLostBulkApi,
   updateLeadApi,
@@ -39,6 +40,29 @@ const LEADS_PAGE_SIZE = 200;
 const LEADS_FETCH_CONCURRENCY = 2;
 
 export type { LeadAssignee };
+
+function leadsSignature(rows: Lead[]): string {
+  return rows
+    .map((lead) =>
+      [
+        lead.id,
+        lead.stage,
+        lead.corretorId ?? "",
+        lead.equipeId ?? "",
+        lead.prioridade ?? "",
+        lead.baseFria ? 1 : 0,
+        lead.origemBaseFria ? 1 : 0,
+        lead.origemAtrasoLiberacao ?? "",
+        lead.triagemOrigemHerdada ?? "",
+        lead.roletaRedistribuido ? 1 : 0,
+        lead.perdidoAt ?? "",
+        lead.updatedAt ?? "",
+        lead.nome,
+        lead.telefone ?? "",
+      ].join("\u001f"),
+    )
+    .join("\u001e");
+}
 
 async function fetchRemainingLeadPages(totalPages: number) {
   if (totalPages <= 1) return [] as PaginatedLeads[];
@@ -69,6 +93,7 @@ type LeadsContextValue = {
   assignees: LeadAssignee[];
   refresh: (opts?: { silent?: boolean }) => Promise<void>;
   requestLeads: () => void;
+  subscribeLive: () => () => void;
   resolveCorretorId: (nome: string) => string | undefined;
   addLead: (input: CreateLeadInput) => Promise<Lead>;
   updateLead: (
@@ -167,7 +192,12 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wanted, setWanted] = useState(false);
+  const [liveWatchers, setLiveWatchers] = useState(0);
   const lostIdsRef = useRef(new Set<string>());
+  const refreshSeq = useRef(0);
+  const leadsSigRef = useRef("");
+  const assigneesSigRef = useRef("");
+  const inflightRef = useRef(false);
 
   const withoutLost = useCallback(
     (rows: Lead[]) => rows.filter((lead) => !lostIdsRef.current.has(lead.id)),
@@ -175,6 +205,9 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   );
 
   const refresh = useCallback(async (opts?: { silent?: boolean }) => {
+    if (opts?.silent && inflightRef.current) return;
+    const seq = ++refreshSeq.current;
+    inflightRef.current = true;
     if (!opts?.silent) setLoading(true);
     setError(null);
     try {
@@ -183,29 +216,56 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
         fetchLeads({ page: 1, limit: pageSize, sort: "created_desc" }),
         fetchLeadAssignees(),
       ]);
-      setAssignees(
-        [...team].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
-      );
-      setLeads(withoutLost(first.data.map(mapApiLead)));
-      setLoading(false);
-
+      if (seq !== refreshSeq.current) return;
       const totalPages = Math.max(1, first.meta.totalPages);
       const rest = await fetchRemainingLeadPages(totalPages);
+      if (seq !== refreshSeq.current) return;
       const all = [...first.data];
       for (const page of rest) all.push(...(page?.data ?? []));
-      setLeads(withoutLost(all.map(mapApiLead)));
+      const seen = new Set<string>();
+      const unique = all.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      const nextLeads = withoutLost(unique.map(mapApiLead));
+      const nextSig = leadsSignature(nextLeads);
+      const teamSorted = [...team].sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR"),
+      );
+      const nextTeamSig = teamSorted
+        .map((a) => `${a.id}:${a.name}:${a.role ?? ""}`)
+        .join("|");
+      if (nextTeamSig !== assigneesSigRef.current) {
+        assigneesSigRef.current = nextTeamSig;
+        setAssignees(teamSorted);
+      }
+      if (nextSig !== leadsSigRef.current) {
+        leadsSigRef.current = nextSig;
+        setLeads(nextLeads);
+        if (opts?.silent) notifyLeadsChanged();
+      }
+      setLoading(false);
     } catch (err) {
+      if (seq !== refreshSeq.current) return;
       const message =
         err instanceof ApiError
           ? err.message
           : "Não foi possível carregar os leads.";
       setError(message);
       setLoading(false);
+    } finally {
+      if (seq === refreshSeq.current) inflightRef.current = false;
     }
   }, [withoutLost]);
 
   const requestLeads = useCallback(() => {
     setWanted(true);
+  }, []);
+
+  const subscribeLive = useCallback(() => {
+    setLiveWatchers((n) => n + 1);
+    return () => setLiveWatchers((n) => Math.max(0, n - 1));
   }, []);
 
   useEffect(() => {
@@ -215,6 +275,20 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!wanted) return;
     void refresh();
+  }, [wanted, refresh]);
+
+  useEffect(() => {
+    if (!wanted) return;
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      void refresh({ silent: true });
+    };
+    const timer = window.setInterval(tick, 5000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [wanted, refresh]);
 
   const resolveCorretorId = useCallback(
@@ -343,7 +417,13 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   );
 
   const applyLead = useCallback((lead: Lead) => {
-    setLeads((prev) => prev.map((l) => (l.id === lead.id ? lead : l)));
+    setLeads((prev) => {
+      const index = prev.findIndex((item) => item.id === lead.id);
+      if (index < 0) return [lead, ...prev];
+      const next = prev.slice();
+      next[index] = lead;
+      return next;
+    });
   }, []);
 
   const markLeadLost = useCallback(async (id: string, motivo: string) => {
@@ -462,6 +542,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       assignees,
       refresh,
       requestLeads,
+      subscribeLive,
       resolveCorretorId,
       addLead,
       updateLead,
@@ -479,6 +560,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       assignees,
       refresh,
       requestLeads,
+      subscribeLive,
       resolveCorretorId,
       addLead,
       updateLead,
@@ -512,5 +594,12 @@ export function useLeads() {
   useEffect(() => {
     ctx.requestLeads();
   }, [ctx.requestLeads]);
+  return ctx;
+}
+
+/** Recarrega a lista a cada 5s enquanto a tela estiver visível. */
+export function useLiveLeads() {
+  const ctx = useLeads();
+  useEffect(() => ctx.subscribeLive(), [ctx.subscribeLive]);
   return ctx;
 }

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { AnimatedNumber } from "@/components/animated-number";
 import type { LucideIcon } from "lucide-react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -356,7 +357,14 @@ export function FinanceKpiCard({
               blurValue && "select-none blur-[8px]",
             )}
           >
-            {display}
+            {valueLabel ? (
+              display
+            ) : (
+              <AnimatedNumber
+                value={value}
+                format={format === "percent" ? "percent" : format === "number" ? "number" : "currency"}
+              />
+            )}
             {suffix ? (
               <span className="ml-1.5 text-xs font-medium text-[#6B7C88]">
                 {suffix}

@@ -31,6 +31,7 @@ import {
   Percent,
   Goal,
   UserX,
+  Snowflake,
   Network,
   Menu,
   X,
@@ -49,6 +50,7 @@ import {
   Search,
   BarChart3,
   Sparkles,
+  Calendar,
   type LucideIcon,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
@@ -60,13 +62,8 @@ import { useHideCacaLeadNav } from "@/lib/atraso-liberacao-nav";
 import { useHideImoveisFromSidebar } from "@/lib/imoveis-nav-prefs";
 import { useHiddenMenuPaths } from "@/lib/menu-visibility";
 import { useHideClientesFromSidebar } from "@/lib/clientes-nav-prefs";
-import { DEFAULT_TENANT_LOGO, useTenantTheme } from "@/lib/tenant-theme";
+import { useTenantTheme } from "@/lib/tenant-theme";
 import marcaZone from "@/assets/marca-zone.png";
-import {
-  applyLogoChrome,
-  LOGO_PALETTE_FALLBACK,
-  sampleLogoPalette,
-} from "@/lib/brand-hue";
 import { GuiaTourHost } from "@/components/guia-tour";
 import { ModulePageTransition, OperationSubnav } from "@/components/operacao-ui";
 import { ModuloAjudaButton } from "@/components/modulo-ajuda";
@@ -159,7 +156,12 @@ const SUPPORT_WHATSAPP_URL = getWhatsAppUrl(undefined, "558191702203");
 const SESSION_LEMBRETE_KEY = "agenda-lembretes-card-shown";
 const SESSION_ANALISE_ALERT_KEY = "analise-resultado-alerted-ids";
 
-type NavLeaf = { to: string; label: string; icon: LucideIcon };
+type NavLeaf = { to: string; label: string; icon: LucideIcon; exact?: boolean };
+
+function leafActive(pathname: string, item: NavLeaf) {
+  if (item.exact) return pathname === item.to || pathname === `${item.to}/`;
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
 type NavGroup = {
   id: string;
   label: string;
@@ -174,11 +176,9 @@ function isNavGroup(item: NavItem): item is NavGroup {
 
 function itemMatchesPath(item: NavItem, pathname: string) {
   if (isNavGroup(item)) {
-    return item.children.some(
-      (c) => pathname === c.to || pathname.startsWith(`${c.to}/`),
-    );
+    return item.children.some((c) => leafActive(pathname, c));
   }
-  return pathname === item.to || pathname.startsWith(`${item.to}/`);
+  return leafActive(pathname, item);
 }
 
 function navItemIsNovo(item: NavItem): boolean {
@@ -219,9 +219,9 @@ function pathMatchesPrefix(pathname: string, prefix: string) {
 
 const LANCAMENTO_NAV_LEAVES: NavLeaf[] = [
   { to: "/leads", label: "Leads", icon: Users },
+  { to: "/leads-frios", label: "Leads frios", icon: Snowflake },
   { to: "/whatsapp", label: "WhatsApp", icon: FaWhatsapp as LucideIcon },
   { to: "/caca-lead", label: "Caça-lead", icon: Crosshair },
-  { to: "/triagem", label: "Triagem", icon: ClipboardList },
   { to: "/funil", label: "Funil", icon: Funnel },
   { to: "/clientes", label: "Clientes", icon: UserCircle2 },
   { to: "/funil-clientes", label: "Funil de Clientes", icon: Kanban },
@@ -278,9 +278,9 @@ function leafSection(grupo: string, leaf: NavLeaf): NavSection {
 const ATENDIMENTO_LEAVES: NavLeaf[] = [
   { to: "/lembretes", label: "Lembretes", icon: BellRing },
   { to: "/leads", label: "Leads", icon: Users },
+  { to: "/leads-frios", label: "Leads frios", icon: Snowflake },
   { to: "/whatsapp", label: "WhatsApp", icon: FaWhatsapp as LucideIcon },
   { to: "/caca-lead", label: "Caça-lead", icon: Crosshair },
-  { to: "/triagem", label: "Triagem", icon: ClipboardList },
   { to: "/funil", label: "Funil", icon: Funnel },
   { to: "/leads-perdidos", label: "Leads perdidos", icon: UserX },
   { to: "/clientes", label: "Clientes", icon: UserCircle2 },
@@ -291,17 +291,12 @@ const ATENDIMENTO_LEAVES: NavLeaf[] = [
 const IMOVEIS_VENDAS_LEAVES: NavLeaf[] = [
   { to: "/construtoras", label: "Construtoras", icon: HardHat },
   { to: "/imoveis", label: "Imóveis", icon: Building2 },
+  { to: "/captacao/proprietarios", label: "Proprietários", icon: Users },
+  { to: "/mural-chaves", label: "Mural de chaves", icon: Key },
   { to: "/documentacao", label: "Documentação", icon: FolderOpen },
   { to: "/propostas", label: "Propostas", icon: ClipboardList },
   { to: "/contratos", label: "Contratos", icon: FileSignature },
   { to: "/vendas", label: "Vendas", icon: DollarSign },
-  { to: "/imoveis-usados/pos-venda", label: "Funil de pós-venda", icon: Funnel },
-];
-
-const CAPTACAO_LEAVES: NavLeaf[] = [
-  { to: "/captacao/funil", label: "Funil de captação", icon: Funnel },
-  { to: "/captacao/proprietarios", label: "Proprietários", icon: Users },
-  { to: "/mural-chaves", label: "Mural de chaves", icon: Key },
 ];
 
 const FINANCEIRO_MENU_LEAVES: NavLeaf[] = [
@@ -324,6 +319,7 @@ const FINANCEIRO_MENU_LEAVES: NavLeaf[] = [
   },
   { to: "/financeiro/despesas", label: "Despesas", icon: Receipt },
   { to: "/financeiro/comissao", label: "Comissão", icon: Percent },
+  { to: "/financeiro/gestao-nf", label: "Gestão de NF", icon: FileText },
   {
     to: "/financeiro/clientes-fornecedores",
     label: "Clientes e fornecedores",
@@ -368,18 +364,24 @@ const NAV_SECTIONS: NavSection[] = [
     items: IMOVEIS_VENDAS_LEAVES,
   },
   {
-    id: "captacao",
-    grupo: "captacao",
-    label: "Captação",
-    icon: Search,
-    items: CAPTACAO_LEAVES,
-  },
-  {
     id: "equipe",
     grupo: "equipe",
     label: "Equipe",
     icon: Users,
     items: EQUIPE_LEAVES,
+  },
+  {
+    id: "rh",
+    grupo: "rh",
+    label: "RH",
+    icon: Briefcase,
+    items: [
+      { to: "/rh", label: "Visão geral", icon: LayoutDashboard, exact: true },
+      { to: "/rh/recrutamento", label: "Recrutamento", icon: Users },
+      { to: "/rh/equipe", label: "Equipe", icon: UsersRound },
+      { to: "/rh/agenda", label: "Agenda", icon: Calendar },
+      { to: "/rh/modelos", label: "Modelos", icon: FileText },
+    ],
   },
   {
     id: "relatorios",
@@ -407,11 +409,31 @@ const NAV_SECTIONS: NavSection[] = [
   },
   leafSection("conta", { to: "/perfil", label: "Perfil", icon: UserIcon }),
   leafSection("conta", {
+    to: "/conexoes",
+    label: "Facebook e OLX",
+    icon: Plug,
+  }),
+  leafSection("conta", {
     to: "/configuracoes",
     label: "Configurações",
     icon: Settings,
   }),
   leafSection("conta", { to: "/novidades", label: "Novidades", icon: Sparkles }),
+  {
+    id: "comercial",
+    grupo: "comercial",
+    label: "Comercial",
+    icon: Target,
+    platformOnly: true,
+    items: [
+      { to: "/crm-comercial", label: "Visão geral", icon: LayoutDashboard, exact: true },
+      { to: "/crm-comercial/imobiliarias", label: "Imobiliárias", icon: Building2 },
+      { to: "/crm-comercial/funil", label: "Funil comercial", icon: Kanban },
+      { to: "/crm-comercial/atividades", label: "Atividades", icon: Calendar },
+      { to: "/crm-comercial/metas", label: "Metas", icon: Goal },
+      { to: "/crm-comercial/configuracoes", label: "Configurações", icon: Settings },
+    ],
+  },
   {
     id: "plataforma",
     grupo: "plataforma",
@@ -420,8 +442,8 @@ const NAV_SECTIONS: NavSection[] = [
     platformOnly: true,
     items: [
       { to: "/tenants", label: "Clientes", icon: Building2 },
+      { to: "/billing", label: "Billing", icon: Receipt },
       { to: "/integracoes", label: "Integrações", icon: Plug },
-      { to: "/prospeccao", label: "Prospecção", icon: Target },
       { to: "/onboarding", label: "Implantação", icon: ClipboardList },
       { to: "/suporte", label: "Suporte", icon: Headset },
       { to: "/melhorias", label: "Melhorias", icon: Lightbulb },
@@ -438,6 +460,7 @@ const ROLE_LABEL: Record<string, string> = {
   analista: "Analista",
   treinee: "Treinee",
   financeiro: "Financeiro",
+  rh: "RH",
   assistente: "Assistente",
 };
 
@@ -490,7 +513,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [analiseAlert, setAnaliseAlert] = useState<Notificacao | null>(null);
   adiarLembretesRef.current =
     Boolean(user) &&
-    (novidadeAnuncioPendente() ||
+    (novidadeAnuncioPendente(isModuleEnabled("financeiro"), isModuleEnabled("rh")) ||
       loginLembretesOpen ||
       (typeof sessionStorage !== "undefined" &&
         sessionStorage.getItem(LOGIN_LEMBRETES_FLAG) === "1"));
@@ -507,26 +530,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("crm-session-updated", sync);
     return () => window.removeEventListener("crm-session-updated", sync);
   }, []);
-
-  useEffect(() => {
-    const src = logoUrl.trim() || DEFAULT_TENANT_LOGO;
-    let cancelled = false;
-    void (async () => {
-      let colors = await sampleLogoPalette(src);
-      if (
-        colors.length < 2 &&
-        src !== DEFAULT_TENANT_LOGO
-      ) {
-        colors = await sampleLogoPalette(DEFAULT_TENANT_LOGO);
-      }
-      if (cancelled) return;
-      const palette = colors.length ? colors : [...LOGO_PALETTE_FALLBACK];
-      applyLogoChrome(palette);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [logoUrl]);
 
   const loadNotificacoes = useCallback(async () => {
     try {
@@ -656,7 +659,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) return;
     if (loginLembretesOpen) return;
-    if (novidadeAnuncioPendente()) setAnuncioOpen(true);
+    if (novidadeAnuncioPendente(isModuleEnabled("financeiro"), isModuleEnabled("rh"))) setAnuncioOpen(true);
   }, [user, loginLembretesOpen]);
 
   const fecharAnuncio = useCallback(() => {
@@ -683,7 +686,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setLoginLembretesOpen(false);
     setLoginLembretes([]);
     setLoginAtividades([]);
-    if (novidadeAnuncioPendente()) {
+    if (novidadeAnuncioPendente(isModuleEnabled("financeiro"), isModuleEnabled("rh"))) {
       setAnuncioOpen(true);
       return;
     }
@@ -792,7 +795,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       n.tipo === "agenda_atribuicao" ||
       n.tipo === "agenda_lembrete_1d" ||
       n.tipo === "agenda_lembrete_2h" ||
-      n.tipo === "agenda_lembrete_1h"
+      n.tipo === "agenda_lembrete_1h" ||
+      n.tipo === "agenda_lembrete_15m" ||
+      n.tipo === "agenda_lembrete_agora"
     ) {
       void navigate({ to: "/lembretes", search: { aba: "semana" } });
       return;
@@ -931,34 +936,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   function moduleMenuAllows(to: string) {
+    if (to === "/leads-frios" || to.startsWith("/leads-frios/")) {
+      return modules?.leadsFrios === true;
+    }
     if (to === "/mural-chaves" || to.startsWith("/mural-chaves/")) {
       return isModuleEnabled("muralChaves");
     }
     if (to === "/captacao" || to.startsWith("/captacao/")) {
       return isModuleEnabled("captacao");
     }
-    if (to.startsWith("/imoveis-usados")) return isModuleEnabled("imoveisUsados");
+    if (to.startsWith("/imoveis-usados")) return false;
     if (to.startsWith("/locacao")) return isModuleEnabled("locacao");
     if (to.startsWith("/parcerias")) return isModuleEnabled("parcerias");
+    if (to === "/rh" || to.startsWith("/rh/")) return isModuleEnabled("rh");
     return true;
   }
 
   function groupMenuAllows(id: string) {
     if (id === "captacao") return isModuleEnabled("captacao");
-    if (id === "imoveis-usados" || id === "venda-usados") {
-      return isModuleEnabled("imoveisUsados");
+    if (id === "imoveis-usados" || id === "venda-usados" || id === "usados") {
+      return false;
     }
     if (id === "parcerias") return isModuleEnabled("parcerias");
     if (id === "locacao") return isModuleEnabled("locacao");
+    if (id === "rh") return isModuleEnabled("rh");
     return true;
   }
 
   const navSections = useMemo(() => {
     if (!user) return [];
+    if (user.role === "rh") {
+      return NAV_SECTIONS.filter((section) => {
+        if (section.grupo === "rh") return true;
+        const to = section.items[0] && !isNavGroup(section.items[0]) ? section.items[0].to : "";
+        return to === "/perfil" || to === "/novidades";
+      });
+    }
     if (user.role === "super_admin") {
       return NAV_SECTIONS.filter(
         (section) =>
           section.id === "financeiro" ||
+          section.id === "comercial" ||
           section.id === "plataforma" ||
           section.id === "conta",
       )
@@ -968,15 +986,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             (item) =>
               !isNavGroup(item) &&
               (section.id === "financeiro" ||
+                section.id === "comercial" ||
                 item.to === "/tenants" ||
+                item.to === "/billing" ||
                 item.to === "/integracoes" ||
-                item.to === "/prospeccao" ||
                 item.to === "/perfil"),
           ),
         }))
         .filter((section) => section.items.length > 0);
     }
     return NAV_SECTIONS.filter((section) => {
+      if (section.grupo === "rh") return user.role === "admin";
       if (section.platformOnly) return user.role === "super_admin";
       if (section.adminOnly) return user.role === "admin";
       if (section.adminOrPlatform) {
@@ -1392,7 +1412,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     collapsedView: boolean,
     onNavigate?: () => void,
   ) {
-    const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
+    const active = leafActive(pathname, item);
     const Icon = item.icon;
     const isAgenda = item.to === "/agenda";
     return (
@@ -1452,7 +1472,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!collapsedFlyout || collapsedFlyout !== id) return null;
 
     function renderFlyoutLink(leaf: NavLeaf) {
-      const active = pathname === leaf.to || pathname.startsWith(`${leaf.to}/`);
+      const active = leafActive(pathname, leaf);
       const Icon = leaf.icon;
       return (
         <Link
@@ -1531,9 +1551,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       "imoveis",
       "captacao",
       "equipe",
+      "rh",
       "relatorios",
       "financeiro",
       "treinamento",
+      "comercial",
       "conta",
       "plataforma",
     ];
@@ -1617,9 +1639,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : null;
 
           if (standaloneLeaf) {
-            const active =
-              pathname === standaloneLeaf.to ||
-              pathname.startsWith(`${standaloneLeaf.to}/`);
+            const active = leafActive(pathname, standaloneLeaf);
             const isAgenda = standaloneLeaf.to === "/agenda";
             return (
               <div
@@ -1796,9 +1816,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 )}
                               >
                               {item.children.map((child) => {
-                                const active =
-                                  pathname === child.to ||
-                                  pathname.startsWith(`${child.to}/`);
+                                const active = leafActive(pathname, child);
                                 const ChildIcon = child.icon;
                                 return (
                                   <Link
@@ -1830,9 +1848,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       );
                     }
 
-                    const active =
-                      pathname === item.to ||
-                      pathname.startsWith(`${item.to}/`);
+                    const active = leafActive(pathname, item);
                     const Icon = item.icon;
                     const isAgenda = item.to === "/agenda";
                     return (
@@ -2211,6 +2227,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           !lockWhatsapp &&
           [
             "/leads",
+            "/leads-frios",
             "/whatsapp",
             "/caca-lead",
             "/funil",
@@ -2254,6 +2271,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       />
 
       <NovidadeAnuncioDialog
+        financeiroLiberado={isModuleEnabled("financeiro")}
+        rhLiberado={isModuleEnabled("rh")}
         open={anuncioOpen}
         onOpenChange={(open) => {
           if (!open) fecharAnuncio();
@@ -2262,7 +2281,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           user
             ? canAccessRoute(
                 user.role,
-                "/leads",
+                "/rh",
                 modules,
                 plano,
                 user.permissions ?? null,

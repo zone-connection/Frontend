@@ -67,7 +67,6 @@ import {
   type Imovel,
   type OportunidadeCaptacao,
 } from "@/lib/captacao-api";
-import { OPORTUNIDADES_MOCK } from "@/lib/modulos-mock";
 import { formatPhone } from "@/lib/phone";
 import {
   FILTER_CONTROL,
@@ -242,9 +241,8 @@ function OportunidadesPage() {
     ])
       .then(([next, pessoas, totais, captacoes]) => {
         const abertas = next.filter((row) => row.status !== "convertida");
-        const usarExemplo = abertas.length === 0;
-        setExemplo(usarExemplo);
-        setRows(usarExemplo ? OPORTUNIDADES_MOCK : abertas);
+        setExemplo(false);
+        setRows(abertas);
         setResponsaveis(pessoas);
         setResumo(totais);
         setEmAvaliacao(
@@ -1240,7 +1238,7 @@ function OportunidadeFichaDialog({
               )}
               {fotos.length > 1 ? (
                 <div className="mx-auto mt-4 grid max-w-4xl grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-                  {fotos.slice(0, 15).map((foto, index) => (
+                  {fotos.slice(0, IMOVEL_MAX_FOTOS).map((foto, index) => (
                     <button
                       key={foto.url}
                       type="button"

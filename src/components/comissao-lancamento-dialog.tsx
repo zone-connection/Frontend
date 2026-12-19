@@ -6,6 +6,7 @@ import {
   FormDialogShell,
   FormSection,
 } from "@/components/form-dialog";
+import { ArquivoNotaField } from "@/components/arquivo-nota-field";
 import { IdSearchSelect } from "@/components/id-search-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -51,20 +52,29 @@ import {
   createTituloComissaoAvulsa,
   fetchVendasElegiveisComissao,
   fetchVendasElegiveisTituloComissao,
+  fetchNotasFiscais,
+  saveNotaFiscal,
   updateComissao,
   type Comissao,
+  type NotaFiscal,
   type ComissaoRelacionamento,
   type ComissaoStatus,
   type VendaElegivelComissao,
 } from "@/lib/financeiro-api";
+import { BRAND_GRADIENT_BTN, BRAND_GRADIENT_STYLE } from "@/lib/brand-gradient";
 import { brl, formatDate } from "@/lib/financeiro-mock";
 import { formatMoneyInput, maskMoneyInput, parseOptionalMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
 import {
+  ArrowRight,
+  CalendarDays,
   Check,
   ChevronsUpDown,
+  FileText,
+  Home,
   Loader2,
   Percent,
+  Trophy,
 } from "lucide-react";
 
 export type OrigemVendaComissao = "existente" | "avulsa";
@@ -80,6 +90,7 @@ export type ComissaoFormState = {
   empreendimentoId: string;
   dataPrevistaRecebimento: string;
   percentualImobiliaria: string;
+  percentualIss: string;
   percentualTributos: string;
   percentualCorretor: string;
   percentualGerente: string;
@@ -105,6 +116,7 @@ const EMPTY_FORM: ComissaoFormState = {
   empreendimentoId: "",
   dataPrevistaRecebimento: "",
   percentualImobiliaria: "",
+  percentualIss: "",
   percentualTributos: "",
   percentualCorretor: "",
   percentualGerente: "",
@@ -193,6 +205,7 @@ function toForm(comissao: Comissao): ComissaoFormState {
       10,
     ),
     percentualImobiliaria: String(comissao.percentualImobiliaria ?? ""),
+    percentualIss: String(comissao.percentualIss ?? ""),
     percentualTributos: String(comissao.percentualTributos ?? ""),
     percentualCorretor: String(comissao.percentualCorretor ?? ""),
     percentualGerente: String(comissao.percentualGerente ?? ""),
@@ -252,6 +265,10 @@ export function ComissaoLancamentoDialog({
   const [salePickerOpen, setSalePickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [comprovante, setComprovante] = useState<File | null>(null);
+  const [notas, setNotas] = useState<NotaFiscal[]>([]);
+  const [notaFiscalId, setNotaFiscalId] = useState("");
+  const [notaArquivo, setNotaArquivo] = useState<File | null>(null);
+  const [notaNumero, setNotaNumero] = useState("");
   const [corretores, setCorretores] = useState<DocumentacaoCorretor[]>([]);
   const [construtoras, setConstrutoras] = useState<Construtora[]>([]);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
@@ -259,6 +276,8 @@ export function ComissaoLancamentoDialog({
   const [registrarDocumentacao, setRegistrarDocumentacao] = useState(
     readRegistrarDocumentacao,
   );
+  const [passo, setPasso] = useState(0);
+  const [premiacaoAberta, setPremiacaoAberta] = useState(false);
 
   const isAvulsa = mode === "create" && form.origemVenda === "avulsa";
 
@@ -291,6 +310,19 @@ export function ComissaoLancamentoDialog({
           fetchEmpreendimentos({ ativo: true }),
         ]);
       setCorretores(nextCorretores);
+      if (isSolo && session?.id && mode !== "edit") {
+        const me = nextCorretores.find((item) => item.id === session.id);
+        if (me?.comissaoPercentual != null) {
+          setForm((current) =>
+            current.percentualCorretor
+              ? current
+              : {
+                  ...current,
+                  percentualCorretor: String(Number(me.comissaoPercentual)),
+                },
+          );
+        }
+      }
       setConstrutoras(nextConstrutoras);
       setEmpreendimentos(nextEmpreendimentos);
     } catch (err) {
@@ -302,7 +334,7 @@ export function ComissaoLancamentoDialog({
     } finally {
       setLoadingCatalogs(false);
     }
-  }, []);
+  }, [isSolo, mode, session?.id]);
 
   useEffect(() => {
     if (!open) {
@@ -311,6 +343,12 @@ export function ComissaoLancamentoDialog({
       return;
     }
     setComprovante(null);
+    setPasso(0);
+    setPremiacaoAberta(Number(editing?.valorPremiacao ?? 0) > 0);
+    setNotaArquivo(null);
+    setNotaNumero("");
+    setNotaFiscalId(editing?.notaFiscalId ?? editing?.notaFiscal?.id ?? "");
+    void fetchNotasFiscais().then(setNotas).catch(() => setNotas([]));
     if (mode === "edit" && editing) {
       setForm(toForm(editing));
       return;
@@ -331,6 +369,33 @@ export function ComissaoLancamentoDialog({
   const saleSummary = selectedSale ?? editing ?? null;
   const avulsoVgv = parseOptionalMoneyInput(form.vgv) ?? 0;
   const previewVgv = isAvulsa ? avulsoVgv : numberValue(saleSummary?.vgv);
+  function dadosNotaDoLancamento() {
+    const nome = (value?: string | ComissaoRelacionamento | null) => {
+      const text = relationName(value, "");
+      return text === "—" ? "" : text;
+    };
+    const corretorAvulso = corretores.find((item) => item.id === form.corretorId);
+    const construtoraAvulsa = construtoras.find(
+      (item) => item.id === form.construtoraId,
+    );
+    const empreendimentoAvulso = empreendimentos.find(
+      (item) => item.id === form.empreendimentoId,
+    );
+    return {
+      cliente: nome(saleSummary?.cliente) || form.clienteNome.trim(),
+      vgv: previewVgv || null,
+      corretor: isAvulsa
+        ? (corretorAvulso?.name ?? "")
+        : nome(saleSummary?.corretor),
+      construtora: isAvulsa
+        ? (construtoraAvulsa?.nome ?? "")
+        : (selectedSale?.construtora ?? ""),
+      empreendimento: isAvulsa
+        ? (empreendimentoAvulso?.nome ?? "")
+        : nome(saleSummary?.empreendimento),
+      torreBloco: selectedSale?.torreBloco ?? "",
+    };
+  }
   const filteredEmpreendimentos = useMemo(() => {
     if (!form.construtoraId) return empreendimentos;
     return empreendimentos.filter(
@@ -342,6 +407,7 @@ export function ComissaoLancamentoDialog({
   const percentages = useMemo(() => {
     const base = {
       percentualImobiliaria: numberValue(form.percentualImobiliaria),
+      percentualIss: numberValue(form.percentualIss),
       percentualTributos: numberValue(form.percentualTributos),
       percentualCorretor: numberValue(form.percentualCorretor),
       percentualGerente: numberValue(form.percentualGerente),
@@ -365,10 +431,13 @@ export function ComissaoLancamentoDialog({
   const preview = useMemo(() => {
     const vgv = previewVgv;
     const gross = (vgv * percentages.percentualImobiliaria) / 100;
-    const taxes = (gross * percentages.percentualTributos) / 100;
-    const net = gross - taxes;
+    const iss = (gross * percentages.percentualIss) / 100;
+    const afterIss = gross - iss;
+    const taxes = (afterIss * percentages.percentualTributos) / 100;
+    const net = afterIss - taxes;
     return {
       gross,
+      iss,
       taxes,
       net,
       broker: (net * percentages.percentualCorretor) / 100,
@@ -476,6 +545,31 @@ export function ComissaoLancamentoDialog({
 
     setSaving(true);
     try {
+      let notaId = notaFiscalId;
+      if (notaArquivo) {
+        const selecionada = notas.find((nota) => nota.id === notaFiscalId);
+        if (!selecionada && !notaNumero.trim()) {
+          toast.error("Informe o número da NF para anexar o arquivo.");
+          setSaving(false);
+          return;
+        }
+        const dadosNota = dadosNotaDoLancamento();
+        const salva = await saveNotaFiscal(
+          selecionada
+            ? {
+                ...selecionada,
+                numero: notaNumero.trim() || selecionada.numero,
+                file: notaArquivo,
+              }
+            : {
+                ...dadosNota,
+                numero: notaNumero.trim(),
+                file: notaArquivo,
+              },
+          selecionada?.id,
+        );
+        notaId = salva.id;
+      }
       const created = mode === "create";
       const avulsaPayload = {
         clienteNome: form.clienteNome.trim(),
@@ -493,12 +587,13 @@ export function ComissaoLancamentoDialog({
       const observacao = form.observacao.trim();
       const saved =
         mode === "edit" && editing
-          ? await updateComissao(editing.id, {
+              ? await updateComissao(editing.id, {
               ...percentages,
               ...premiacaoPayload,
               dataPrevistaRecebimento: form.dataPrevistaRecebimento,
               status: form.status,
               observacao,
+              notaFiscalId: notaId || null,
             })
           : isAvulsa
             ? via === "titulo"
@@ -506,11 +601,13 @@ export function ComissaoLancamentoDialog({
                   ...avulsaPayload,
                   observacao,
                   registrarDocumentacao,
+                  ...(notaId ? { notaFiscalId: notaId } : {}),
                 })).comissao
               : await createComissaoComVendaAvulsa({
                   ...avulsaPayload,
                   observacao,
                   registrarDocumentacao,
+                  ...(notaId ? { notaFiscalId: notaId } : {}),
                 })
             : via === "titulo"
               ? (
@@ -520,6 +617,7 @@ export function ComissaoLancamentoDialog({
                     ...percentages,
                     ...premiacaoPayload,
                     observacao,
+                    ...(notaId ? { notaFiscalId: notaId } : {}),
                   })
                 ).comissao
               : await createComissao({
@@ -528,6 +626,7 @@ export function ComissaoLancamentoDialog({
                   ...percentages,
                   ...premiacaoPayload,
                   observacao,
+                  ...(notaId ? { notaFiscalId: notaId } : {}),
                 });
       if (comprovante) {
         try {
@@ -580,23 +679,38 @@ export function ComissaoLancamentoDialog({
           ? "Use uma venda já cadastrada ou lance um cliente que ainda não está no sistema."
           : "Defina a data prevista de recebimento e os percentuais antes de salvar."
       }
-      className="max-w-3xl"
       footer={
-        <FormDialogActions
-          hint={`Distribuição: ${splitTotal.toLocaleString("pt-BR")}% de 100%`}
-        >
+        <FormDialogActions>
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => (passo === 0 ? onOpenChange(false) : setPasso((atual) => atual - 1))}
             disabled={saving}
           >
-            Cancelar
+            {passo === 0 ? "Cancelar" : "Voltar"}
           </Button>
-          <Button type="submit" form="commission-form" disabled={saving}>
-            {saving && <Loader2 className="mr-2 size-4 animate-spin" />}
-            Salvar comissão
-          </Button>
+          {passo < 1 ? (
+            <Button
+              type="button"
+              className={BRAND_GRADIENT_BTN}
+              style={BRAND_GRADIENT_STYLE}
+              onClick={() => setPasso((atual) => atual + 1)}
+            >
+              Próximo
+              <ArrowRight className="ml-1.5 size-4" />
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              form="commission-form"
+              className={BRAND_GRADIENT_BTN}
+              style={BRAND_GRADIENT_STYLE}
+              disabled={saving}
+            >
+              {saving && <Loader2 className="mr-2 size-4 animate-spin" />}
+              Salvar comissão
+            </Button>
+          )}
         </FormDialogActions>
       }
     >
@@ -605,9 +719,11 @@ export function ComissaoLancamentoDialog({
         onSubmit={handleSubmit}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <FormDialogBody>
-          {mode === "create" && (
-            <FormSection title="Origem da venda">
+        <FormDialogBody className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-5">
+          <div className="space-y-4">
+          <PassosLancamento passo={passo} onChange={setPasso} />
+          {passo === 0 && mode === "create" && (
+            <FormSection title="Origem da venda" icon={<Home className="size-4 text-[#079ED4]" />} description="Informe como a venda foi gerada.">
               <div className="grid gap-2 sm:grid-cols-2">
                 <Button
                   type="button"
@@ -796,7 +912,27 @@ export function ComissaoLancamentoDialog({
                         id: item.id,
                         label: corretorLabel(item),
                       }))}
-                      onChange={(id) => setField("corretorId", id)}
+                      onChange={(id) => {
+                        const pessoa = corretores.find((item) => item.id === id);
+                        setForm((current) => ({
+                          ...current,
+                          corretorId: id,
+                          ...(pessoa?.comissaoPercentual != null
+                            ? {
+                                percentualCorretor: String(
+                                  Number(pessoa.comissaoPercentual),
+                                ),
+                              }
+                            : {}),
+                          ...(pessoa?.gerente?.comissaoPercentual != null
+                            ? {
+                                percentualGerente: String(
+                                  Number(pessoa.gerente.comissaoPercentual),
+                                ),
+                              }
+                            : {}),
+                        }));
+                      }}
                       placeholder="Selecione o corretor"
                       searchPlaceholder="Pesquisar corretor…"
                       emptyLabel="Nenhum corretor cadastrado"
@@ -859,7 +995,7 @@ export function ComissaoLancamentoDialog({
             </FormSection>
           )}
 
-          {!isAvulsa && saleSummary && (
+          {passo === 0 && !isAvulsa && saleSummary && (
             <FormSection title="Resumo da venda">
               <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 <Summary
@@ -894,7 +1030,8 @@ export function ComissaoLancamentoDialog({
             </FormSection>
           )}
 
-          <FormSection title="Recebimento">
+          {passo === 1 && (
+          <FormSection title="Recebimento" icon={<CalendarDays className="size-4 text-[#079ED4]" />}>
             <div className="max-w-xs space-y-2">
               <Label htmlFor="comissao-data-prevista">
                 Data prevista de recebimento
@@ -908,14 +1045,86 @@ export function ComissaoLancamentoDialog({
                 }
                 required
               />
-              <p className="text-xs text-muted-foreground">
-                Nesta data as fatias entram em Contas a receber e no fluxo como
-                previsão. Ao marcar como paga, o fluxo registra o recebimento.
-              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="comissao-comprovante">Comprovante</Label>
+              <input
+                id="comissao-comprovante"
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp,image/gif"
+                className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary"
+                onChange={(event) =>
+                  setComprovante(event.target.files?.[0] ?? null)
+                }
+              />
             </div>
           </FormSection>
+          )}
 
-          <FormSection title="Percentuais">
+          {passo === 1 && (
+          <FormSection title="Nota fiscal" icon={<FileText className="size-4 text-[#079ED4]" />}>
+            <p className="text-xs text-muted-foreground">
+              Opcional. Anexe um arquivo para criar a NF ou escolha uma já cadastrada.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Número da NF do arquivo</Label>
+                <Input value={notaNumero} onChange={(event) => setNotaNumero(event.target.value)} placeholder="Obrigatório só se enviar arquivo" />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>Arquivo</Label>
+                <ArquivoNotaField file={notaArquivo} onChange={setNotaArquivo} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Selecionar NF cadastrada</Label>
+              <IdSearchSelect
+                value={notaFiscalId}
+                onChange={setNotaFiscalId}
+                placeholder="Sem NF vinculada"
+                noneLabel="Sem NF vinculada"
+                emptyLabel="Nenhuma NF cadastrada"
+                searchPlaceholder="Cliente, VGV, corretor, construtora, empreendimento, torre ou número"
+                options={notas.map((nota) => ({
+                  id: nota.id,
+                  label: `NF ${nota.numero}${nota.cliente ? ` · ${nota.cliente}` : ""}`,
+                  hint: [nota.empreendimento, nota.torreBloco].filter(Boolean).join(" · "),
+                  keywords: [
+                    nota.numero,
+                    nota.cliente,
+                    nota.corretor,
+                    nota.construtora,
+                    nota.empreendimento,
+                    nota.torreBloco,
+                    nota.vgv ?? "",
+                    nota.vgv == null ? "" : brl(nota.vgv),
+                  ].join(" "),
+                }))}
+              />
+            </div>
+          </FormSection>
+          )}
+
+          {passo === 1 && (
+          <FormSection title="Observação">
+            <div className="space-y-2">
+              <Label htmlFor="comissao-observacao">Observação</Label>
+              <Textarea
+                id="comissao-observacao"
+                value={form.observacao}
+                onChange={(event) =>
+                  setField("observacao", event.target.value.slice(0, 2000))
+                }
+                placeholder="Notas internas sobre este lançamento (opcional)"
+                rows={3}
+              />
+            </div>
+          </FormSection>
+          )}
+
+          {passo === 0 && (
+          <>
+          <FormSection title="Comissão" icon={<Percent className="size-4 text-[#079ED4]" />} description="Imobiliária sobre o VGV, depois ISS, depois tributos. A líquida é rateada abaixo.">
             {isSolo ? (
               <>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -925,6 +1134,11 @@ export function ComissaoLancamentoDialog({
                     onChange={(value) =>
                       setField("percentualImobiliaria", value)
                     }
+                  />
+                  <PercentField
+                    label="ISS"
+                    value={form.percentualIss}
+                    onChange={(value) => setField("percentualIss", value)}
                   />
                   <PercentField
                     label="Tributos"
@@ -956,7 +1170,7 @@ export function ComissaoLancamentoDialog({
               </>
             ) : (
               <>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <PercentField
                     label="Imobiliária"
                     value={form.percentualImobiliaria}
@@ -965,10 +1179,17 @@ export function ComissaoLancamentoDialog({
                     }
                   />
                   <PercentField
+                    label="ISS"
+                    value={form.percentualIss}
+                    onChange={(value) => setField("percentualIss", value)}
+                  />
+                  <PercentField
                     label="Tributos"
                     value={form.percentualTributos}
                     onChange={(value) => setField("percentualTributos", value)}
                   />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   <PercentField
                     label="Corretor"
                     value={form.percentualCorretor}
@@ -1027,7 +1248,29 @@ export function ComissaoLancamentoDialog({
             )}
           </FormSection>
 
-          <FormSection title="Premiação">
+          <FormSection
+            title="Premiação"
+            icon={<Trophy className="size-4 text-[#079ED4]" />}
+            description="Opcional. Não entra no rateio de 100% da líquida."
+          >
+            <button
+              type="button"
+              className={cn(
+                "relative h-6 w-11 rounded-full transition",
+                premiacaoAberta ? "bg-[#079ED4]" : "bg-[#E2E8EC]",
+              )}
+              aria-pressed={premiacaoAberta}
+              onClick={() => setPremiacaoAberta((atual) => !atual)}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 size-5 rounded-full bg-white shadow transition",
+                  premiacaoAberta ? "left-5" : "left-0.5",
+                )}
+              />
+            </button>
+            {premiacaoAberta && (
+            <>
             <p className="text-xs text-muted-foreground">
               {isSolo
                 ? "Valor à parte da comissão. Cada percentual incide sobre o saldo da etapa anterior (uso pessoal → tributos → caixa)."
@@ -1135,73 +1378,164 @@ export function ComissaoLancamentoDialog({
                 />
               </div>
             )}
+            </>
+            )}
           </FormSection>
+          </>
+          )}
+          </div>
 
-          <FormSection title="Observação">
-            <div className="space-y-2">
-              <Label htmlFor="comissao-observacao">Observação</Label>
-              <Textarea
-                id="comissao-observacao"
-                value={form.observacao}
-                onChange={(event) =>
-                  setField("observacao", event.target.value.slice(0, 2000))
-                }
-                placeholder="Notas internas sobre este lançamento (opcional)"
-                rows={3}
-              />
-            </div>
-          </FormSection>
-
-          <FormSection title="Comprovante">
-            <div className="space-y-1.5">
-              <Label htmlFor="comissao-comprovante">
-                Foto ou PDF do pagamento
-              </Label>
-              <input
-                id="comissao-comprovante"
-                type="file"
-                accept="application/pdf,image/jpeg,image/png,image/webp,image/gif"
-                className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary"
-                onChange={(event) =>
-                  setComprovante(event.target.files?.[0] ?? null)
-                }
-              />
-              <p className="text-xs text-muted-foreground">
-                O corretor desta comissão também vê o arquivo no detalhe.
-              </p>
-            </div>
-          </FormSection>
-
-          <FormSection title="Prévia do cálculo" className="bg-muted/20">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <Summary label="Comissão bruta" value={brl(preview.gross)} />
-              <Summary label="Tributos" value={brl(preview.taxes)} />
-              <Summary
-                label="Comissão líquida"
-                value={brl(preview.net)}
-                emphasized
-              />
-              <Summary
-                label={isSolo ? "Uso pessoal" : "Corretor"}
-                value={brl(preview.broker)}
-              />
-              {!isSolo ? (
-                <Summary label="Gerente" value={brl(preview.manager)} />
-              ) : null}
-              <Summary label="Caixa" value={brl(preview.cash)} />
-              {!isSolo ? (
-                <Summary label="Sócios" value={brl(preview.partners)} />
-              ) : null}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {isSolo
-                ? "Bruta = VGV × % comissão; líquida = bruta − tributos; caixa e uso pessoal sobre a líquida."
-                : "Bruta = VGV × % imobiliária; líquida = bruta − tributos; distribuição calculada sobre a líquida."}
-            </p>
-          </FormSection>
+          <ResumoComissaoPainel
+            isSolo={isSolo}
+            vgv={previewVgv}
+            preview={preview}
+            premiacao={premiacaoValor}
+            premiacaoPreview={premiacaoPreview}
+          />
         </FormDialogBody>
       </form>
     </FormDialogShell>
+  );
+}
+
+const PASSOS = ["Origem e comissão", "Recebimento e documentos"] as const;
+
+function PassosLancamento({
+  passo,
+  onChange,
+}: {
+  passo: number;
+  onChange: (passo: number) => void;
+}) {
+  return (
+    <ol className="flex items-center gap-2 overflow-x-auto pb-1">
+      {PASSOS.map((label, index) => {
+        const ativo = index === passo;
+        const feito = index < passo;
+        return (
+          <li key={label} className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onChange(index)}
+              className="flex items-center gap-2"
+            >
+              <span
+                className={cn(
+                  "grid size-7 place-items-center rounded-full text-xs font-semibold",
+                  ativo || feito
+                    ? "bg-[#079ED4] text-white"
+                    : "bg-[#E6EEF2] text-[#5C6B76]",
+                )}
+              >
+                {index + 1}
+              </span>
+              <span
+                className={cn(
+                  "whitespace-nowrap text-sm",
+                  ativo ? "font-semibold text-[#0B3148]" : "text-[#8B98A3]",
+                )}
+              >
+                {label}
+              </span>
+            </button>
+            {index < PASSOS.length - 1 ? (
+              <span className="mx-1 hidden h-px w-8 bg-[#E2E8EC] sm:block" />
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function ResumoComissaoPainel({
+  isSolo,
+  vgv,
+  preview,
+  premiacao,
+  premiacaoPreview,
+}: {
+  isSolo: boolean;
+  vgv: number;
+  preview: {
+    gross: number;
+    iss: number;
+    taxes: number;
+    net: number;
+    broker: number;
+    manager: number;
+    cash: number;
+    partners: number;
+  };
+  premiacao: number;
+  premiacaoPreview: {
+    corretor: number;
+    imposto: number;
+    imobiliaria: number;
+    gerente: number;
+    restante: number;
+  };
+}) {
+  const fatias = [
+    { label: isSolo ? "Uso pessoal" : "Corretor", valor: preview.broker, pct: preview.net ? (preview.broker / preview.net) * 100 : 0 },
+    ...(!isSolo
+      ? [{ label: "Gerente", valor: preview.manager, pct: preview.net ? (preview.manager / preview.net) * 100 : 0 }]
+      : []),
+    { label: "Caixa", valor: preview.cash, pct: preview.net ? (preview.cash / preview.net) * 100 : 0 },
+    ...(!isSolo
+      ? [{ label: "Sócios", valor: preview.partners, pct: preview.net ? (preview.partners / preview.net) * 100 : 0 }]
+      : []),
+  ];
+  return (
+    <aside className="space-y-3 lg:sticky lg:top-0">
+      <div className="rounded-2xl bg-[#0B3148] p-5 text-white shadow-sm">
+        <p className="text-sm font-medium text-white/80">Resumo da comissão</p>
+        <p className="mt-3 text-3xl font-semibold tracking-tight">{brl(preview.gross)}</p>
+        <p className="text-xs text-white/60">Comissão bruta</p>
+        <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
+          {fatias.map((fatia) => (
+            <div key={fatia.label} className="flex items-center justify-between gap-3 text-sm">
+              <span className="flex items-center gap-2">
+                <span className="size-2 rounded-full bg-[#079ED4]" />
+                {fatia.label}
+              </span>
+              <span className="text-white/70">{fatia.pct.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</span>
+              <span className="font-medium">{brl(fatia.valor)}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex items-center justify-between rounded-xl bg-[#F3C98B]/20 px-3 py-2 text-sm text-[#F8E2BC]">
+          <span className="inline-flex items-center gap-2">
+            <Trophy className="size-4" />
+            Premiação
+          </span>
+          <span>{brl(premiacao)}</span>
+        </div>
+      </div>
+      <div className="rounded-2xl border border-[#E2E8EC] bg-white p-4 text-sm shadow-sm dark:border-white/10 dark:bg-[#1c2430]">
+        <p className="mb-3 font-medium text-[#0B3148] dark:text-white">Resumo geral</p>
+        <dl className="space-y-2">
+          <LinhaResumo label="Valor da venda" value={brl(vgv)} />
+          <LinhaResumo label="ISS" value={brl(preview.iss)} />
+          <LinhaResumo label="Tributos" value={brl(preview.taxes)} />
+          <LinhaResumo label="Comissão líquida" value={brl(preview.net)} />
+          <LinhaResumo label="Premiação restante" value={brl(premiacaoPreview.restante)} />
+        </dl>
+        <div className="mt-4 flex items-center justify-between rounded-xl bg-[#E7F6FC] px-3 py-3 dark:bg-[#132833]">
+          <span className="text-sm font-medium text-[#05749E]">Total líquido</span>
+          <span className="text-lg font-semibold text-[#079ED4]">{brl(preview.net)}</span>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function LinhaResumo({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-[#5C6B76]">{label}</dt>
+      <dd className="font-medium text-[#0B3148] dark:text-white">{value}</dd>
+    </div>
   );
 }
 

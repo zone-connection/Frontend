@@ -51,6 +51,7 @@ describe("tipologiasVisiveis", () => {
     assert.equal(rows[0].banheiros, 1);
     assert.equal(rows[0].vagas, 1);
     assert.equal(rows[0].valor, 420000);
+    assert.equal(rows[0].valorM2, 6176.47);
     assert.equal(rows[0].suites, 1);
     assert.equal(rows[0].pavimento, "12");
   });

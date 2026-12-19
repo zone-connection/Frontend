@@ -85,7 +85,7 @@ import {
   maskMoneyInput,
   parseOptionalMoneyInput,
 } from "@/lib/money-input";
-import { formatPhone, isValidPhone, phoneDigits } from "@/lib/phone";
+import { formatLeadPhone, formatPhone, isAcceptedLeadPhone, isValidPhone, phoneDigits } from "@/lib/phone";
 import { getSession } from "@/lib/auth";
 import { fetchFunis, type Funil } from "@/lib/funis-api";
 import { canWriteTriagem } from "@/lib/permissions";
@@ -256,7 +256,7 @@ function EditableValue({
         onChange={(e) =>
           setDraft(
             kind === "phone"
-              ? formatPhone(e.target.value)
+              ? formatLeadPhone(e.target.value)
               : kind === "money"
                 ? maskMoneyInput(e.target.value)
                 : e.target.value,
@@ -630,6 +630,7 @@ export function LeadDetalheDialog({
           id: etapa.slug,
           name: etapa.label,
           papel: etapa.papel,
+          color: etapa.color,
         }))
     : funnelStages;
   const stage = funnelStages.find((item) => item.id === lead?.stage);
@@ -652,7 +653,11 @@ export function LeadDetalheDialog({
     if (!lead) return;
     if (opts?.phone) {
       if (!raw) throw new Error("Informe o telefone.");
-      if (!isValidPhone(raw)) throw new Error("Telefone inválido.");
+      if (!isAcceptedLeadPhone(raw)) {
+        throw new Error(
+          "Telefone inválido. Use (81) 99999-9999 ou + e o código do país.",
+        );
+      }
       await patch({ telefone: formatPhone(raw) });
       return;
     }
@@ -697,7 +702,6 @@ export function LeadDetalheDialog({
     origemOptions.unshift({ value: lead.origem, label: lead.origem });
   }
 
-  const verTriagem = moreActions?.find((a) => a.label === "Ver triagem");
   const sidebarActions = moreActions?.filter((a) => !a.destructive) ?? [];
   const perdaAction = moreActions?.find((a) => a.destructive);
   const mon = lead?.monitoramento;
@@ -830,6 +834,7 @@ export function LeadDetalheDialog({
               fileEvents={arquivoHist}
               onArquivosActivity={refreshArquivos}
               hasWhatsapp={hasOzapChat}
+              onLeadUpdated={onUpdated}
             />
           </>
         ) : null}

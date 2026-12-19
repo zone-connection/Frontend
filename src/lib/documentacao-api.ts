@@ -68,6 +68,7 @@ export interface Documentacao {
   dataVenda: string | null;
   vgv: number | null;
   propostaId?: string | null;
+  vendaSemProposta?: boolean;
   proposta?: {
     id: string;
     codigo: string;
@@ -95,6 +96,7 @@ export interface Documentacao {
     nome: string;
     cidade: string | null;
     cor: string | null;
+    previsaoEntrega?: string | null;
   } | null;
   corretor: { id: string; name: string; cor: string | null } | null;
   gerente: { id: string; name: string; role?: string } | null;
@@ -127,6 +129,7 @@ export type CreateDocumentacaoInput = {
   dataVenda?: string | null;
   vgv?: number | null;
   propostaId?: string | null;
+  vendaSemProposta?: boolean;
   obs?: string | null;
   temEntrada?: boolean;
   valorEntrada?: number | null;
@@ -159,8 +162,9 @@ export type DocumentacaoCorretor = {
   name: string;
   role: string;
   cor: string | null;
+  comissaoPercentual?: number | null;
   gerenteId: string | null;
-  gerente: { id: string; name: string } | null;
+  gerente: { id: string; name: string; comissaoPercentual?: number | null } | null;
 };
 
 export async function fetchDocumentacaoCorretores(): Promise<
@@ -180,6 +184,22 @@ export async function abrirFichaGuiada(input: {
     method: "POST",
     body: input,
   });
+}
+
+export async function importarVendasPlanilha(linhas: {
+  lead: string;
+  corretor: string;
+  identificador: string;
+  equipe?: string;
+  dataVenda: string;
+  construtora: string;
+  empreendimento: string;
+  vgv: number;
+}[]) {
+  return apiFetch<{ criadas: number; erros: { linha: number; mensagem: string }[] }>(
+    "/documentacao/importar-vendas",
+    { method: "POST", body: { linhas } },
+  );
 }
 
 export async function createDocumentacao(

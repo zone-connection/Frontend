@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -55,6 +56,12 @@ import {
   type ArquivoDocumento,
   type ArquivoVinculoTipo,
 } from "@/lib/arquivos-api";
+import {
+  assuntoAnaliseLead,
+  corpoAnaliseLead,
+  type DocumentoLinkFuturo,
+} from "@/lib/lead-mailto";
+import { fetchLeadById } from "@/lib/leads-api";
 import { cn } from "@/lib/utils";
 import { SOFT_BTN } from "@/lib/soft-btn";
 import {
@@ -112,6 +119,14 @@ function fileKind(item: ArquivoDocumento) {
 
 type DocRow = ArquivoDocumento & { escopo: "proprio" | "relacionado" };
 
+export type LeadEmailResumo = {
+  nome: string;
+  cpf?: string | null;
+  telefone?: string | null;
+  email?: string | null;
+  empreendimento?: string | null;
+};
+
 export function DocumentacoesLeadPanel({
   leadId,
   entityType = "lead",
@@ -119,6 +134,7 @@ export function DocumentacoesLeadPanel({
   extraVinculo,
   related,
   descricao = "Arquivos e documentos vinculados a este lead.",
+  leadResumo,
   onActivity,
 }: {
   leadId?: string;
@@ -127,6 +143,7 @@ export function DocumentacoesLeadPanel({
   extraVinculo?: { entityType: ArquivoVinculoTipo; entityId: string };
   related?: { entityType: ArquivoVinculoTipo; entityId: string; label: string };
   descricao?: string;
+  leadResumo?: LeadEmailResumo | null;
   onActivity?: () => void;
 }) {
   const alvoId = entityId ?? leadId ?? "";
@@ -141,7 +158,10 @@ export function DocumentacoesLeadPanel({
   const [busy, setBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [emailAssunto, setEmailAssunto] = useState("");
+  const [emailCorpo, setEmailCorpo] = useState("");
   const [uploadNonce, setUploadNonce] = useState(0);
+  const fluxoMailto = entityType === "lead" && Boolean(alvoId);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -262,6 +282,65 @@ export function DocumentacoesLeadPanel({
     }
   }
 
+  function documentosParaLinks(): DocumentoLinkFuturo[] {
+    const base = selected.size > 0 ? items.filter((item) => selected.has(item.id)) : items;
+    return base.map((item) => ({ arquivoId: item.id, nome: item.nome }));
+  }
+
+  function mensagemDoLead(resumo: LeadEmailResumo) {
+    const session = getSession();
+    const nome = resumo.nome?.trim() ?? "";
+    const cpf = resumo.cpf?.trim() ?? "";
+    const empreendimento = resumo.empreendimento?.trim() ?? "";
+    const base = {
+      empreendimento,
+      nome,
+      cpf,
+      telefone: resumo.telefone?.trim() ?? "",
+      email: resumo.email?.trim() ?? "",
+      observacoes: "",
+      corretorNome: session?.name?.trim() ?? "",
+      corretorTelefone: (session?.phone || session?.whatsapp || "").trim(),
+    };
+    return {
+      subject: assuntoAnaliseLead(nome, cpf, empreendimento),
+      text: corpoAnaliseLead({ ...base, documentos: documentosParaLinks() }),
+    };
+  }
+
+  function emailDestino(valor?: string | null) {
+    const email = valor?.trim() ?? "";
+    if (!email || email.includes("exemplo.local") || email.endsWith("@sem-email.local")) {
+      return "";
+    }
+    return email;
+  }
+
+  async function abrirPreparacao() {
+    if (items.length === 0) {
+      toast.error("Este lead ainda não tem documento para anexar.");
+      return;
+    }
+    try {
+      const resumo = leadResumo?.nome
+        ? leadResumo
+        : await fetchLeadById(alvoId).then((lead) => ({
+            nome: lead.nome,
+            cpf: lead.cpf,
+            telefone: lead.telefone,
+            email: lead.email,
+            empreendimento: lead.empreendimento?.nome ?? null,
+          }));
+      const mensagem = mensagemDoLead(resumo);
+      setEmailAssunto(mensagem.subject);
+      setEmailCorpo(mensagem.text);
+      setEmail(emailDestino(resumo.email));
+      setShareOpen(true);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível ler o cadastro do lead.");
+    }
+  }
+
   async function enviarEmail() {
     if (!email.trim()) {
       toast.error("Informe o e-mail.");
@@ -275,8 +354,10 @@ export function DocumentacoesLeadPanel({
         email: email.trim(),
         ids: selected.size ? [...selected] : undefined,
         all: selected.size === 0,
+        ...(emailAssunto.trim() ? { subject: emailAssunto.trim() } : {}),
+        ...(emailCorpo.trim() ? { text: emailCorpo.trim() } : {}),
       });
-      toast.success("Documentos enviados por e-mail.");
+      toast.success("E-mail enviado com a documentação em anexo.");
       setShareOpen(false);
       setEmail("");
       onActivity?.();
@@ -382,18 +463,35 @@ export function DocumentacoesLeadPanel({
                 <Download className="mr-1.5 h-3.5 w-3.5" />
                 Baixar selecionados
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className={SOFT_BTN}
-                disabled={items.length === 0}
-                onClick={() => setShareOpen(true)}
-              >
-                <Mail className="mr-1.5 h-3.5 w-3.5" />
-                Enviar por e-mail
-              </Button>
             </>
+          ) : null}
+          {fluxoMailto ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={SOFT_BTN}
+              onClick={() => void abrirPreparacao()}
+            >
+              <Mail className="mr-1.5 h-3.5 w-3.5" />
+              Enviar por e-mail
+            </Button>
+          ) : gestor ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={SOFT_BTN}
+              disabled={items.length === 0}
+              onClick={() => {
+                setEmailAssunto("");
+                setEmailCorpo("");
+                setShareOpen(true);
+              }}
+            >
+              <Mail className="mr-1.5 h-3.5 w-3.5" />
+              Enviar por e-mail
+            </Button>
           ) : null}
         </div>
       </div>
@@ -499,24 +597,48 @@ export function DocumentacoesLeadPanel({
       </div>
 
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Enviar por e-mail</DialogTitle>
             <DialogDescription>
               {selected.size
-                ? `${selected.size} arquivo(s) selecionado(s) seguem para o endereço informado.`
-                : "Os documentos deste cadastro seguem para o endereço informado."}
+                ? `${selected.size} documento(s) selecionado(s) seguem anexados no e-mail.`
+                : "Todos os documentos deste cadastro seguem anexados no e-mail."}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="doc-share-email">E-mail</Label>
-            <Input
-              id="doc-share-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="nome@email.com"
-            />
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-share-email">E-mail</Label>
+              <Input
+                id="doc-share-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="nome@email.com"
+              />
+            </div>
+            {emailCorpo ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="doc-share-assunto">Assunto</Label>
+                  <Input
+                    id="doc-share-assunto"
+                    value={emailAssunto}
+                    onChange={(event) => setEmailAssunto(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="doc-share-corpo">Mensagem</Label>
+                  <Textarea
+                    id="doc-share-corpo"
+                    value={emailCorpo}
+                    onChange={(event) => setEmailCorpo(event.target.value)}
+                    rows={12}
+                    className="text-sm leading-relaxed"
+                  />
+                </div>
+              </>
+            ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setShareOpen(false)}>
@@ -562,7 +684,7 @@ function Tabela({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
-        <thead className="bg-[#F8FAFC] text-left text-xs text-muted-foreground dark:bg-[#1c2430]">
+        <thead className="bg-[var(--logo-wash)] text-left text-xs text-muted-foreground">
           <tr>
             <th className="w-10 px-3 py-2.5 font-medium">
               <Checkbox checked={allChecked} onCheckedChange={onToggleAll} aria-label="Selecionar página" />

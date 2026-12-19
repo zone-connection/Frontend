@@ -27,6 +27,8 @@ export type Tenant = {
   usuariosExtras: number;
   iaBotEnabled: boolean;
   isTest: boolean;
+  mensalidadeVencimento?: string | null;
+  mensalidadeResponsavelEmail?: string;
   hasMetaConnection?: boolean;
   hasOzapConnection?: boolean;
   hasOruloConnection?: boolean;
@@ -120,6 +122,8 @@ export type UpdateTenantInput = {
   usuariosExtras?: number;
   iaBotEnabled?: boolean;
   isTest?: boolean;
+  mensalidadeVencimento?: string | null;
+  mensalidadeResponsavelEmail?: string;
 };
 
 export type CreateMetaConnectionInput = {
@@ -299,6 +303,13 @@ export async function deleteTenant(
   id: string,
 ): Promise<{ id: string; name: string; slug: string }> {
   return apiFetch(`/tenants/${id}`, { method: "DELETE" });
+}
+
+/** Apaga os dados do tenant e mantém o cadastro e as integrações conectadas. */
+export async function purgeTenantData(
+  id: string,
+): Promise<{ id: string; name: string; slug: string }> {
+  return apiFetch(`/tenants/${id}/purge-data`, { method: "POST" });
 }
 
 /** Gera dados fictícios completos (leads, imóveis, agenda, financeiro…) no tenant. */

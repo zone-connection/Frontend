@@ -15,12 +15,16 @@ import {
   completeMetaOAuth,
   disconnectMetaOAuth,
   fetchMetaOAuthAssets,
+  fetchMetaLeadForms,
   fetchMetaOAuthStatus,
   metaOAuthConnectHref,
+  saveMetaRhForms,
+  type MetaLeadForm,
   type MetaOAuthAssets,
   type MetaOAuthStatus,
 } from "@/lib/meta-oauth-api";
 import { CalendarDays, Loader2, RefreshCw, Share2, Unplug } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { getSession } from "@/lib/auth";
@@ -52,6 +56,18 @@ export function ConfigConexoesPanel({
 }: Props) {
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <p className="text-sm text-muted-foreground xl:col-span-2">
+        Para um sistema parceiro enviar leads e imóveis, use a{" "}
+        <a
+          href="/docs/api"
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-[#079ED4] underline-offset-2 hover:underline"
+        >
+          documentação da API
+        </a>
+        . Ela explica o token e as rotas. O segredo da aplicação não aparece nessa página.
+      </p>
       <div className="xl:col-span-2">
         <MetaConexoesCard selectingMeta={selectingMeta} />
       </div>
@@ -73,6 +89,10 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
   const [pageId, setPageId] = useState("");
   const [adAccountId, setAdAccountId] = useState("");
   const [manageOpen, setManageOpen] = useState(false);
+  const [forms, setForms] = useState<MetaLeadForm[]>([]);
+  const [formsLoading, setFormsLoading] = useState(false);
+  const [formsError, setFormsError] = useState("");
+  const [savingFormId, setSavingFormId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,6 +136,66 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
       cancelled = true;
     };
   }, [selectingMeta]);
+
+  useEffect(() => {
+    if (!status?.connected) {
+      setForms([]);
+      setFormsError("");
+      return;
+    }
+    let cancelled = false;
+    setFormsLoading(true);
+    void fetchMetaLeadForms()
+      .then((next) => {
+        if (!cancelled) {
+          setForms(next);
+          setFormsError("");
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setForms([]);
+          setFormsError(
+            err instanceof ApiError
+              ? err.message
+              : "Não foi possível listar os formulários da Página.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setFormsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [status?.connected, status?.pageId]);
+
+  async function toggleRhForm(form: MetaLeadForm, rh: boolean) {
+    const next = forms.map((item) =>
+      item.id === form.id
+        ? { ...item, destino: rh ? ("rh" as const) : ("comercial" as const) }
+        : item,
+    );
+    setForms(next);
+    setSavingFormId(form.id);
+    try {
+      const saved = await saveMetaRhForms(
+        next
+          .filter((item) => item.destino === "rh")
+          .map((item) => ({ formId: item.id, formName: item.name })),
+      );
+      setForms(saved);
+    } catch (err) {
+      setForms(forms);
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível salvar o destino do formulário.",
+      );
+    } finally {
+      setSavingFormId(null);
+    }
+  }
 
   const clearMetaQuery = useCallback(() => {
     void navigate({
@@ -207,6 +287,7 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
           <li>
             Conclua e confira em Leads → Chegaram. Só chega lead de{" "}
             <strong className="font-medium text-foreground">formulário de cadastro</strong>, não de clique para WhatsApp.
+            Formulário de recrutamento pode ser marcado como RH depois da conexão.
           </li>
         </ol>
 
@@ -223,37 +304,30 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
             </p>
             {assets && assets.pages.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                A Meta não enviou a lista de Páginas neste login. Na tela do
-                Facebook, marque cada Fan Page pelo nome (não só o perfil). Se
-                a lista continuar vazia, cole o ID numérico da Página (em
-                facebook.com/sua-pagina, o número aparece na URL ou em Sobre).
+                Nenhuma Página chegou neste login. Clique em Conectar de novo
+                e, na Meta, marque a Página dos anúncios pelo nome.
               </p>
             ) : null}
             {assets ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="meta-page">Página</Label>
-                  {assets.pages.length > 0 ? (
-                    <select
-                      id="meta-page"
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                      value={pageId}
-                      onChange={(e) => setPageId(e.target.value)}
-                    >
-                      {assets.pages.map((page) => (
-                        <option key={page.id} value={page.id}>
-                          {page.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <Input
-                      id="meta-page"
-                      value={pageId}
-                      onChange={(e) => setPageId(e.target.value)}
-                      placeholder="ID da Página, ex. 1669377936684138"
-                    />
-                  )}
+                  <select
+                    id="meta-page"
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={pageId}
+                    onChange={(e) => setPageId(e.target.value)}
+                    disabled={assets.pages.length === 0}
+                  >
+                    {assets.pages.length === 0 ? (
+                      <option value="">Nenhuma página encontrada</option>
+                    ) : null}
+                    {assets.pages.map((page) => (
+                      <option key={page.id} value={page.id}>
+                        {page.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="meta-ad">Conta de anúncios</Label>
@@ -284,6 +358,16 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
                 ) : null}
                 Concluir conexão
               </Button>
+              {assets && assets.pages.length === 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => window.location.assign(metaOAuthConnectHref())}
+                >
+                  Conectar de novo
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"
@@ -294,7 +378,7 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
               </Button>
             </div>
           </div>
-        ) : status.connected ? (
+        ) : status?.connected ? (
           <div className="space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
@@ -302,8 +386,8 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
                   Conectado
                 </p>
                 <p className="truncate text-sm text-muted-foreground">
-                  {status.pageName ?? "Página do Facebook"}
-                  {status.adAccountName ? ` · ${status.adAccountName}` : ""}
+                  {status?.pageName ?? "Página do Facebook"}
+                  {status?.adAccountName ? ` · ${status.adAccountName}` : ""}
                 </p>
               </div>
               <Button
@@ -314,6 +398,52 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
               >
                 Gerenciar conexão
               </Button>
+            </div>
+            <div className="space-y-2 rounded-xl border p-3">
+              <p className="text-sm font-medium">Destino dos formulários</p>
+              <p className="text-sm text-muted-foreground">
+                Formulário comercial vira lead. Formulário de RH entra no
+                Recrutamento, sem passar pela fila de corretores.
+              </p>
+              {formsLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Carregando formulários…
+                </div>
+              ) : formsError ? (
+                <p className="text-sm text-destructive">{formsError}</p>
+              ) : forms.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Nenhum formulário de cadastro encontrado nesta Página.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {forms.map((form) => (
+                    <li
+                      key={form.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{form.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {form.destino === "rh" ? "Entra no RH" : "Entra em Leads"}
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-2 text-sm">
+                        <span className="text-muted-foreground">RH</span>
+                        <Switch
+                          checked={form.destino === "rh"}
+                          disabled={savingFormId === form.id}
+                          onCheckedChange={(checked) =>
+                            void toggleRhForm(form, checked)
+                          }
+                          aria-label={`Enviar ${form.name} para o RH`}
+                        />
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             {manageOpen ? (
               <div className="flex flex-wrap gap-2">
@@ -559,11 +689,8 @@ function OruloConexoesCard({ callbackCode }: { callbackCode?: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex-row flex-wrap items-center gap-2 space-y-0">
+      <CardHeader>
         <CardTitle className="text-base">Órulo — catálogo de imóveis</CardTitle>
-        <Badge variant="secondary" className="text-[10px]">
-          Em desenvolvimento
-        </Badge>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">

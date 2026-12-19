@@ -37,6 +37,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCep } from "@/lib/utils";
+import {
+  formatMoneyInput,
+  maskMoneyInput,
+  parseOptionalMoneyInput,
+} from "@/lib/money-input";
+import { calcularValorM2, metragemDoImovel, parseMetragem } from "@/lib/valor-m2";
 import { consultarSeCepCompleto, useConsultaCep } from "@/lib/cep-lookup";
 import {
   type ImovelCadastroFields,
@@ -241,6 +247,7 @@ export function ImovelFichaFields({
   foto,
   hideStepFooter,
   onNavigation,
+  aposIdentificacao,
 }: {
   value: ImovelFichaValues;
   onChange: (next: ImovelFichaValues) => void;
@@ -256,6 +263,8 @@ export function ImovelFichaFields({
   /** O dialog de criação desenha Voltar/Continuar no rodapé, como no lançamento. */
   hideStepFooter?: boolean;
   onNavigation?: (nav: ImovelFichaNavigation) => void;
+  /** Conteúdo extra só no passo de identificação. */
+  aposIdentificacao?: ReactNode;
 }) {
   const sections = cadastro ? CADASTRO_SECTIONS : FICHA_SECTIONS;
   const [section, setSection] = useState<ImovelFormSectionId>(sections[0]!.id);
@@ -387,6 +396,7 @@ export function ImovelFichaFields({
               ))}
             </select>
           </Field>
+          {aposIdentificacao}
         </FormSection>
       ) : null}
 
@@ -432,8 +442,8 @@ export function ImovelFichaFields({
       {section === "unidade" ? (
         <FormSection
           icon={<BedDouble className="h-3.5 w-3.5" />}
-          title="Unidade"
-          description="Metragem, cômodos e vagas da ficha."
+          title="Unidade e condomínio"
+          description="Metragem da unidade e dados do condomínio."
         >
           <Field label="Complemento">
             <Input
@@ -497,15 +507,55 @@ export function ImovelFichaFields({
               </div>
             </Field>
           </div>
-        </FormSection>
-      ) : null}
-
-      {section === "condominio" ? (
-        <FormSection
-          icon={<Building2 className="h-3.5 w-3.5" />}
-          title="Condomínio"
-          description="O que aparece na visão geral do empreendimento."
-        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Valor do imóvel (R$)">
+              <Input
+                className={fieldInput}
+                inputMode="numeric"
+                value={value.valor}
+                placeholder="Ex.: 369.000,00"
+                onChange={(e) => set("valor", maskMoneyInput(e.target.value))}
+              />
+            </Field>
+            <Field label="IPTU (R$)">
+              <Input
+                className={fieldInput}
+                inputMode="numeric"
+                value={value.iptu}
+                placeholder="Ex.: 150,00"
+                onChange={(e) => set("iptu", maskMoneyInput(e.target.value))}
+              />
+            </Field>
+            <Field label="Condomínio (R$)">
+              <Input
+                className={fieldInput}
+                inputMode="numeric"
+                value={value.valorCondominio}
+                placeholder="Ex.: 450,00"
+                onChange={(e) =>
+                  set("valorCondominio", maskMoneyInput(e.target.value))
+                }
+              />
+            </Field>
+            <Field label="Valor por m² (R$/m²)">
+              <Input
+                className={fieldInput}
+                readOnly
+                tabIndex={-1}
+                value={(() => {
+                  const calculado = calcularValorM2(
+                    parseOptionalMoneyInput(value.valor),
+                    metragemDoImovel(
+                      parseMetragem(value.area),
+                      parseMetragem(value.areaConstruida),
+                    ),
+                  );
+                  return calculado != null ? formatMoneyInput(calculado) : "";
+                })()}
+                placeholder="Preenchido pelo valor e pela metragem"
+              />
+            </Field>
+          </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field
               label="Tipo (visão geral)"
@@ -667,8 +717,7 @@ const FICHA_SECTIONS: Array<{
   label: string;
 }> = [
   { id: "foto", label: "Foto" },
-  { id: "unidade", label: "Unidade" },
-  { id: "condominio", label: "Condomínio" },
+  { id: "unidade", label: "Unidade e condomínio" },
   { id: "anuncio", label: "Anúncio" },
   { id: "caracteristicas", label: "Características" },
   { id: "notas", label: "Notas" },

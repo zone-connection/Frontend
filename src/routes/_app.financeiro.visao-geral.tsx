@@ -19,6 +19,8 @@ import {
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { fetchTitulos, fetchVisaoGeral } from "@/lib/financeiro-api";
+import { downloadResumoFinanceiroMes } from "@/lib/financeiro-resumo-mes-pdf";
+import { isContaAdmZoneConnection } from "@/lib/platform-tenant";
 import { canFinanceiroAction } from "@/lib/permissions";
 import { HideFinanceValuesButton } from "@/components/hide-finance-values-button";
 import { useHideFinanceiroValues } from "@/lib/financeiro-prefs";
@@ -35,13 +37,22 @@ import {
 } from "@/lib/financeiro-mock";
 import { SOFT_BTN, SOFT_BTN_ACTIVE } from "@/lib/soft-btn";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
+  AlertTriangle,
   ArrowDownRight,
   Banknote,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleDashed,
+  Download,
   Eye,
   Percent,
   PieChart as PieChartIcon,
@@ -100,6 +111,9 @@ const EMPTY_KPIS = {
   comissoesAReceberMes: 0,
   aReceber: 0,
   aPagar: 0,
+  inadimplente: 0,
+  inadimplenteReceber: 0,
+  inadimplentePagar: 0,
   resultadoMes: 0,
   evolucaoReceitas: null as number | null,
   evolucaoDespesas: null as number | null,
@@ -231,9 +245,12 @@ function ResponsiveChartShell({ children }: { children: ReactNode }) {
 
 function Page() {
   const navigate = useNavigate();
-  const canCreateFin = canFinanceiroAction(getSession(), "create");
+  const session = getSession();
+  const canCreateFin = canFinanceiroAction(session, "create");
+  const podeResumoMes = isContaAdmZoneConnection(session);
   const [hideValues] = useHideFinanceiroValues();
   const [loading, setLoading] = useState(true);
+  const [baixandoResumo, setBaixandoResumo] = useState(false);
   const [kpis, setKpis] = useState(EMPTY_KPIS);
   const showSkeleton = useDeferredLoading(loading && kpis === EMPTY_KPIS);
   const [mesesResumo, setMesesResumo] = useState<MesResumo[]>([]);
@@ -399,6 +416,35 @@ function Page() {
     };
   }, [ano, mes]);
 
+  async function baixarResumoMes(incluirInadimplencias: boolean) {
+    if (mes === "todos") {
+      toast.error("Selecione um mês para baixar o resumo.");
+      return;
+    }
+    setBaixandoResumo(true);
+    try {
+      const [receber, pagar] = await Promise.all([
+        fetchTitulos("receber", undefined, "sem_comissao"),
+        fetchTitulos("pagar"),
+      ]);
+      downloadResumoFinanceiroMes({
+        ano,
+        mes,
+        incluirInadimplencias,
+        entradas: receber,
+        despesas: pagar.filter((titulo) => !titulo.comissaoId),
+      });
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível baixar o resumo do mês.",
+      );
+    } finally {
+      setBaixandoResumo(false);
+    }
+  }
+
   const k = kpis;
   const chartData = useMemo(() => {
     const rows = Array.isArray(mesesResumo) ? mesesResumo : [];
@@ -472,6 +518,40 @@ function Page() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <HideFinanceValuesButton />
+            {podeResumoMes ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    loading={baixandoResumo}
+                    loadingText="Baixando resumo"
+                    disabled={mes === "todos"}
+                    title={
+                      mes === "todos"
+                        ? "Selecione um mês para baixar o resumo"
+                        : "Baixar o resumo financeiro do mês"
+                    }
+                  >
+                    <Download className="w-4 h-4 mr-1" />
+                    Resumo do mês
+                    <ChevronDown className="w-4 h-4 ml-1" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64">
+                  <DropdownMenuItem
+                    onClick={() => void baixarResumoMes(true)}
+                  >
+                    Baixar com inadimplências
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => void baixarResumoMes(false)}
+                  >
+                    Baixar sem inadimplências
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
             {canCreateFin ? (
               <Button
                 type="button"
@@ -506,7 +586,7 @@ function Page() {
 
       {showSkeleton ? (
         <div className="space-y-4">
-          <SkeletonKpiGrid count={4} />
+          <SkeletonKpiGrid count={5} />
           <div className="grid min-w-0 gap-4 lg:grid-cols-5">
             <SkeletonChart className="lg:col-span-3" />
             <SkeletonList rows={5} />
@@ -521,7 +601,7 @@ function Page() {
         description={`Resultado e pendências de ${periodoAnoMes}.`}
         action={<PanelLink to="/financeiro/comissao">Ver comissões</PanelLink>}
       >
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <FinanceKpiCard
           variant="dash"
           label="Resultado"
@@ -562,6 +642,16 @@ function Page() {
           icon={ArrowDownRight}
           tone="orange"
           href="/financeiro/contas-a-pagar"
+          blurValue={hideValues}
+        />
+        <FinanceKpiCard
+          variant="dash"
+          label="Inadimplente"
+          value={Math.round(k.inadimplente ?? 0)}
+          icon={AlertTriangle}
+          tone="rose"
+          href="/financeiro/contas-a-receber"
+          detail={`A receber ${brl(Math.round(k.inadimplenteReceber ?? 0))} · A pagar ${brl(Math.round(k.inadimplentePagar ?? 0))}`}
           blurValue={hideValues}
         />
       </section>

@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { ArrowRight, TrendingDown, TrendingUp } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { AnimatedNumber } from "@/components/animated-number";
 import { cn } from "@/lib/utils";
 
 export const LUX = {
@@ -186,12 +187,6 @@ export function DashLuxKpi({
   invertEvolucao?: boolean;
   format?: "number" | "money" | "percent";
 }) {
-  const display =
-    format === "money"
-      ? value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-      : format === "percent"
-        ? `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
-        : value.toLocaleString("pt-BR");
   const color = ICON_BG[tone];
   return (
     <div className="relative min-w-0 overflow-hidden rounded-2xl border border-[#c9a227]/20 bg-[#16130f] px-3.5 py-3.5">
@@ -204,8 +199,11 @@ export function DashLuxKpi({
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[11px] text-[#c4b896]">{label}</p>
-          <p className="truncate text-xl font-semibold tabular-nums text-white sm:text-2xl">
-            {display}
+          <p className="truncate text-xl font-semibold text-white sm:text-2xl">
+            <AnimatedNumber
+              value={value}
+              format={format === "money" ? "currency" : format === "percent" ? "percent" : "number"}
+            />
           </p>
           {evolucaoPct !== undefined ? (
             <LuxDelta

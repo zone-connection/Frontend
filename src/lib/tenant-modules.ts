@@ -34,6 +34,7 @@ export type TenantModuleKey =
   | "imoveisUsados"
   | "locacao"
   | "parcerias"
+  | "rh"
   | "vendas";
 
 export type TenantModuleDef = {
@@ -63,8 +64,7 @@ export const TENANT_MODULE_GROUPS: TenantModuleGroup[] = [
       { key: "comercial", label: "Comercial" },
       { key: "captacao", label: "Captação de Imóveis" },
       { key: "imoveisUsados", label: "Venda de Imóveis Usados" },
-      { key: "locacao", label: "Locação" },
-      { key: "parcerias", label: "Corretores parceiros" },
+      { key: "rh", label: "RH" },
     ],
   },
   {
@@ -124,6 +124,7 @@ export const ALL_TENANT_MODULE_KEYS: TenantModuleKey[] =
 export const ROUTE_MODULE_KEY: Record<string, TenantModuleKey> = {
   "/dashboard": "dashboard",
   "/leads": "leads",
+  "/leads-frios": "leads",
   "/whatsapp": "leads",
   "/caca-lead": "leads",
   "/atrasos": "leads",
@@ -155,6 +156,7 @@ export const ROUTE_MODULE_KEY: Record<string, TenantModuleKey> = {
   "/imoveis-usados": "imoveisUsados",
   "/locacao": "locacao",
   "/parcerias": "parcerias",
+  "/rh": "rh",
 };
 
 export const TENANT_OPERATION_KEYS = [
@@ -163,29 +165,33 @@ export const TENANT_OPERATION_KEYS = [
   "imoveisUsados",
   "locacao",
   "parcerias",
+  "rh",
 ] as const;
 
-const OPERATION_DEFAULTS: Record<
-  "comercial" | "captacao" | "imoveisUsados" | "locacao" | "parcerias",
-  boolean
-> = {
+type OperationKey = (typeof TENANT_OPERATION_KEYS)[number];
+
+const OPERATION_DEFAULTS: Record<OperationKey, boolean> = {
   comercial: true,
   captacao: false,
   imoveisUsados: false,
   locacao: false,
   parcerias: false,
+  rh: true,
 };
 
 export function isTenantOperationKey(
   key: string,
-): key is "comercial" | "captacao" | "imoveisUsados" | "locacao" | "parcerias" {
+): key is OperationKey {
   return (TENANT_OPERATION_KEYS as readonly string[]).includes(key);
 }
 
 export function isTenantOperationEnabled(
   modules: Record<string, boolean> | null | undefined,
-  key: "comercial" | "captacao" | "imoveisUsados" | "locacao" | "parcerias",
+  key: OperationKey,
 ): boolean {
+  if (key === "imoveisUsados" || key === "locacao" || key === "parcerias") {
+    return false;
+  }
   if (typeof modules?.[key] === "boolean") return modules[key] === true;
   return OPERATION_DEFAULTS[key];
 }
@@ -210,13 +216,16 @@ export function modulesFromTenantJson(
   for (const key of ALL_TENANT_MODULE_KEYS) {
     if (typeof modules[key] === "boolean") base[key] = modules[key]!;
   }
+  base.locacao = false;
+  base.parcerias = false;
   base.muralChaves =
     modules.muralChavesOptIn === true &&
-    (base.captacao === true ||
-      base.imoveisUsados === true ||
-      base.locacao === true);
+    (base.captacao === true || base.imoveisUsados === true);
   if (typeof modules.muralChavesOptIn === "boolean") {
     (base as Record<string, boolean>).muralChavesOptIn = modules.muralChavesOptIn;
+  }
+  if (modules.leadsFrios === true) {
+    (base as Record<string, boolean>).leadsFrios = true;
   }
   // Compatibilidade com tenants antigos (só 6 chaves)
   return base;
@@ -259,6 +268,7 @@ export const SOLO_BLOCKED_ROUTES = [
 const SOLO_ENABLED = new Set<TenantModuleKey>([
   "dashboard",
   "leads",
+  "leadsPerdidos",
   "funil",
   "agenda",
   "imoveis",
@@ -389,6 +399,8 @@ export function normalizeModulesForPlano(
   for (const key of TENANT_OPERATION_KEYS) {
     if (typeof next[key] !== "boolean") next[key] = OPERATION_DEFAULTS[key];
   }
+  next.locacao = false;
+  next.parcerias = false;
 
   applyMuralChavesVisibility(next, modules);
   return next;
@@ -401,9 +413,7 @@ function applyMuralChavesVisibility(
 ) {
   next.muralChaves =
     raw.muralChavesOptIn === true &&
-    (next.captacao === true ||
-      next.imoveisUsados === true ||
-      next.locacao === true);
+    (next.captacao === true || next.imoveisUsados === true);
   if (typeof raw.muralChavesOptIn === "boolean") {
     next.muralChavesOptIn = raw.muralChavesOptIn;
   }

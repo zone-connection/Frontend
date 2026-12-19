@@ -68,6 +68,21 @@ export async function fetchCategoriasResumo(params?: {
 
 export type ComissaoStatus = "pendente" | "liberada" | "paga";
 
+export type NotaFiscal = {
+  id: string;
+  numero: string;
+  cliente: string;
+  vgv: number | null;
+  corretor: string;
+  construtora: string;
+  empreendimento: string;
+  torreBloco: string;
+  dataEmissao: string | null;
+  arquivoUrl: string;
+  arquivoNome: string;
+  vinculada?: boolean;
+};
+
 export type ComissaoRelacionamento = {
   id?: string;
   nome?: string;
@@ -87,9 +102,13 @@ export type Comissao = {
   vgv: number;
   percentualImobiliaria?: number;
   comissaoBruta?: number;
+  percentualIss?: number;
+  valorIss?: number;
   percentualTributos?: number;
   valorTributos?: number;
   comissaoLiquida?: number;
+  notaFiscalId?: string | null;
+  notaFiscal?: NotaFiscal | null;
   percentualCorretor?: number;
   valorCorretor?: number;
   percentualGerente?: number;
@@ -118,6 +137,8 @@ export type VendaElegivelComissao = {
   documentacaoId: string;
   cliente?: string | ComissaoRelacionamento | null;
   empreendimento?: string | ComissaoRelacionamento | null;
+  construtora?: string;
+  torreBloco?: string;
   corretor?: string | ComissaoRelacionamento | null;
   gerente?: string | ComissaoRelacionamento | null;
   equipe?: string | ComissaoRelacionamento | null;
@@ -180,6 +201,7 @@ export type UpdateComissaoInput = Partial<ComissaoPercentuais> &
     dataPrevistaRecebimento?: string;
     status?: ComissaoStatus;
     observacao?: string;
+    notaFiscalId?: string | null;
   };
 
 export type VisaoGeralResponse = {
@@ -193,6 +215,9 @@ export type VisaoGeralResponse = {
     comissoesAReceberMes?: number;
     aReceber: number;
     aPagar: number;
+    inadimplente: number;
+    inadimplenteReceber: number;
+    inadimplentePagar: number;
     resultadoMes: number;
     evolucaoReceitas: number | null;
     evolucaoDespesas: number | null;
@@ -727,5 +752,75 @@ export async function renovarRecebimentosMes(
       method: "POST",
       body: { competencia },
     },
+  );
+}
+
+export type NotasFiscaisFiltro = {
+  q?: string;
+  periodo?: "mes" | "trimestre" | "ano" | "tudo";
+  de?: string;
+  ate?: string;
+  corretor?: string;
+  construtora?: string;
+  empreendimento?: string;
+  arquivo?: "com" | "sem";
+};
+
+export async function fetchNotasFiscais(
+  filtro: NotasFiscaisFiltro = {},
+): Promise<NotaFiscal[]> {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(filtro)) {
+    if (value && value !== "todos" && value !== "tudo") qs.set(key, value);
+  }
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<NotaFiscal[]>(`/financeiro/notas-fiscais${query}`);
+}
+
+export async function fetchNotasFiscaisOpcoes(): Promise<{
+  corretores: string[];
+  construtoras: string[];
+  empreendimentos: string[];
+}> {
+  return apiFetch("/financeiro/notas-fiscais/opcoes");
+}
+
+export type NotaFiscalPdfLeitura = {
+  numero: string | null;
+  dataEmissao: string | null;
+  cliente: string | null;
+  vgv: string | null;
+  corretor: string | null;
+  construtora: string | null;
+  empreendimento: string | null;
+  torreBloco: string | null;
+};
+
+export async function lerNotaFiscalPdf(file: File): Promise<NotaFiscalPdfLeitura> {
+  const body = new FormData();
+  body.set("file", file);
+  return apiFetch<NotaFiscalPdfLeitura>("/financeiro/notas-fiscais/ler-pdf", {
+    method: "POST",
+    body,
+  });
+}
+
+export async function saveNotaFiscal(
+  input: Partial<NotaFiscal> & { numero: string; file?: File | null },
+  id?: string,
+): Promise<NotaFiscal> {
+  const body = new FormData();
+  body.set("numero", input.numero);
+  body.set("cliente", input.cliente ?? "");
+  body.set("corretor", input.corretor ?? "");
+  body.set("construtora", input.construtora ?? "");
+  body.set("empreendimento", input.empreendimento ?? "");
+  body.set("torreBloco", input.torreBloco ?? "");
+  if (input.vgv != null && !Number.isNaN(input.vgv)) body.set("vgv", String(input.vgv));
+  if (input.dataEmissao) body.set("dataEmissao", input.dataEmissao);
+  if (input.file) body.set("file", input.file);
+  return apiFetch<NotaFiscal>(
+    id ? `/financeiro/notas-fiscais/${id}` : "/financeiro/notas-fiscais",
+    { method: id ? "PATCH" : "POST", body },
   );
 }

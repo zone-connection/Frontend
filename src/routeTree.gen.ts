@@ -14,20 +14,22 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as DemonstracaoRouteImport } from './routes/demonstracao'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as ParceirosRouteImport } from './routes/parceiros'
 import { Route as PortalRouteImport } from './routes/portal'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as AppAgendaRouteImport } from './routes/_app.agenda'
 import { Route as AppAtrasosRouteImport } from './routes/_app.atrasos'
+import { Route as AppBillingRouteImport } from './routes/_app.billing'
 import { Route as AppCacaLeadRouteImport } from './routes/_app.caca-lead'
 import { Route as AppCaptacaoRouteImport } from './routes/_app.captacao'
 import { Route as AppClientesRouteImport } from './routes/_app.clientes'
 import { Route as AppClientesPerdidosRouteImport } from './routes/_app.clientes-perdidos'
+import { Route as AppConexoesRouteImport } from './routes/_app.conexoes'
 import { Route as AppConfiguracoesRouteImport } from './routes/_app.configuracoes'
 import { Route as AppConstrutorasRouteImport } from './routes/_app.construtoras'
 import { Route as AppContratosRouteImport } from './routes/_app.contratos'
 import { Route as AppCorretoresRouteImport } from './routes/_app.corretores'
+import { Route as AppCrmComercialRouteImport } from './routes/_app.crm-comercial'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppDocumentacaoRouteImport } from './routes/_app.documentacao'
 import { Route as AppEquipesRouteImport } from './routes/_app.equipes'
@@ -40,16 +42,15 @@ import { Route as AppImoveisRouteImport } from './routes/_app.imoveis'
 import { Route as AppImoveisUsadosRouteImport } from './routes/_app.imoveis-usados'
 import { Route as AppIntegracoesRouteImport } from './routes/_app.integracoes'
 import { Route as AppLeadsRouteImport } from './routes/_app.leads'
+import { Route as AppLeadsFriosRouteImport } from './routes/_app.leads-frios'
 import { Route as AppLeadsPerdidosRouteImport } from './routes/_app.leads-perdidos'
 import { Route as AppLembretesRouteImport } from './routes/_app.lembretes'
-import { Route as AppLocacaoRouteImport } from './routes/_app.locacao'
 import { Route as AppMelhoriasRouteImport } from './routes/_app.melhorias'
 import { Route as AppMetasRouteImport } from './routes/_app.metas'
 import { Route as AppMuralChavesRouteImport } from './routes/_app.mural-chaves'
 import { Route as AppNovidadesRouteImport } from './routes/_app.novidades'
 import { Route as AppOnboardingRouteImport } from './routes/_app.onboarding'
 import { Route as AppOruloOauthCallbackRouteImport } from './routes/_app.orulo-oauth-callback'
-import { Route as AppParceriasRouteImport } from './routes/_app.parcerias'
 import { Route as AppPerfilRouteImport } from './routes/_app.perfil'
 import { Route as AppPermissoesRouteImport } from './routes/_app.permissoes'
 import { Route as AppPresencaRouteImport } from './routes/_app.presenca'
@@ -57,6 +58,7 @@ import { Route as AppProcessosRouteImport } from './routes/_app.processos'
 import { Route as AppPropostasRouteImport } from './routes/_app.propostas'
 import { Route as AppProspeccaoRouteImport } from './routes/_app.prospeccao'
 import { Route as AppResultadoRouteImport } from './routes/_app.resultado'
+import { Route as AppRhRouteImport } from './routes/_app.rh'
 import { Route as AppSuporteRouteImport } from './routes/_app.suporte'
 import { Route as AppTarefasRouteImport } from './routes/_app.tarefas'
 import { Route as AppTaxaConversaoRouteImport } from './routes/_app.taxa-conversao'
@@ -67,11 +69,6 @@ import { Route as AppUsuariosRouteImport } from './routes/_app.usuarios'
 import { Route as AppVendasRouteImport } from './routes/_app.vendas'
 import { Route as AppWhatsappRouteImport } from './routes/_app.whatsapp'
 import { Route as DocsApiRouteImport } from './routes/docs.api'
-import { Route as ParceirosIndexRouteImport } from './routes/parceiros.index'
-import { Route as ParceirosImoveisRouteImport } from './routes/parceiros.imoveis'
-import { Route as ParceirosLoginRouteImport } from './routes/parceiros.login'
-import { Route as ParceirosOportunidadesRouteImport } from './routes/parceiros.oportunidades'
-import { Route as ParceirosRepassesRouteImport } from './routes/parceiros.repasses'
 import { Route as PortalIndexRouteImport } from './routes/portal.index'
 import { Route as PortalDocumentosRouteImport } from './routes/portal.documentos'
 import { Route as PortalImoveisRouteImport } from './routes/portal.imoveis'
@@ -91,6 +88,12 @@ import { Route as AppCaptacaoImoveisRouteImport } from './routes/_app.captacao.i
 import { Route as AppCaptacaoOportunidadesRouteImport } from './routes/_app.captacao.oportunidades'
 import { Route as AppCaptacaoProprietariosRouteImport } from './routes/_app.captacao.proprietarios'
 import { Route as AppCaptacaoVisaoGeralRouteImport } from './routes/_app.captacao.visao-geral'
+import { Route as AppCrmComercialIndexRouteImport } from './routes/_app.crm-comercial.index'
+import { Route as AppCrmComercialAtividadesRouteImport } from './routes/_app.crm-comercial.atividades'
+import { Route as AppCrmComercialConfiguracoesRouteImport } from './routes/_app.crm-comercial.configuracoes'
+import { Route as AppCrmComercialFunilRouteImport } from './routes/_app.crm-comercial.funil'
+import { Route as AppCrmComercialImobiliariasRouteImport } from './routes/_app.crm-comercial.imobiliarias'
+import { Route as AppCrmComercialMetasRouteImport } from './routes/_app.crm-comercial.metas'
 import { Route as AppFinanceiroCategoriasRouteImport } from './routes/_app.financeiro.categorias'
 import { Route as AppFinanceiroCentroDespesasRouteImport } from './routes/_app.financeiro.centro-despesas'
 import { Route as AppFinanceiroCentroRecebimentosRouteImport } from './routes/_app.financeiro.centro-recebimentos'
@@ -102,6 +105,7 @@ import { Route as AppFinanceiroContratosRouteImport } from './routes/_app.financ
 import { Route as AppFinanceiroDespesasRouteImport } from './routes/_app.financeiro.despesas'
 import { Route as AppFinanceiroFluxoCaixaRouteImport } from './routes/_app.financeiro.fluxo-caixa'
 import { Route as AppFinanceiroFuncionariosRouteImport } from './routes/_app.financeiro.funcionarios'
+import { Route as AppFinanceiroGestaoNfRouteImport } from './routes/_app.financeiro.gestao-nf'
 import { Route as AppFinanceiroMovimentacaoRouteImport } from './routes/_app.financeiro.movimentacao'
 import { Route as AppFinanceiroVisaoGeralRouteImport } from './routes/_app.financeiro.visao-geral'
 import { Route as AppImoveisUsadosEstoqueRouteImport } from './routes/_app.imoveis-usados.estoque'
@@ -113,9 +117,11 @@ import { Route as AppImoveisUsadosVendasRouteImport } from './routes/_app.imovei
 import { Route as AppImoveisUsadosVisaoGeralRouteImport } from './routes/_app.imoveis-usados.visao-geral'
 import { Route as AppImoveisIdRouteImport } from './routes/_app.imoveis_.$id'
 import { Route as AppLeadsFilaRouteImport } from './routes/_app.leads_.fila'
-import { Route as AppParceriasIdRouteImport } from './routes/_app.parcerias.$id'
-import { Route as AppParceriasImoveisRouteImport } from './routes/_app.parcerias.imoveis'
-import { Route as AppParceriasVisaoGeralRouteImport } from './routes/_app.parcerias.visao-geral'
+import { Route as AppRhIndexRouteImport } from './routes/_app.rh.index'
+import { Route as AppRhAgendaRouteImport } from './routes/_app.rh.agenda'
+import { Route as AppRhEquipeRouteImport } from './routes/_app.rh.equipe'
+import { Route as AppRhModelosRouteImport } from './routes/_app.rh.modelos'
+import { Route as AppRhRecrutamentoRouteImport } from './routes/_app.rh.recrutamento'
 import { Route as PortalImoveisIndexRouteImport } from './routes/portal.imoveis.index'
 import { Route as PortalImoveisIdRouteImport } from './routes/portal.imoveis.$id'
 import { Route as PublicoEmpreendimentoIdRouteImport } from './routes/publico.empreendimento.$id'
@@ -127,10 +133,13 @@ import { Route as AppCaptacaoImoveisIndexRouteImport } from './routes/_app.capta
 import { Route as AppCaptacaoImoveisIdRouteImport } from './routes/_app.captacao.imoveis.$id'
 import { Route as AppCaptacaoProprietariosIndexRouteImport } from './routes/_app.captacao.proprietarios.index'
 import { Route as AppCaptacaoProprietariosIdRouteImport } from './routes/_app.captacao.proprietarios.$id'
+import { Route as AppCrmComercialImobiliariasIdRouteImport } from './routes/_app.crm-comercial.imobiliarias.$id'
 import { Route as AppImoveisUsadosVendasIndexRouteImport } from './routes/_app.imoveis-usados.vendas.index'
 import { Route as AppImoveisUsadosVendasIdRouteImport } from './routes/_app.imoveis-usados.vendas.$id'
+import { Route as AppRhEquipeIdRouteImport } from './routes/_app.rh.equipe.$id'
 import { Route as PublicoEmpreendimentoTenantSlugRouteImport } from './routes/publico.empreendimento.$tenant.$slug'
 import { Route as PublicoPropostaReciboCompradorTokenRouteImport } from './routes/publico.proposta.recibo.$compradorToken'
+import { Route as PublicoEmpreendimentoTenantCorretorSlugRouteImport } from './routes/publico.empreendimento.$tenant.$corretor.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -154,11 +163,6 @@ const DemonstracaoRoute = DemonstracaoRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ParceirosRoute = ParceirosRouteImport.update({
-  id: '/parceiros',
-  path: '/parceiros',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PortalRoute = PortalRouteImport.update({
@@ -186,6 +190,11 @@ const AppAtrasosRoute = AppAtrasosRouteImport.update({
   path: '/atrasos',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCacaLeadRoute = AppCacaLeadRouteImport.update({
   id: '/caca-lead',
   path: '/caca-lead',
@@ -206,6 +215,11 @@ const AppClientesPerdidosRoute = AppClientesPerdidosRouteImport.update({
   path: '/clientes-perdidos',
   getParentRoute: () => AppRoute,
 } as any)
+const AppConexoesRoute = AppConexoesRouteImport.update({
+  id: '/conexoes',
+  path: '/conexoes',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppConfiguracoesRoute = AppConfiguracoesRouteImport.update({
   id: '/configuracoes',
   path: '/configuracoes',
@@ -224,6 +238,11 @@ const AppContratosRoute = AppContratosRouteImport.update({
 const AppCorretoresRoute = AppCorretoresRouteImport.update({
   id: '/corretores',
   path: '/corretores',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCrmComercialRoute = AppCrmComercialRouteImport.update({
+  id: '/crm-comercial',
+  path: '/crm-comercial',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDashboardRoute = AppDashboardRouteImport.update({
@@ -286,6 +305,11 @@ const AppLeadsRoute = AppLeadsRouteImport.update({
   path: '/leads',
   getParentRoute: () => AppRoute,
 } as any)
+const AppLeadsFriosRoute = AppLeadsFriosRouteImport.update({
+  id: '/leads-frios',
+  path: '/leads-frios',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppLeadsPerdidosRoute = AppLeadsPerdidosRouteImport.update({
   id: '/leads-perdidos',
   path: '/leads-perdidos',
@@ -294,11 +318,6 @@ const AppLeadsPerdidosRoute = AppLeadsPerdidosRouteImport.update({
 const AppLembretesRoute = AppLembretesRouteImport.update({
   id: '/lembretes',
   path: '/lembretes',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppLocacaoRoute = AppLocacaoRouteImport.update({
-  id: '/locacao',
-  path: '/locacao',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMelhoriasRoute = AppMelhoriasRouteImport.update({
@@ -329,11 +348,6 @@ const AppOnboardingRoute = AppOnboardingRouteImport.update({
 const AppOruloOauthCallbackRoute = AppOruloOauthCallbackRouteImport.update({
   id: '/orulo-oauth-callback',
   path: '/orulo-oauth-callback',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppParceriasRoute = AppParceriasRouteImport.update({
-  id: '/parcerias',
-  path: '/parcerias',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPerfilRoute = AppPerfilRouteImport.update({
@@ -369,6 +383,11 @@ const AppProspeccaoRoute = AppProspeccaoRouteImport.update({
 const AppResultadoRoute = AppResultadoRouteImport.update({
   id: '/resultado',
   path: '/resultado',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRhRoute = AppRhRouteImport.update({
+  id: '/rh',
+  path: '/rh',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSuporteRoute = AppSuporteRouteImport.update({
@@ -420,31 +439,6 @@ const DocsApiRoute = DocsApiRouteImport.update({
   id: '/docs/api',
   path: '/docs/api',
   getParentRoute: () => rootRouteImport,
-} as any)
-const ParceirosIndexRoute = ParceirosIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => ParceirosRoute,
-} as any)
-const ParceirosImoveisRoute = ParceirosImoveisRouteImport.update({
-  id: '/imoveis',
-  path: '/imoveis',
-  getParentRoute: () => ParceirosRoute,
-} as any)
-const ParceirosLoginRoute = ParceirosLoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => ParceirosRoute,
-} as any)
-const ParceirosOportunidadesRoute = ParceirosOportunidadesRouteImport.update({
-  id: '/oportunidades',
-  path: '/oportunidades',
-  getParentRoute: () => ParceirosRoute,
-} as any)
-const ParceirosRepassesRoute = ParceirosRepassesRouteImport.update({
-  id: '/repasses',
-  path: '/repasses',
-  getParentRoute: () => ParceirosRoute,
 } as any)
 const PortalIndexRoute = PortalIndexRouteImport.update({
   id: '/',
@@ -544,6 +538,39 @@ const AppCaptacaoVisaoGeralRoute = AppCaptacaoVisaoGeralRouteImport.update({
   path: '/visao-geral',
   getParentRoute: () => AppCaptacaoRoute,
 } as any)
+const AppCrmComercialIndexRoute = AppCrmComercialIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppCrmComercialRoute,
+} as any)
+const AppCrmComercialAtividadesRoute =
+  AppCrmComercialAtividadesRouteImport.update({
+    id: '/atividades',
+    path: '/atividades',
+    getParentRoute: () => AppCrmComercialRoute,
+  } as any)
+const AppCrmComercialConfiguracoesRoute =
+  AppCrmComercialConfiguracoesRouteImport.update({
+    id: '/configuracoes',
+    path: '/configuracoes',
+    getParentRoute: () => AppCrmComercialRoute,
+  } as any)
+const AppCrmComercialFunilRoute = AppCrmComercialFunilRouteImport.update({
+  id: '/funil',
+  path: '/funil',
+  getParentRoute: () => AppCrmComercialRoute,
+} as any)
+const AppCrmComercialImobiliariasRoute =
+  AppCrmComercialImobiliariasRouteImport.update({
+    id: '/imobiliarias',
+    path: '/imobiliarias',
+    getParentRoute: () => AppCrmComercialRoute,
+  } as any)
+const AppCrmComercialMetasRoute = AppCrmComercialMetasRouteImport.update({
+  id: '/metas',
+  path: '/metas',
+  getParentRoute: () => AppCrmComercialRoute,
+} as any)
 const AppFinanceiroCategoriasRoute = AppFinanceiroCategoriasRouteImport.update({
   id: '/categorias',
   path: '/categorias',
@@ -605,6 +632,11 @@ const AppFinanceiroFuncionariosRoute =
     path: '/funcionarios',
     getParentRoute: () => AppFinanceiroRoute,
   } as any)
+const AppFinanceiroGestaoNfRoute = AppFinanceiroGestaoNfRouteImport.update({
+  id: '/gestao-nf',
+  path: '/gestao-nf',
+  getParentRoute: () => AppFinanceiroRoute,
+} as any)
 const AppFinanceiroMovimentacaoRoute =
   AppFinanceiroMovimentacaoRouteImport.update({
     id: '/movimentacao',
@@ -665,20 +697,30 @@ const AppLeadsFilaRoute = AppLeadsFilaRouteImport.update({
   path: '/leads/fila',
   getParentRoute: () => AppRoute,
 } as any)
-const AppParceriasIdRoute = AppParceriasIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => AppParceriasRoute,
+const AppRhIndexRoute = AppRhIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRhRoute,
 } as any)
-const AppParceriasImoveisRoute = AppParceriasImoveisRouteImport.update({
-  id: '/imoveis',
-  path: '/imoveis',
-  getParentRoute: () => AppParceriasRoute,
+const AppRhAgendaRoute = AppRhAgendaRouteImport.update({
+  id: '/agenda',
+  path: '/agenda',
+  getParentRoute: () => AppRhRoute,
 } as any)
-const AppParceriasVisaoGeralRoute = AppParceriasVisaoGeralRouteImport.update({
-  id: '/visao-geral',
-  path: '/visao-geral',
-  getParentRoute: () => AppParceriasRoute,
+const AppRhEquipeRoute = AppRhEquipeRouteImport.update({
+  id: '/equipe',
+  path: '/equipe',
+  getParentRoute: () => AppRhRoute,
+} as any)
+const AppRhModelosRoute = AppRhModelosRouteImport.update({
+  id: '/modelos',
+  path: '/modelos',
+  getParentRoute: () => AppRhRoute,
+} as any)
+const AppRhRecrutamentoRoute = AppRhRecrutamentoRouteImport.update({
+  id: '/recrutamento',
+  path: '/recrutamento',
+  getParentRoute: () => AppRhRoute,
 } as any)
 const PortalImoveisIndexRoute = PortalImoveisIndexRouteImport.update({
   id: '/',
@@ -738,6 +780,12 @@ const AppCaptacaoProprietariosIdRoute =
     path: '/$id',
     getParentRoute: () => AppCaptacaoProprietariosRoute,
   } as any)
+const AppCrmComercialImobiliariasIdRoute =
+  AppCrmComercialImobiliariasIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => AppCrmComercialImobiliariasRoute,
+  } as any)
 const AppImoveisUsadosVendasIndexRoute =
   AppImoveisUsadosVendasIndexRouteImport.update({
     id: '/',
@@ -750,6 +798,11 @@ const AppImoveisUsadosVendasIdRoute =
     path: '/$id',
     getParentRoute: () => AppImoveisUsadosVendasRoute,
   } as any)
+const AppRhEquipeIdRoute = AppRhEquipeIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppRhEquipeRoute,
+} as any)
 const PublicoEmpreendimentoTenantSlugRoute =
   PublicoEmpreendimentoTenantSlugRouteImport.update({
     id: '/publico/empreendimento/$tenant/$slug',
@@ -762,26 +815,34 @@ const PublicoPropostaReciboCompradorTokenRoute =
     path: '/publico/proposta/recibo/$compradorToken',
     getParentRoute: () => rootRouteImport,
   } as any)
+const PublicoEmpreendimentoTenantCorretorSlugRoute =
+  PublicoEmpreendimentoTenantCorretorSlugRouteImport.update({
+    id: '/publico/empreendimento/$tenant/$corretor/$slug',
+    path: '/publico/empreendimento/$tenant/$corretor/$slug',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/demonstracao': typeof DemonstracaoRoute
   '/login': typeof LoginRoute
-  '/parceiros': typeof ParceirosRouteWithChildren
   '/portal': typeof PortalRouteWithChildren
   '/privacidade': typeof PrivacidadeRoute
   '/termos': typeof TermosRoute
   '/agenda': typeof AppAgendaRoute
   '/atrasos': typeof AppAtrasosRoute
+  '/billing': typeof AppBillingRoute
   '/caca-lead': typeof AppCacaLeadRoute
   '/captacao': typeof AppCaptacaoRouteWithChildren
   '/clientes': typeof AppClientesRoute
   '/clientes-perdidos': typeof AppClientesPerdidosRoute
+  '/conexoes': typeof AppConexoesRoute
   '/configuracoes': typeof AppConfiguracoesRoute
   '/construtoras': typeof AppConstrutorasRoute
   '/contratos': typeof AppContratosRoute
   '/corretores': typeof AppCorretoresRoute
+  '/crm-comercial': typeof AppCrmComercialRouteWithChildren
   '/dashboard': typeof AppDashboardRoute
   '/documentacao': typeof AppDocumentacaoRoute
   '/equipes': typeof AppEquipesRoute
@@ -794,16 +855,15 @@ export interface FileRoutesByFullPath {
   '/imoveis-usados': typeof AppImoveisUsadosRouteWithChildren
   '/integracoes': typeof AppIntegracoesRoute
   '/leads': typeof AppLeadsRoute
+  '/leads-frios': typeof AppLeadsFriosRoute
   '/leads-perdidos': typeof AppLeadsPerdidosRoute
   '/lembretes': typeof AppLembretesRoute
-  '/locacao': typeof AppLocacaoRoute
   '/melhorias': typeof AppMelhoriasRoute
   '/metas': typeof AppMetasRoute
   '/mural-chaves': typeof AppMuralChavesRoute
   '/novidades': typeof AppNovidadesRoute
   '/onboarding': typeof AppOnboardingRoute
   '/orulo-oauth-callback': typeof AppOruloOauthCallbackRoute
-  '/parcerias': typeof AppParceriasRouteWithChildren
   '/perfil': typeof AppPerfilRoute
   '/permissoes': typeof AppPermissoesRoute
   '/presenca': typeof AppPresencaRoute
@@ -811,6 +871,7 @@ export interface FileRoutesByFullPath {
   '/propostas': typeof AppPropostasRoute
   '/prospeccao': typeof AppProspeccaoRoute
   '/resultado': typeof AppResultadoRoute
+  '/rh': typeof AppRhRouteWithChildren
   '/suporte': typeof AppSuporteRoute
   '/tarefas': typeof AppTarefasRoute
   '/taxa-conversao': typeof AppTaxaConversaoRoute
@@ -821,10 +882,6 @@ export interface FileRoutesByFullPath {
   '/vendas': typeof AppVendasRoute
   '/whatsapp': typeof AppWhatsappRoute
   '/docs/api': typeof DocsApiRoute
-  '/parceiros/imoveis': typeof ParceirosImoveisRoute
-  '/parceiros/login': typeof ParceirosLoginRoute
-  '/parceiros/oportunidades': typeof ParceirosOportunidadesRoute
-  '/parceiros/repasses': typeof ParceirosRepassesRoute
   '/portal/documentos': typeof PortalDocumentosRoute
   '/portal/imoveis': typeof PortalImoveisRouteWithChildren
   '/portal/login': typeof PortalLoginRoute
@@ -836,7 +893,6 @@ export interface FileRoutesByFullPath {
   '/produtos/crm-imobiliario': typeof ProdutosCrmImobiliarioRoute
   '/produtos/ia-whatsapp': typeof ProdutosIaWhatsappRoute
   '/produtos/sites-institucionais': typeof ProdutosSitesInstitucionaisRoute
-  '/parceiros/': typeof ParceirosIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/captacao/captacoes': typeof AppCaptacaoCaptacoesRouteWithChildren
   '/captacao/fila': typeof AppCaptacaoFilaRoute
@@ -845,6 +901,11 @@ export interface FileRoutesByFullPath {
   '/captacao/oportunidades': typeof AppCaptacaoOportunidadesRoute
   '/captacao/proprietarios': typeof AppCaptacaoProprietariosRouteWithChildren
   '/captacao/visao-geral': typeof AppCaptacaoVisaoGeralRoute
+  '/crm-comercial/atividades': typeof AppCrmComercialAtividadesRoute
+  '/crm-comercial/configuracoes': typeof AppCrmComercialConfiguracoesRoute
+  '/crm-comercial/funil': typeof AppCrmComercialFunilRoute
+  '/crm-comercial/imobiliarias': typeof AppCrmComercialImobiliariasRouteWithChildren
+  '/crm-comercial/metas': typeof AppCrmComercialMetasRoute
   '/financeiro/categorias': typeof AppFinanceiroCategoriasRoute
   '/financeiro/centro-despesas': typeof AppFinanceiroCentroDespesasRoute
   '/financeiro/centro-recebimentos': typeof AppFinanceiroCentroRecebimentosRoute
@@ -856,6 +917,7 @@ export interface FileRoutesByFullPath {
   '/financeiro/despesas': typeof AppFinanceiroDespesasRoute
   '/financeiro/fluxo-caixa': typeof AppFinanceiroFluxoCaixaRoute
   '/financeiro/funcionarios': typeof AppFinanceiroFuncionariosRoute
+  '/financeiro/gestao-nf': typeof AppFinanceiroGestaoNfRoute
   '/financeiro/movimentacao': typeof AppFinanceiroMovimentacaoRoute
   '/financeiro/visao-geral': typeof AppFinanceiroVisaoGeralRoute
   '/imoveis-usados/estoque': typeof AppImoveisUsadosEstoqueRoute
@@ -867,24 +929,30 @@ export interface FileRoutesByFullPath {
   '/imoveis-usados/visao-geral': typeof AppImoveisUsadosVisaoGeralRoute
   '/imoveis/$id': typeof AppImoveisIdRoute
   '/leads/fila': typeof AppLeadsFilaRoute
-  '/parcerias/$id': typeof AppParceriasIdRoute
-  '/parcerias/imoveis': typeof AppParceriasImoveisRoute
-  '/parcerias/visao-geral': typeof AppParceriasVisaoGeralRoute
+  '/rh/agenda': typeof AppRhAgendaRoute
+  '/rh/equipe': typeof AppRhEquipeRouteWithChildren
+  '/rh/modelos': typeof AppRhModelosRoute
+  '/rh/recrutamento': typeof AppRhRecrutamentoRoute
   '/portal/imoveis/$id': typeof PortalImoveisIdRoute
   '/publico/empreendimento/$id': typeof PublicoEmpreendimentoIdRoute
   '/publico/proposta/$token': typeof PublicoPropostaTokenRoute
+  '/crm-comercial/': typeof AppCrmComercialIndexRoute
+  '/rh/': typeof AppRhIndexRoute
   '/portal/imoveis/': typeof PortalImoveisIndexRoute
   '/captacao/captacoes/$id': typeof AppCaptacaoCaptacoesIdRoute
   '/captacao/fila/$id': typeof AppCaptacaoFilaIdRoute
   '/captacao/imoveis/$id': typeof AppCaptacaoImoveisIdRoute
   '/captacao/proprietarios/$id': typeof AppCaptacaoProprietariosIdRoute
+  '/crm-comercial/imobiliarias/$id': typeof AppCrmComercialImobiliariasIdRoute
   '/imoveis-usados/vendas/$id': typeof AppImoveisUsadosVendasIdRoute
+  '/rh/equipe/$id': typeof AppRhEquipeIdRoute
   '/publico/empreendimento/$tenant/$slug': typeof PublicoEmpreendimentoTenantSlugRoute
   '/publico/proposta/recibo/$compradorToken': typeof PublicoPropostaReciboCompradorTokenRoute
   '/captacao/captacoes/': typeof AppCaptacaoCaptacoesIndexRoute
   '/captacao/imoveis/': typeof AppCaptacaoImoveisIndexRoute
   '/captacao/proprietarios/': typeof AppCaptacaoProprietariosIndexRoute
   '/imoveis-usados/vendas/': typeof AppImoveisUsadosVendasIndexRoute
+  '/publico/empreendimento/$tenant/$corretor/$slug': typeof PublicoEmpreendimentoTenantCorretorSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -895,10 +963,12 @@ export interface FileRoutesByTo {
   '/termos': typeof TermosRoute
   '/agenda': typeof AppAgendaRoute
   '/atrasos': typeof AppAtrasosRoute
+  '/billing': typeof AppBillingRoute
   '/caca-lead': typeof AppCacaLeadRoute
   '/captacao': typeof AppCaptacaoRouteWithChildren
   '/clientes': typeof AppClientesRoute
   '/clientes-perdidos': typeof AppClientesPerdidosRoute
+  '/conexoes': typeof AppConexoesRoute
   '/configuracoes': typeof AppConfiguracoesRoute
   '/construtoras': typeof AppConstrutorasRoute
   '/contratos': typeof AppContratosRoute
@@ -915,16 +985,15 @@ export interface FileRoutesByTo {
   '/imoveis-usados': typeof AppImoveisUsadosRouteWithChildren
   '/integracoes': typeof AppIntegracoesRoute
   '/leads': typeof AppLeadsRoute
+  '/leads-frios': typeof AppLeadsFriosRoute
   '/leads-perdidos': typeof AppLeadsPerdidosRoute
   '/lembretes': typeof AppLembretesRoute
-  '/locacao': typeof AppLocacaoRoute
   '/melhorias': typeof AppMelhoriasRoute
   '/metas': typeof AppMetasRoute
   '/mural-chaves': typeof AppMuralChavesRoute
   '/novidades': typeof AppNovidadesRoute
   '/onboarding': typeof AppOnboardingRoute
   '/orulo-oauth-callback': typeof AppOruloOauthCallbackRoute
-  '/parcerias': typeof AppParceriasRouteWithChildren
   '/perfil': typeof AppPerfilRoute
   '/permissoes': typeof AppPermissoesRoute
   '/presenca': typeof AppPresencaRoute
@@ -942,10 +1011,6 @@ export interface FileRoutesByTo {
   '/vendas': typeof AppVendasRoute
   '/whatsapp': typeof AppWhatsappRoute
   '/docs/api': typeof DocsApiRoute
-  '/parceiros/imoveis': typeof ParceirosImoveisRoute
-  '/parceiros/login': typeof ParceirosLoginRoute
-  '/parceiros/oportunidades': typeof ParceirosOportunidadesRoute
-  '/parceiros/repasses': typeof ParceirosRepassesRoute
   '/portal/documentos': typeof PortalDocumentosRoute
   '/portal/login': typeof PortalLoginRoute
   '/portal/mensagens': typeof PortalMensagensRoute
@@ -956,12 +1021,16 @@ export interface FileRoutesByTo {
   '/produtos/crm-imobiliario': typeof ProdutosCrmImobiliarioRoute
   '/produtos/ia-whatsapp': typeof ProdutosIaWhatsappRoute
   '/produtos/sites-institucionais': typeof ProdutosSitesInstitucionaisRoute
-  '/parceiros': typeof ParceirosIndexRoute
   '/portal': typeof PortalIndexRoute
   '/captacao/fila': typeof AppCaptacaoFilaRoute
   '/captacao/funil': typeof AppCaptacaoFunilRoute
   '/captacao/oportunidades': typeof AppCaptacaoOportunidadesRoute
   '/captacao/visao-geral': typeof AppCaptacaoVisaoGeralRoute
+  '/crm-comercial/atividades': typeof AppCrmComercialAtividadesRoute
+  '/crm-comercial/configuracoes': typeof AppCrmComercialConfiguracoesRoute
+  '/crm-comercial/funil': typeof AppCrmComercialFunilRoute
+  '/crm-comercial/imobiliarias': typeof AppCrmComercialImobiliariasRouteWithChildren
+  '/crm-comercial/metas': typeof AppCrmComercialMetasRoute
   '/financeiro/categorias': typeof AppFinanceiroCategoriasRoute
   '/financeiro/centro-despesas': typeof AppFinanceiroCentroDespesasRoute
   '/financeiro/centro-recebimentos': typeof AppFinanceiroCentroRecebimentosRoute
@@ -973,6 +1042,7 @@ export interface FileRoutesByTo {
   '/financeiro/despesas': typeof AppFinanceiroDespesasRoute
   '/financeiro/fluxo-caixa': typeof AppFinanceiroFluxoCaixaRoute
   '/financeiro/funcionarios': typeof AppFinanceiroFuncionariosRoute
+  '/financeiro/gestao-nf': typeof AppFinanceiroGestaoNfRoute
   '/financeiro/movimentacao': typeof AppFinanceiroMovimentacaoRoute
   '/financeiro/visao-geral': typeof AppFinanceiroVisaoGeralRoute
   '/imoveis-usados/estoque': typeof AppImoveisUsadosEstoqueRoute
@@ -983,24 +1053,30 @@ export interface FileRoutesByTo {
   '/imoveis-usados/visao-geral': typeof AppImoveisUsadosVisaoGeralRoute
   '/imoveis/$id': typeof AppImoveisIdRoute
   '/leads/fila': typeof AppLeadsFilaRoute
-  '/parcerias/$id': typeof AppParceriasIdRoute
-  '/parcerias/imoveis': typeof AppParceriasImoveisRoute
-  '/parcerias/visao-geral': typeof AppParceriasVisaoGeralRoute
+  '/rh/agenda': typeof AppRhAgendaRoute
+  '/rh/equipe': typeof AppRhEquipeRouteWithChildren
+  '/rh/modelos': typeof AppRhModelosRoute
+  '/rh/recrutamento': typeof AppRhRecrutamentoRoute
   '/portal/imoveis/$id': typeof PortalImoveisIdRoute
   '/publico/empreendimento/$id': typeof PublicoEmpreendimentoIdRoute
   '/publico/proposta/$token': typeof PublicoPropostaTokenRoute
+  '/crm-comercial': typeof AppCrmComercialIndexRoute
+  '/rh': typeof AppRhIndexRoute
   '/portal/imoveis': typeof PortalImoveisIndexRoute
   '/captacao/captacoes/$id': typeof AppCaptacaoCaptacoesIdRoute
   '/captacao/fila/$id': typeof AppCaptacaoFilaIdRoute
   '/captacao/imoveis/$id': typeof AppCaptacaoImoveisIdRoute
   '/captacao/proprietarios/$id': typeof AppCaptacaoProprietariosIdRoute
+  '/crm-comercial/imobiliarias/$id': typeof AppCrmComercialImobiliariasIdRoute
   '/imoveis-usados/vendas/$id': typeof AppImoveisUsadosVendasIdRoute
+  '/rh/equipe/$id': typeof AppRhEquipeIdRoute
   '/publico/empreendimento/$tenant/$slug': typeof PublicoEmpreendimentoTenantSlugRoute
   '/publico/proposta/recibo/$compradorToken': typeof PublicoPropostaReciboCompradorTokenRoute
   '/captacao/captacoes': typeof AppCaptacaoCaptacoesIndexRoute
   '/captacao/imoveis': typeof AppCaptacaoImoveisIndexRoute
   '/captacao/proprietarios': typeof AppCaptacaoProprietariosIndexRoute
   '/imoveis-usados/vendas': typeof AppImoveisUsadosVendasIndexRoute
+  '/publico/empreendimento/$tenant/$corretor/$slug': typeof PublicoEmpreendimentoTenantCorretorSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1009,20 +1085,22 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/demonstracao': typeof DemonstracaoRoute
   '/login': typeof LoginRoute
-  '/parceiros': typeof ParceirosRouteWithChildren
   '/portal': typeof PortalRouteWithChildren
   '/privacidade': typeof PrivacidadeRoute
   '/termos': typeof TermosRoute
   '/_app/agenda': typeof AppAgendaRoute
   '/_app/atrasos': typeof AppAtrasosRoute
+  '/_app/billing': typeof AppBillingRoute
   '/_app/caca-lead': typeof AppCacaLeadRoute
   '/_app/captacao': typeof AppCaptacaoRouteWithChildren
   '/_app/clientes': typeof AppClientesRoute
   '/_app/clientes-perdidos': typeof AppClientesPerdidosRoute
+  '/_app/conexoes': typeof AppConexoesRoute
   '/_app/configuracoes': typeof AppConfiguracoesRoute
   '/_app/construtoras': typeof AppConstrutorasRoute
   '/_app/contratos': typeof AppContratosRoute
   '/_app/corretores': typeof AppCorretoresRoute
+  '/_app/crm-comercial': typeof AppCrmComercialRouteWithChildren
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/documentacao': typeof AppDocumentacaoRoute
   '/_app/equipes': typeof AppEquipesRoute
@@ -1035,16 +1113,15 @@ export interface FileRoutesById {
   '/_app/imoveis-usados': typeof AppImoveisUsadosRouteWithChildren
   '/_app/integracoes': typeof AppIntegracoesRoute
   '/_app/leads': typeof AppLeadsRoute
+  '/_app/leads-frios': typeof AppLeadsFriosRoute
   '/_app/leads-perdidos': typeof AppLeadsPerdidosRoute
   '/_app/lembretes': typeof AppLembretesRoute
-  '/_app/locacao': typeof AppLocacaoRoute
   '/_app/melhorias': typeof AppMelhoriasRoute
   '/_app/metas': typeof AppMetasRoute
   '/_app/mural-chaves': typeof AppMuralChavesRoute
   '/_app/novidades': typeof AppNovidadesRoute
   '/_app/onboarding': typeof AppOnboardingRoute
   '/_app/orulo-oauth-callback': typeof AppOruloOauthCallbackRoute
-  '/_app/parcerias': typeof AppParceriasRouteWithChildren
   '/_app/perfil': typeof AppPerfilRoute
   '/_app/permissoes': typeof AppPermissoesRoute
   '/_app/presenca': typeof AppPresencaRoute
@@ -1052,6 +1129,7 @@ export interface FileRoutesById {
   '/_app/propostas': typeof AppPropostasRoute
   '/_app/prospeccao': typeof AppProspeccaoRoute
   '/_app/resultado': typeof AppResultadoRoute
+  '/_app/rh': typeof AppRhRouteWithChildren
   '/_app/suporte': typeof AppSuporteRoute
   '/_app/tarefas': typeof AppTarefasRoute
   '/_app/taxa-conversao': typeof AppTaxaConversaoRoute
@@ -1062,10 +1140,6 @@ export interface FileRoutesById {
   '/_app/vendas': typeof AppVendasRoute
   '/_app/whatsapp': typeof AppWhatsappRoute
   '/docs/api': typeof DocsApiRoute
-  '/parceiros/imoveis': typeof ParceirosImoveisRoute
-  '/parceiros/login': typeof ParceirosLoginRoute
-  '/parceiros/oportunidades': typeof ParceirosOportunidadesRoute
-  '/parceiros/repasses': typeof ParceirosRepassesRoute
   '/portal/documentos': typeof PortalDocumentosRoute
   '/portal/imoveis': typeof PortalImoveisRouteWithChildren
   '/portal/login': typeof PortalLoginRoute
@@ -1077,7 +1151,6 @@ export interface FileRoutesById {
   '/produtos/crm-imobiliario': typeof ProdutosCrmImobiliarioRoute
   '/produtos/ia-whatsapp': typeof ProdutosIaWhatsappRoute
   '/produtos/sites-institucionais': typeof ProdutosSitesInstitucionaisRoute
-  '/parceiros/': typeof ParceirosIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/_app/captacao/captacoes': typeof AppCaptacaoCaptacoesRouteWithChildren
   '/_app/captacao/fila': typeof AppCaptacaoFilaRoute
@@ -1086,6 +1159,11 @@ export interface FileRoutesById {
   '/_app/captacao/oportunidades': typeof AppCaptacaoOportunidadesRoute
   '/_app/captacao/proprietarios': typeof AppCaptacaoProprietariosRouteWithChildren
   '/_app/captacao/visao-geral': typeof AppCaptacaoVisaoGeralRoute
+  '/_app/crm-comercial/atividades': typeof AppCrmComercialAtividadesRoute
+  '/_app/crm-comercial/configuracoes': typeof AppCrmComercialConfiguracoesRoute
+  '/_app/crm-comercial/funil': typeof AppCrmComercialFunilRoute
+  '/_app/crm-comercial/imobiliarias': typeof AppCrmComercialImobiliariasRouteWithChildren
+  '/_app/crm-comercial/metas': typeof AppCrmComercialMetasRoute
   '/_app/financeiro/categorias': typeof AppFinanceiroCategoriasRoute
   '/_app/financeiro/centro-despesas': typeof AppFinanceiroCentroDespesasRoute
   '/_app/financeiro/centro-recebimentos': typeof AppFinanceiroCentroRecebimentosRoute
@@ -1097,6 +1175,7 @@ export interface FileRoutesById {
   '/_app/financeiro/despesas': typeof AppFinanceiroDespesasRoute
   '/_app/financeiro/fluxo-caixa': typeof AppFinanceiroFluxoCaixaRoute
   '/_app/financeiro/funcionarios': typeof AppFinanceiroFuncionariosRoute
+  '/_app/financeiro/gestao-nf': typeof AppFinanceiroGestaoNfRoute
   '/_app/financeiro/movimentacao': typeof AppFinanceiroMovimentacaoRoute
   '/_app/financeiro/visao-geral': typeof AppFinanceiroVisaoGeralRoute
   '/_app/imoveis-usados/estoque': typeof AppImoveisUsadosEstoqueRoute
@@ -1108,24 +1187,30 @@ export interface FileRoutesById {
   '/_app/imoveis-usados/visao-geral': typeof AppImoveisUsadosVisaoGeralRoute
   '/_app/imoveis_/$id': typeof AppImoveisIdRoute
   '/_app/leads_/fila': typeof AppLeadsFilaRoute
-  '/_app/parcerias/$id': typeof AppParceriasIdRoute
-  '/_app/parcerias/imoveis': typeof AppParceriasImoveisRoute
-  '/_app/parcerias/visao-geral': typeof AppParceriasVisaoGeralRoute
+  '/_app/rh/agenda': typeof AppRhAgendaRoute
+  '/_app/rh/equipe': typeof AppRhEquipeRouteWithChildren
+  '/_app/rh/modelos': typeof AppRhModelosRoute
+  '/_app/rh/recrutamento': typeof AppRhRecrutamentoRoute
   '/portal/imoveis/$id': typeof PortalImoveisIdRoute
   '/publico/empreendimento/$id': typeof PublicoEmpreendimentoIdRoute
   '/publico/proposta/$token': typeof PublicoPropostaTokenRoute
+  '/_app/crm-comercial/': typeof AppCrmComercialIndexRoute
+  '/_app/rh/': typeof AppRhIndexRoute
   '/portal/imoveis/': typeof PortalImoveisIndexRoute
   '/_app/captacao/captacoes/$id': typeof AppCaptacaoCaptacoesIdRoute
   '/_app/captacao/fila_/$id': typeof AppCaptacaoFilaIdRoute
   '/_app/captacao/imoveis/$id': typeof AppCaptacaoImoveisIdRoute
   '/_app/captacao/proprietarios/$id': typeof AppCaptacaoProprietariosIdRoute
+  '/_app/crm-comercial/imobiliarias/$id': typeof AppCrmComercialImobiliariasIdRoute
   '/_app/imoveis-usados/vendas/$id': typeof AppImoveisUsadosVendasIdRoute
+  '/_app/rh/equipe/$id': typeof AppRhEquipeIdRoute
   '/publico/empreendimento/$tenant/$slug': typeof PublicoEmpreendimentoTenantSlugRoute
   '/publico/proposta/recibo/$compradorToken': typeof PublicoPropostaReciboCompradorTokenRoute
   '/_app/captacao/captacoes/': typeof AppCaptacaoCaptacoesIndexRoute
   '/_app/captacao/imoveis/': typeof AppCaptacaoImoveisIndexRoute
   '/_app/captacao/proprietarios/': typeof AppCaptacaoProprietariosIndexRoute
   '/_app/imoveis-usados/vendas/': typeof AppImoveisUsadosVendasIndexRoute
+  '/publico/empreendimento/$tenant/$corretor/$slug': typeof PublicoEmpreendimentoTenantCorretorSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1134,20 +1219,22 @@ export interface FileRouteTypes {
     | '/about'
     | '/demonstracao'
     | '/login'
-    | '/parceiros'
     | '/portal'
     | '/privacidade'
     | '/termos'
     | '/agenda'
     | '/atrasos'
+    | '/billing'
     | '/caca-lead'
     | '/captacao'
     | '/clientes'
     | '/clientes-perdidos'
+    | '/conexoes'
     | '/configuracoes'
     | '/construtoras'
     | '/contratos'
     | '/corretores'
+    | '/crm-comercial'
     | '/dashboard'
     | '/documentacao'
     | '/equipes'
@@ -1160,16 +1247,15 @@ export interface FileRouteTypes {
     | '/imoveis-usados'
     | '/integracoes'
     | '/leads'
+    | '/leads-frios'
     | '/leads-perdidos'
     | '/lembretes'
-    | '/locacao'
     | '/melhorias'
     | '/metas'
     | '/mural-chaves'
     | '/novidades'
     | '/onboarding'
     | '/orulo-oauth-callback'
-    | '/parcerias'
     | '/perfil'
     | '/permissoes'
     | '/presenca'
@@ -1177,6 +1263,7 @@ export interface FileRouteTypes {
     | '/propostas'
     | '/prospeccao'
     | '/resultado'
+    | '/rh'
     | '/suporte'
     | '/tarefas'
     | '/taxa-conversao'
@@ -1187,10 +1274,6 @@ export interface FileRouteTypes {
     | '/vendas'
     | '/whatsapp'
     | '/docs/api'
-    | '/parceiros/imoveis'
-    | '/parceiros/login'
-    | '/parceiros/oportunidades'
-    | '/parceiros/repasses'
     | '/portal/documentos'
     | '/portal/imoveis'
     | '/portal/login'
@@ -1202,7 +1285,6 @@ export interface FileRouteTypes {
     | '/produtos/crm-imobiliario'
     | '/produtos/ia-whatsapp'
     | '/produtos/sites-institucionais'
-    | '/parceiros/'
     | '/portal/'
     | '/captacao/captacoes'
     | '/captacao/fila'
@@ -1211,6 +1293,11 @@ export interface FileRouteTypes {
     | '/captacao/oportunidades'
     | '/captacao/proprietarios'
     | '/captacao/visao-geral'
+    | '/crm-comercial/atividades'
+    | '/crm-comercial/configuracoes'
+    | '/crm-comercial/funil'
+    | '/crm-comercial/imobiliarias'
+    | '/crm-comercial/metas'
     | '/financeiro/categorias'
     | '/financeiro/centro-despesas'
     | '/financeiro/centro-recebimentos'
@@ -1222,6 +1309,7 @@ export interface FileRouteTypes {
     | '/financeiro/despesas'
     | '/financeiro/fluxo-caixa'
     | '/financeiro/funcionarios'
+    | '/financeiro/gestao-nf'
     | '/financeiro/movimentacao'
     | '/financeiro/visao-geral'
     | '/imoveis-usados/estoque'
@@ -1233,24 +1321,30 @@ export interface FileRouteTypes {
     | '/imoveis-usados/visao-geral'
     | '/imoveis/$id'
     | '/leads/fila'
-    | '/parcerias/$id'
-    | '/parcerias/imoveis'
-    | '/parcerias/visao-geral'
+    | '/rh/agenda'
+    | '/rh/equipe'
+    | '/rh/modelos'
+    | '/rh/recrutamento'
     | '/portal/imoveis/$id'
     | '/publico/empreendimento/$id'
     | '/publico/proposta/$token'
+    | '/crm-comercial/'
+    | '/rh/'
     | '/portal/imoveis/'
     | '/captacao/captacoes/$id'
     | '/captacao/fila/$id'
     | '/captacao/imoveis/$id'
     | '/captacao/proprietarios/$id'
+    | '/crm-comercial/imobiliarias/$id'
     | '/imoveis-usados/vendas/$id'
+    | '/rh/equipe/$id'
     | '/publico/empreendimento/$tenant/$slug'
     | '/publico/proposta/recibo/$compradorToken'
     | '/captacao/captacoes/'
     | '/captacao/imoveis/'
     | '/captacao/proprietarios/'
     | '/imoveis-usados/vendas/'
+    | '/publico/empreendimento/$tenant/$corretor/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1261,10 +1355,12 @@ export interface FileRouteTypes {
     | '/termos'
     | '/agenda'
     | '/atrasos'
+    | '/billing'
     | '/caca-lead'
     | '/captacao'
     | '/clientes'
     | '/clientes-perdidos'
+    | '/conexoes'
     | '/configuracoes'
     | '/construtoras'
     | '/contratos'
@@ -1281,16 +1377,15 @@ export interface FileRouteTypes {
     | '/imoveis-usados'
     | '/integracoes'
     | '/leads'
+    | '/leads-frios'
     | '/leads-perdidos'
     | '/lembretes'
-    | '/locacao'
     | '/melhorias'
     | '/metas'
     | '/mural-chaves'
     | '/novidades'
     | '/onboarding'
     | '/orulo-oauth-callback'
-    | '/parcerias'
     | '/perfil'
     | '/permissoes'
     | '/presenca'
@@ -1308,10 +1403,6 @@ export interface FileRouteTypes {
     | '/vendas'
     | '/whatsapp'
     | '/docs/api'
-    | '/parceiros/imoveis'
-    | '/parceiros/login'
-    | '/parceiros/oportunidades'
-    | '/parceiros/repasses'
     | '/portal/documentos'
     | '/portal/login'
     | '/portal/mensagens'
@@ -1322,12 +1413,16 @@ export interface FileRouteTypes {
     | '/produtos/crm-imobiliario'
     | '/produtos/ia-whatsapp'
     | '/produtos/sites-institucionais'
-    | '/parceiros'
     | '/portal'
     | '/captacao/fila'
     | '/captacao/funil'
     | '/captacao/oportunidades'
     | '/captacao/visao-geral'
+    | '/crm-comercial/atividades'
+    | '/crm-comercial/configuracoes'
+    | '/crm-comercial/funil'
+    | '/crm-comercial/imobiliarias'
+    | '/crm-comercial/metas'
     | '/financeiro/categorias'
     | '/financeiro/centro-despesas'
     | '/financeiro/centro-recebimentos'
@@ -1339,6 +1434,7 @@ export interface FileRouteTypes {
     | '/financeiro/despesas'
     | '/financeiro/fluxo-caixa'
     | '/financeiro/funcionarios'
+    | '/financeiro/gestao-nf'
     | '/financeiro/movimentacao'
     | '/financeiro/visao-geral'
     | '/imoveis-usados/estoque'
@@ -1349,24 +1445,30 @@ export interface FileRouteTypes {
     | '/imoveis-usados/visao-geral'
     | '/imoveis/$id'
     | '/leads/fila'
-    | '/parcerias/$id'
-    | '/parcerias/imoveis'
-    | '/parcerias/visao-geral'
+    | '/rh/agenda'
+    | '/rh/equipe'
+    | '/rh/modelos'
+    | '/rh/recrutamento'
     | '/portal/imoveis/$id'
     | '/publico/empreendimento/$id'
     | '/publico/proposta/$token'
+    | '/crm-comercial'
+    | '/rh'
     | '/portal/imoveis'
     | '/captacao/captacoes/$id'
     | '/captacao/fila/$id'
     | '/captacao/imoveis/$id'
     | '/captacao/proprietarios/$id'
+    | '/crm-comercial/imobiliarias/$id'
     | '/imoveis-usados/vendas/$id'
+    | '/rh/equipe/$id'
     | '/publico/empreendimento/$tenant/$slug'
     | '/publico/proposta/recibo/$compradorToken'
     | '/captacao/captacoes'
     | '/captacao/imoveis'
     | '/captacao/proprietarios'
     | '/imoveis-usados/vendas'
+    | '/publico/empreendimento/$tenant/$corretor/$slug'
   id:
     | '__root__'
     | '/'
@@ -1374,20 +1476,22 @@ export interface FileRouteTypes {
     | '/about'
     | '/demonstracao'
     | '/login'
-    | '/parceiros'
     | '/portal'
     | '/privacidade'
     | '/termos'
     | '/_app/agenda'
     | '/_app/atrasos'
+    | '/_app/billing'
     | '/_app/caca-lead'
     | '/_app/captacao'
     | '/_app/clientes'
     | '/_app/clientes-perdidos'
+    | '/_app/conexoes'
     | '/_app/configuracoes'
     | '/_app/construtoras'
     | '/_app/contratos'
     | '/_app/corretores'
+    | '/_app/crm-comercial'
     | '/_app/dashboard'
     | '/_app/documentacao'
     | '/_app/equipes'
@@ -1400,16 +1504,15 @@ export interface FileRouteTypes {
     | '/_app/imoveis-usados'
     | '/_app/integracoes'
     | '/_app/leads'
+    | '/_app/leads-frios'
     | '/_app/leads-perdidos'
     | '/_app/lembretes'
-    | '/_app/locacao'
     | '/_app/melhorias'
     | '/_app/metas'
     | '/_app/mural-chaves'
     | '/_app/novidades'
     | '/_app/onboarding'
     | '/_app/orulo-oauth-callback'
-    | '/_app/parcerias'
     | '/_app/perfil'
     | '/_app/permissoes'
     | '/_app/presenca'
@@ -1417,6 +1520,7 @@ export interface FileRouteTypes {
     | '/_app/propostas'
     | '/_app/prospeccao'
     | '/_app/resultado'
+    | '/_app/rh'
     | '/_app/suporte'
     | '/_app/tarefas'
     | '/_app/taxa-conversao'
@@ -1427,10 +1531,6 @@ export interface FileRouteTypes {
     | '/_app/vendas'
     | '/_app/whatsapp'
     | '/docs/api'
-    | '/parceiros/imoveis'
-    | '/parceiros/login'
-    | '/parceiros/oportunidades'
-    | '/parceiros/repasses'
     | '/portal/documentos'
     | '/portal/imoveis'
     | '/portal/login'
@@ -1442,7 +1542,6 @@ export interface FileRouteTypes {
     | '/produtos/crm-imobiliario'
     | '/produtos/ia-whatsapp'
     | '/produtos/sites-institucionais'
-    | '/parceiros/'
     | '/portal/'
     | '/_app/captacao/captacoes'
     | '/_app/captacao/fila'
@@ -1451,6 +1550,11 @@ export interface FileRouteTypes {
     | '/_app/captacao/oportunidades'
     | '/_app/captacao/proprietarios'
     | '/_app/captacao/visao-geral'
+    | '/_app/crm-comercial/atividades'
+    | '/_app/crm-comercial/configuracoes'
+    | '/_app/crm-comercial/funil'
+    | '/_app/crm-comercial/imobiliarias'
+    | '/_app/crm-comercial/metas'
     | '/_app/financeiro/categorias'
     | '/_app/financeiro/centro-despesas'
     | '/_app/financeiro/centro-recebimentos'
@@ -1462,6 +1566,7 @@ export interface FileRouteTypes {
     | '/_app/financeiro/despesas'
     | '/_app/financeiro/fluxo-caixa'
     | '/_app/financeiro/funcionarios'
+    | '/_app/financeiro/gestao-nf'
     | '/_app/financeiro/movimentacao'
     | '/_app/financeiro/visao-geral'
     | '/_app/imoveis-usados/estoque'
@@ -1473,24 +1578,30 @@ export interface FileRouteTypes {
     | '/_app/imoveis-usados/visao-geral'
     | '/_app/imoveis_/$id'
     | '/_app/leads_/fila'
-    | '/_app/parcerias/$id'
-    | '/_app/parcerias/imoveis'
-    | '/_app/parcerias/visao-geral'
+    | '/_app/rh/agenda'
+    | '/_app/rh/equipe'
+    | '/_app/rh/modelos'
+    | '/_app/rh/recrutamento'
     | '/portal/imoveis/$id'
     | '/publico/empreendimento/$id'
     | '/publico/proposta/$token'
+    | '/_app/crm-comercial/'
+    | '/_app/rh/'
     | '/portal/imoveis/'
     | '/_app/captacao/captacoes/$id'
     | '/_app/captacao/fila_/$id'
     | '/_app/captacao/imoveis/$id'
     | '/_app/captacao/proprietarios/$id'
+    | '/_app/crm-comercial/imobiliarias/$id'
     | '/_app/imoveis-usados/vendas/$id'
+    | '/_app/rh/equipe/$id'
     | '/publico/empreendimento/$tenant/$slug'
     | '/publico/proposta/recibo/$compradorToken'
     | '/_app/captacao/captacoes/'
     | '/_app/captacao/imoveis/'
     | '/_app/captacao/proprietarios/'
     | '/_app/imoveis-usados/vendas/'
+    | '/publico/empreendimento/$tenant/$corretor/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1499,7 +1610,6 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   DemonstracaoRoute: typeof DemonstracaoRoute
   LoginRoute: typeof LoginRoute
-  ParceirosRoute: typeof ParceirosRouteWithChildren
   PortalRoute: typeof PortalRouteWithChildren
   PrivacidadeRoute: typeof PrivacidadeRoute
   TermosRoute: typeof TermosRoute
@@ -1511,6 +1621,7 @@ export interface RootRouteChildren {
   PublicoPropostaTokenRoute: typeof PublicoPropostaTokenRoute
   PublicoEmpreendimentoTenantSlugRoute: typeof PublicoEmpreendimentoTenantSlugRoute
   PublicoPropostaReciboCompradorTokenRoute: typeof PublicoPropostaReciboCompradorTokenRoute
+  PublicoEmpreendimentoTenantCorretorSlugRoute: typeof PublicoEmpreendimentoTenantCorretorSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1550,13 +1661,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/parceiros': {
-      id: '/parceiros'
-      path: '/parceiros'
-      fullPath: '/parceiros'
-      preLoaderRoute: typeof ParceirosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/portal': {
       id: '/portal'
       path: '/portal'
@@ -1592,6 +1696,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAtrasosRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/billing': {
+      id: '/_app/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/caca-lead': {
       id: '/_app/caca-lead'
       path: '/caca-lead'
@@ -1620,6 +1731,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppClientesPerdidosRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/conexoes': {
+      id: '/_app/conexoes'
+      path: '/conexoes'
+      fullPath: '/conexoes'
+      preLoaderRoute: typeof AppConexoesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/configuracoes': {
       id: '/_app/configuracoes'
       path: '/configuracoes'
@@ -1646,6 +1764,13 @@ declare module '@tanstack/react-router' {
       path: '/corretores'
       fullPath: '/corretores'
       preLoaderRoute: typeof AppCorretoresRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/crm-comercial': {
+      id: '/_app/crm-comercial'
+      path: '/crm-comercial'
+      fullPath: '/crm-comercial'
+      preLoaderRoute: typeof AppCrmComercialRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/dashboard': {
@@ -1732,6 +1857,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLeadsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/leads-frios': {
+      id: '/_app/leads-frios'
+      path: '/leads-frios'
+      fullPath: '/leads-frios'
+      preLoaderRoute: typeof AppLeadsFriosRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/leads-perdidos': {
       id: '/_app/leads-perdidos'
       path: '/leads-perdidos'
@@ -1744,13 +1876,6 @@ declare module '@tanstack/react-router' {
       path: '/lembretes'
       fullPath: '/lembretes'
       preLoaderRoute: typeof AppLembretesRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/locacao': {
-      id: '/_app/locacao'
-      path: '/locacao'
-      fullPath: '/locacao'
-      preLoaderRoute: typeof AppLocacaoRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/melhorias': {
@@ -1793,13 +1918,6 @@ declare module '@tanstack/react-router' {
       path: '/orulo-oauth-callback'
       fullPath: '/orulo-oauth-callback'
       preLoaderRoute: typeof AppOruloOauthCallbackRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/parcerias': {
-      id: '/_app/parcerias'
-      path: '/parcerias'
-      fullPath: '/parcerias'
-      preLoaderRoute: typeof AppParceriasRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/perfil': {
@@ -1849,6 +1967,13 @@ declare module '@tanstack/react-router' {
       path: '/resultado'
       fullPath: '/resultado'
       preLoaderRoute: typeof AppResultadoRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/rh': {
+      id: '/_app/rh'
+      path: '/rh'
+      fullPath: '/rh'
+      preLoaderRoute: typeof AppRhRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/suporte': {
@@ -1920,41 +2045,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/docs/api'
       preLoaderRoute: typeof DocsApiRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/parceiros/': {
-      id: '/parceiros/'
-      path: '/'
-      fullPath: '/parceiros/'
-      preLoaderRoute: typeof ParceirosIndexRouteImport
-      parentRoute: typeof ParceirosRoute
-    }
-    '/parceiros/imoveis': {
-      id: '/parceiros/imoveis'
-      path: '/imoveis'
-      fullPath: '/parceiros/imoveis'
-      preLoaderRoute: typeof ParceirosImoveisRouteImport
-      parentRoute: typeof ParceirosRoute
-    }
-    '/parceiros/login': {
-      id: '/parceiros/login'
-      path: '/login'
-      fullPath: '/parceiros/login'
-      preLoaderRoute: typeof ParceirosLoginRouteImport
-      parentRoute: typeof ParceirosRoute
-    }
-    '/parceiros/oportunidades': {
-      id: '/parceiros/oportunidades'
-      path: '/oportunidades'
-      fullPath: '/parceiros/oportunidades'
-      preLoaderRoute: typeof ParceirosOportunidadesRouteImport
-      parentRoute: typeof ParceirosRoute
-    }
-    '/parceiros/repasses': {
-      id: '/parceiros/repasses'
-      path: '/repasses'
-      fullPath: '/parceiros/repasses'
-      preLoaderRoute: typeof ParceirosRepassesRouteImport
-      parentRoute: typeof ParceirosRoute
     }
     '/portal/': {
       id: '/portal/'
@@ -2089,6 +2179,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCaptacaoVisaoGeralRouteImport
       parentRoute: typeof AppCaptacaoRoute
     }
+    '/_app/crm-comercial/': {
+      id: '/_app/crm-comercial/'
+      path: '/'
+      fullPath: '/crm-comercial/'
+      preLoaderRoute: typeof AppCrmComercialIndexRouteImport
+      parentRoute: typeof AppCrmComercialRoute
+    }
+    '/_app/crm-comercial/atividades': {
+      id: '/_app/crm-comercial/atividades'
+      path: '/atividades'
+      fullPath: '/crm-comercial/atividades'
+      preLoaderRoute: typeof AppCrmComercialAtividadesRouteImport
+      parentRoute: typeof AppCrmComercialRoute
+    }
+    '/_app/crm-comercial/configuracoes': {
+      id: '/_app/crm-comercial/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/crm-comercial/configuracoes'
+      preLoaderRoute: typeof AppCrmComercialConfiguracoesRouteImport
+      parentRoute: typeof AppCrmComercialRoute
+    }
+    '/_app/crm-comercial/funil': {
+      id: '/_app/crm-comercial/funil'
+      path: '/funil'
+      fullPath: '/crm-comercial/funil'
+      preLoaderRoute: typeof AppCrmComercialFunilRouteImport
+      parentRoute: typeof AppCrmComercialRoute
+    }
+    '/_app/crm-comercial/imobiliarias': {
+      id: '/_app/crm-comercial/imobiliarias'
+      path: '/imobiliarias'
+      fullPath: '/crm-comercial/imobiliarias'
+      preLoaderRoute: typeof AppCrmComercialImobiliariasRouteImport
+      parentRoute: typeof AppCrmComercialRoute
+    }
+    '/_app/crm-comercial/metas': {
+      id: '/_app/crm-comercial/metas'
+      path: '/metas'
+      fullPath: '/crm-comercial/metas'
+      preLoaderRoute: typeof AppCrmComercialMetasRouteImport
+      parentRoute: typeof AppCrmComercialRoute
+    }
     '/_app/financeiro/categorias': {
       id: '/_app/financeiro/categorias'
       path: '/categorias'
@@ -2164,6 +2296,13 @@ declare module '@tanstack/react-router' {
       path: '/funcionarios'
       fullPath: '/financeiro/funcionarios'
       preLoaderRoute: typeof AppFinanceiroFuncionariosRouteImport
+      parentRoute: typeof AppFinanceiroRoute
+    }
+    '/_app/financeiro/gestao-nf': {
+      id: '/_app/financeiro/gestao-nf'
+      path: '/gestao-nf'
+      fullPath: '/financeiro/gestao-nf'
+      preLoaderRoute: typeof AppFinanceiroGestaoNfRouteImport
       parentRoute: typeof AppFinanceiroRoute
     }
     '/_app/financeiro/movimentacao': {
@@ -2243,26 +2382,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLeadsFilaRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/parcerias/$id': {
-      id: '/_app/parcerias/$id'
-      path: '/$id'
-      fullPath: '/parcerias/$id'
-      preLoaderRoute: typeof AppParceriasIdRouteImport
-      parentRoute: typeof AppParceriasRoute
+    '/_app/rh/': {
+      id: '/_app/rh/'
+      path: '/'
+      fullPath: '/rh/'
+      preLoaderRoute: typeof AppRhIndexRouteImport
+      parentRoute: typeof AppRhRoute
     }
-    '/_app/parcerias/imoveis': {
-      id: '/_app/parcerias/imoveis'
-      path: '/imoveis'
-      fullPath: '/parcerias/imoveis'
-      preLoaderRoute: typeof AppParceriasImoveisRouteImport
-      parentRoute: typeof AppParceriasRoute
+    '/_app/rh/agenda': {
+      id: '/_app/rh/agenda'
+      path: '/agenda'
+      fullPath: '/rh/agenda'
+      preLoaderRoute: typeof AppRhAgendaRouteImport
+      parentRoute: typeof AppRhRoute
     }
-    '/_app/parcerias/visao-geral': {
-      id: '/_app/parcerias/visao-geral'
-      path: '/visao-geral'
-      fullPath: '/parcerias/visao-geral'
-      preLoaderRoute: typeof AppParceriasVisaoGeralRouteImport
-      parentRoute: typeof AppParceriasRoute
+    '/_app/rh/equipe': {
+      id: '/_app/rh/equipe'
+      path: '/equipe'
+      fullPath: '/rh/equipe'
+      preLoaderRoute: typeof AppRhEquipeRouteImport
+      parentRoute: typeof AppRhRoute
+    }
+    '/_app/rh/modelos': {
+      id: '/_app/rh/modelos'
+      path: '/modelos'
+      fullPath: '/rh/modelos'
+      preLoaderRoute: typeof AppRhModelosRouteImport
+      parentRoute: typeof AppRhRoute
+    }
+    '/_app/rh/recrutamento': {
+      id: '/_app/rh/recrutamento'
+      path: '/recrutamento'
+      fullPath: '/rh/recrutamento'
+      preLoaderRoute: typeof AppRhRecrutamentoRouteImport
+      parentRoute: typeof AppRhRoute
     }
     '/portal/imoveis/': {
       id: '/portal/imoveis/'
@@ -2341,6 +2494,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCaptacaoProprietariosIdRouteImport
       parentRoute: typeof AppCaptacaoProprietariosRoute
     }
+    '/_app/crm-comercial/imobiliarias/$id': {
+      id: '/_app/crm-comercial/imobiliarias/$id'
+      path: '/$id'
+      fullPath: '/crm-comercial/imobiliarias/$id'
+      preLoaderRoute: typeof AppCrmComercialImobiliariasIdRouteImport
+      parentRoute: typeof AppCrmComercialImobiliariasRoute
+    }
     '/_app/imoveis-usados/vendas/': {
       id: '/_app/imoveis-usados/vendas/'
       path: '/'
@@ -2355,6 +2515,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppImoveisUsadosVendasIdRouteImport
       parentRoute: typeof AppImoveisUsadosVendasRoute
     }
+    '/_app/rh/equipe/$id': {
+      id: '/_app/rh/equipe/$id'
+      path: '/$id'
+      fullPath: '/rh/equipe/$id'
+      preLoaderRoute: typeof AppRhEquipeIdRouteImport
+      parentRoute: typeof AppRhEquipeRoute
+    }
     '/publico/empreendimento/$tenant/$slug': {
       id: '/publico/empreendimento/$tenant/$slug'
       path: '/publico/empreendimento/$tenant/$slug'
@@ -2367,6 +2534,13 @@ declare module '@tanstack/react-router' {
       path: '/publico/proposta/recibo/$compradorToken'
       fullPath: '/publico/proposta/recibo/$compradorToken'
       preLoaderRoute: typeof PublicoPropostaReciboCompradorTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/publico/empreendimento/$tenant/$corretor/$slug': {
+      id: '/publico/empreendimento/$tenant/$corretor/$slug'
+      path: '/publico/empreendimento/$tenant/$corretor/$slug'
+      fullPath: '/publico/empreendimento/$tenant/$corretor/$slug'
+      preLoaderRoute: typeof PublicoEmpreendimentoTenantCorretorSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -2440,6 +2614,43 @@ const AppCaptacaoRouteWithChildren = AppCaptacaoRoute._addFileChildren(
   AppCaptacaoRouteChildren,
 )
 
+interface AppCrmComercialImobiliariasRouteChildren {
+  AppCrmComercialImobiliariasIdRoute: typeof AppCrmComercialImobiliariasIdRoute
+}
+
+const AppCrmComercialImobiliariasRouteChildren: AppCrmComercialImobiliariasRouteChildren =
+  {
+    AppCrmComercialImobiliariasIdRoute: AppCrmComercialImobiliariasIdRoute,
+  }
+
+const AppCrmComercialImobiliariasRouteWithChildren =
+  AppCrmComercialImobiliariasRoute._addFileChildren(
+    AppCrmComercialImobiliariasRouteChildren,
+  )
+
+interface AppCrmComercialRouteChildren {
+  AppCrmComercialAtividadesRoute: typeof AppCrmComercialAtividadesRoute
+  AppCrmComercialConfiguracoesRoute: typeof AppCrmComercialConfiguracoesRoute
+  AppCrmComercialFunilRoute: typeof AppCrmComercialFunilRoute
+  AppCrmComercialImobiliariasRoute: typeof AppCrmComercialImobiliariasRouteWithChildren
+  AppCrmComercialMetasRoute: typeof AppCrmComercialMetasRoute
+  AppCrmComercialIndexRoute: typeof AppCrmComercialIndexRoute
+}
+
+const AppCrmComercialRouteChildren: AppCrmComercialRouteChildren = {
+  AppCrmComercialAtividadesRoute: AppCrmComercialAtividadesRoute,
+  AppCrmComercialConfiguracoesRoute: AppCrmComercialConfiguracoesRoute,
+  AppCrmComercialFunilRoute: AppCrmComercialFunilRoute,
+  AppCrmComercialImobiliariasRoute:
+    AppCrmComercialImobiliariasRouteWithChildren,
+  AppCrmComercialMetasRoute: AppCrmComercialMetasRoute,
+  AppCrmComercialIndexRoute: AppCrmComercialIndexRoute,
+}
+
+const AppCrmComercialRouteWithChildren = AppCrmComercialRoute._addFileChildren(
+  AppCrmComercialRouteChildren,
+)
+
 interface AppFinanceiroRouteChildren {
   AppFinanceiroCategoriasRoute: typeof AppFinanceiroCategoriasRoute
   AppFinanceiroCentroDespesasRoute: typeof AppFinanceiroCentroDespesasRoute
@@ -2452,6 +2663,7 @@ interface AppFinanceiroRouteChildren {
   AppFinanceiroDespesasRoute: typeof AppFinanceiroDespesasRoute
   AppFinanceiroFluxoCaixaRoute: typeof AppFinanceiroFluxoCaixaRoute
   AppFinanceiroFuncionariosRoute: typeof AppFinanceiroFuncionariosRoute
+  AppFinanceiroGestaoNfRoute: typeof AppFinanceiroGestaoNfRoute
   AppFinanceiroMovimentacaoRoute: typeof AppFinanceiroMovimentacaoRoute
   AppFinanceiroVisaoGeralRoute: typeof AppFinanceiroVisaoGeralRoute
 }
@@ -2469,6 +2681,7 @@ const AppFinanceiroRouteChildren: AppFinanceiroRouteChildren = {
   AppFinanceiroDespesasRoute: AppFinanceiroDespesasRoute,
   AppFinanceiroFluxoCaixaRoute: AppFinanceiroFluxoCaixaRoute,
   AppFinanceiroFuncionariosRoute: AppFinanceiroFuncionariosRoute,
+  AppFinanceiroGestaoNfRoute: AppFinanceiroGestaoNfRoute,
   AppFinanceiroMovimentacaoRoute: AppFinanceiroMovimentacaoRoute,
   AppFinanceiroVisaoGeralRoute: AppFinanceiroVisaoGeralRoute,
 }
@@ -2516,33 +2729,50 @@ const AppImoveisUsadosRouteChildren: AppImoveisUsadosRouteChildren = {
 const AppImoveisUsadosRouteWithChildren =
   AppImoveisUsadosRoute._addFileChildren(AppImoveisUsadosRouteChildren)
 
-interface AppParceriasRouteChildren {
-  AppParceriasIdRoute: typeof AppParceriasIdRoute
-  AppParceriasImoveisRoute: typeof AppParceriasImoveisRoute
-  AppParceriasVisaoGeralRoute: typeof AppParceriasVisaoGeralRoute
+interface AppRhEquipeRouteChildren {
+  AppRhEquipeIdRoute: typeof AppRhEquipeIdRoute
 }
 
-const AppParceriasRouteChildren: AppParceriasRouteChildren = {
-  AppParceriasIdRoute: AppParceriasIdRoute,
-  AppParceriasImoveisRoute: AppParceriasImoveisRoute,
-  AppParceriasVisaoGeralRoute: AppParceriasVisaoGeralRoute,
+const AppRhEquipeRouteChildren: AppRhEquipeRouteChildren = {
+  AppRhEquipeIdRoute: AppRhEquipeIdRoute,
 }
 
-const AppParceriasRouteWithChildren = AppParceriasRoute._addFileChildren(
-  AppParceriasRouteChildren,
+const AppRhEquipeRouteWithChildren = AppRhEquipeRoute._addFileChildren(
+  AppRhEquipeRouteChildren,
 )
+
+interface AppRhRouteChildren {
+  AppRhAgendaRoute: typeof AppRhAgendaRoute
+  AppRhEquipeRoute: typeof AppRhEquipeRouteWithChildren
+  AppRhModelosRoute: typeof AppRhModelosRoute
+  AppRhRecrutamentoRoute: typeof AppRhRecrutamentoRoute
+  AppRhIndexRoute: typeof AppRhIndexRoute
+}
+
+const AppRhRouteChildren: AppRhRouteChildren = {
+  AppRhAgendaRoute: AppRhAgendaRoute,
+  AppRhEquipeRoute: AppRhEquipeRouteWithChildren,
+  AppRhModelosRoute: AppRhModelosRoute,
+  AppRhRecrutamentoRoute: AppRhRecrutamentoRoute,
+  AppRhIndexRoute: AppRhIndexRoute,
+}
+
+const AppRhRouteWithChildren = AppRhRoute._addFileChildren(AppRhRouteChildren)
 
 interface AppRouteChildren {
   AppAgendaRoute: typeof AppAgendaRoute
   AppAtrasosRoute: typeof AppAtrasosRoute
+  AppBillingRoute: typeof AppBillingRoute
   AppCacaLeadRoute: typeof AppCacaLeadRoute
   AppCaptacaoRoute: typeof AppCaptacaoRouteWithChildren
   AppClientesRoute: typeof AppClientesRoute
   AppClientesPerdidosRoute: typeof AppClientesPerdidosRoute
+  AppConexoesRoute: typeof AppConexoesRoute
   AppConfiguracoesRoute: typeof AppConfiguracoesRoute
   AppConstrutorasRoute: typeof AppConstrutorasRoute
   AppContratosRoute: typeof AppContratosRoute
   AppCorretoresRoute: typeof AppCorretoresRoute
+  AppCrmComercialRoute: typeof AppCrmComercialRouteWithChildren
   AppDashboardRoute: typeof AppDashboardRoute
   AppDocumentacaoRoute: typeof AppDocumentacaoRoute
   AppEquipesRoute: typeof AppEquipesRoute
@@ -2555,16 +2785,15 @@ interface AppRouteChildren {
   AppImoveisUsadosRoute: typeof AppImoveisUsadosRouteWithChildren
   AppIntegracoesRoute: typeof AppIntegracoesRoute
   AppLeadsRoute: typeof AppLeadsRoute
+  AppLeadsFriosRoute: typeof AppLeadsFriosRoute
   AppLeadsPerdidosRoute: typeof AppLeadsPerdidosRoute
   AppLembretesRoute: typeof AppLembretesRoute
-  AppLocacaoRoute: typeof AppLocacaoRoute
   AppMelhoriasRoute: typeof AppMelhoriasRoute
   AppMetasRoute: typeof AppMetasRoute
   AppMuralChavesRoute: typeof AppMuralChavesRoute
   AppNovidadesRoute: typeof AppNovidadesRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppOruloOauthCallbackRoute: typeof AppOruloOauthCallbackRoute
-  AppParceriasRoute: typeof AppParceriasRouteWithChildren
   AppPerfilRoute: typeof AppPerfilRoute
   AppPermissoesRoute: typeof AppPermissoesRoute
   AppPresencaRoute: typeof AppPresencaRoute
@@ -2572,6 +2801,7 @@ interface AppRouteChildren {
   AppPropostasRoute: typeof AppPropostasRoute
   AppProspeccaoRoute: typeof AppProspeccaoRoute
   AppResultadoRoute: typeof AppResultadoRoute
+  AppRhRoute: typeof AppRhRouteWithChildren
   AppSuporteRoute: typeof AppSuporteRoute
   AppTarefasRoute: typeof AppTarefasRoute
   AppTaxaConversaoRoute: typeof AppTaxaConversaoRoute
@@ -2588,14 +2818,17 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAgendaRoute: AppAgendaRoute,
   AppAtrasosRoute: AppAtrasosRoute,
+  AppBillingRoute: AppBillingRoute,
   AppCacaLeadRoute: AppCacaLeadRoute,
   AppCaptacaoRoute: AppCaptacaoRouteWithChildren,
   AppClientesRoute: AppClientesRoute,
   AppClientesPerdidosRoute: AppClientesPerdidosRoute,
+  AppConexoesRoute: AppConexoesRoute,
   AppConfiguracoesRoute: AppConfiguracoesRoute,
   AppConstrutorasRoute: AppConstrutorasRoute,
   AppContratosRoute: AppContratosRoute,
   AppCorretoresRoute: AppCorretoresRoute,
+  AppCrmComercialRoute: AppCrmComercialRouteWithChildren,
   AppDashboardRoute: AppDashboardRoute,
   AppDocumentacaoRoute: AppDocumentacaoRoute,
   AppEquipesRoute: AppEquipesRoute,
@@ -2608,16 +2841,15 @@ const AppRouteChildren: AppRouteChildren = {
   AppImoveisUsadosRoute: AppImoveisUsadosRouteWithChildren,
   AppIntegracoesRoute: AppIntegracoesRoute,
   AppLeadsRoute: AppLeadsRoute,
+  AppLeadsFriosRoute: AppLeadsFriosRoute,
   AppLeadsPerdidosRoute: AppLeadsPerdidosRoute,
   AppLembretesRoute: AppLembretesRoute,
-  AppLocacaoRoute: AppLocacaoRoute,
   AppMelhoriasRoute: AppMelhoriasRoute,
   AppMetasRoute: AppMetasRoute,
   AppMuralChavesRoute: AppMuralChavesRoute,
   AppNovidadesRoute: AppNovidadesRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppOruloOauthCallbackRoute: AppOruloOauthCallbackRoute,
-  AppParceriasRoute: AppParceriasRouteWithChildren,
   AppPerfilRoute: AppPerfilRoute,
   AppPermissoesRoute: AppPermissoesRoute,
   AppPresencaRoute: AppPresencaRoute,
@@ -2625,6 +2857,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPropostasRoute: AppPropostasRoute,
   AppProspeccaoRoute: AppProspeccaoRoute,
   AppResultadoRoute: AppResultadoRoute,
+  AppRhRoute: AppRhRouteWithChildren,
   AppSuporteRoute: AppSuporteRoute,
   AppTarefasRoute: AppTarefasRoute,
   AppTaxaConversaoRoute: AppTaxaConversaoRoute,
@@ -2639,26 +2872,6 @@ const AppRouteChildren: AppRouteChildren = {
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
-
-interface ParceirosRouteChildren {
-  ParceirosImoveisRoute: typeof ParceirosImoveisRoute
-  ParceirosLoginRoute: typeof ParceirosLoginRoute
-  ParceirosOportunidadesRoute: typeof ParceirosOportunidadesRoute
-  ParceirosRepassesRoute: typeof ParceirosRepassesRoute
-  ParceirosIndexRoute: typeof ParceirosIndexRoute
-}
-
-const ParceirosRouteChildren: ParceirosRouteChildren = {
-  ParceirosImoveisRoute: ParceirosImoveisRoute,
-  ParceirosLoginRoute: ParceirosLoginRoute,
-  ParceirosOportunidadesRoute: ParceirosOportunidadesRoute,
-  ParceirosRepassesRoute: ParceirosRepassesRoute,
-  ParceirosIndexRoute: ParceirosIndexRoute,
-}
-
-const ParceirosRouteWithChildren = ParceirosRoute._addFileChildren(
-  ParceirosRouteChildren,
-)
 
 interface PortalImoveisRouteChildren {
   PortalImoveisIdRoute: typeof PortalImoveisIdRoute
@@ -2707,7 +2920,6 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   DemonstracaoRoute: DemonstracaoRoute,
   LoginRoute: LoginRoute,
-  ParceirosRoute: ParceirosRouteWithChildren,
   PortalRoute: PortalRouteWithChildren,
   PrivacidadeRoute: PrivacidadeRoute,
   TermosRoute: TermosRoute,
@@ -2720,6 +2932,8 @@ const rootRouteChildren: RootRouteChildren = {
   PublicoEmpreendimentoTenantSlugRoute: PublicoEmpreendimentoTenantSlugRoute,
   PublicoPropostaReciboCompradorTokenRoute:
     PublicoPropostaReciboCompradorTokenRoute,
+  PublicoEmpreendimentoTenantCorretorSlugRoute:
+    PublicoEmpreendimentoTenantCorretorSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

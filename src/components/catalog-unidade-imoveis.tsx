@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { IdSearchSelect } from "@/components/id-search-select";
 import {
   FormDialogActions,
   FormDialogBody,
@@ -15,11 +16,13 @@ import {
 } from "@/components/form-dialog";
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
+import { isTenantOperationEnabled } from "@/lib/tenant-modules";
 import {
   CAPTACAO_IMOVEL_TIPO_LABEL,
   CAPTACAO_ORIGENS_PADRAO,
   createCaptacao,
   createCaptacaoImovel,
+  fetchCaptacaoResponsaveis,
   createProprietario,
   deleteCaptacaoImovel,
   deleteCaptacaoImovelFoto,
@@ -111,6 +114,10 @@ export function CatalogUnidadeImoveis({
   const { origens } = useCatalog();
   const origemOpcoes = origens.length ? origens : [...CAPTACAO_ORIGENS_PADRAO];
   const me = getSession();
+  const captacaoAtiva = isTenantOperationEnabled(
+    me?.tenant?.modules,
+    "captacao",
+  );
   const [items, setItems] = useState<Imovel[]>([]);
   const [vendas, setVendas] = useState<VendaUsado[]>([]);
   const [proprietarios, setProprietarios] = useState<Proprietario[]>([]);
@@ -179,9 +186,9 @@ export function CatalogUnidadeImoveis({
         fetchProprietarios().catch(() => [] as Proprietario[]),
         fetchVendasUsado().catch(() => [] as VendaUsado[]),
         fetchFunis("venda_usados").catch(() => [] as Funil[]),
-        fetchUsadosResponsaveis().catch(
-          () => [] as Array<{ id: string; name: string }>,
-        ),
+        fetchCaptacaoResponsaveis()
+          .catch(() => fetchUsadosResponsaveis())
+          .catch(() => [] as Array<{ id: string; name: string }>),
       ]);
       setItems(list);
       setProprietarios(props);
@@ -210,7 +217,7 @@ export function CatalogUnidadeImoveis({
       setEditing(null);
       clearPendingFoto();
       setForm({ ...emptyForm, proprietarioId: proprietarioId ?? "" });
-      setDonoRapido(false);
+      setDonoRapido(true);
       setDonoNome("");
       setDonoTelefone("");
       setResponsavelCaptacaoId(me?.id ?? "");
@@ -279,8 +286,9 @@ export function CatalogUnidadeImoveis({
     let proprietarioId = form.proprietarioId;
     if (!proprietarioId && donoRapido) {
       const nome = donoNome.trim();
-      if (!nome) {
-        toast.error("Informe o nome do proprietário.");
+      const telefone = donoTelefone.trim();
+      if (!nome || !telefone) {
+        toast.error("Informe o nome e o telefone do proprietário.");
         return;
       }
     }
@@ -325,7 +333,7 @@ export function CatalogUnidadeImoveis({
         for (const file of pendingFotos) {
           saved = await uploadCaptacaoImovelFoto(saved.id, file);
         }
-        if (iniciarCaptacao) {
+        if (iniciarCaptacao && captacaoAtiva) {
           await createCaptacao({
             proprietarioId,
             imovelId: saved.id,
@@ -335,7 +343,7 @@ export function CatalogUnidadeImoveis({
             valorPretendido: parseOptionalMoneyInput(valorPretendido),
             valorAvaliacao: parseOptionalMoneyInput(valorAvaliacao),
           });
-        } else {
+        } else if (captacaoAtiva) {
           const funisCaptacao = await fetchFunis("captacao");
           const funilCaptacao =
             funisCaptacao.find((funil) => funil.ativo) ?? funisCaptacao[0];
@@ -524,7 +532,7 @@ export function CatalogUnidadeImoveis({
             const venda = vendaByImovel.get(item.id);
             return (
               <Card key={item.id} className="overflow-hidden border-primary/15">
-                <CardContent className="p-0">
+                <CardContent className="p-0 sm:p-0">
                   {imovelCapaUrl(item) ? (
                     <img
                       src={imovelCapaUrl(item) ?? ""}
@@ -668,50 +676,109 @@ export function CatalogUnidadeImoveis({
                 },
                 depoisDoProprietario: (
                   <div className="space-y-2 rounded-xl border border-border/80 bg-background p-3">
-                    <button
-                      type="button"
-                      className="text-sm font-medium text-primary"
-                      onClick={() => {
-                        setDonoRapido((open) => !open);
-                        if (!donoRapido) {
-                          setForm((current) => ({
-                            ...current,
-                            proprietarioId: "",
-                          }));
-                        }
-                      }}
-                    >
-                      {donoRapido
-                        ? "Usar um proprietário já cadastrado"
-                        : "Criar proprietário rápido"}
-                    </button>
-                    {donoRapido ? (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="space-y-1.5">
-                          <Label>Nome</Label>
-                          <Input
-                            value={donoNome}
-                            onChange={(e) => setDonoNome(e.target.value)}
-                            placeholder="Nome do dono"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label>Telefone</Label>
-                          <Input
-                            value={donoTelefone}
-                            onChange={(e) => setDonoTelefone(e.target.value)}
-                            placeholder="(00) 00000-0000"
-                          />
-                        </div>
+                    <p className="text-sm font-medium">Novo proprietário</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label>Nome *</Label>
+                        <Input
+                          value={donoNome}
+                          onChange={(e) => {
+                            setDonoRapido(true);
+                            setDonoNome(e.target.value);
+                            setForm((current) => ({
+                              ...current,
+                              proprietarioId: "",
+                            }));
+                          }}
+                          placeholder="Nome do dono"
+                        />
                       </div>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        O imóvel entra na captação já captado e no estoque de usados.
-                      </p>
-                    )}
+                      <div className="space-y-1.5">
+                        <Label>Telefone *</Label>
+                        <Input
+                          value={donoTelefone}
+                          onChange={(e) => {
+                            setDonoRapido(true);
+                            setDonoTelefone(e.target.value);
+                            setForm((current) => ({
+                              ...current,
+                              proprietarioId: "",
+                            }));
+                          }}
+                          placeholder="(00) 00000-0000"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Nome e telefone bastam. O acesso ao portal do proprietário não é criado. Se escolher alguém na lista acima, esses campos são ignorados.
+                    </p>
                   </div>
                 ),
               }}
+              aposIdentificacao={
+                iniciarCaptacao && captacaoAtiva && !editing ? (
+                  <div className="space-y-3 rounded-2xl border border-border/80 bg-background p-4">
+                    <p className="text-sm font-medium">Processo da captação</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label>Responsável</Label>
+                        <IdSearchSelect
+                          value={responsavelCaptacaoId}
+                          options={responsaveis.map((u) => ({
+                            id: u.id,
+                            label: u.name,
+                            keywords: "email" in u ? String(u.email ?? "") : "",
+                          }))}
+                          onChange={setResponsavelCaptacaoId}
+                          placeholder="Selecione o responsável"
+                          searchPlaceholder="Pesquisar usuário…"
+                          emptyLabel="Nenhum usuário encontrado"
+                          allowNone={false}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Origem</Label>
+                        <select
+                          className="flex h-10 w-full rounded-xl border border-border/80 bg-background px-3 text-sm shadow-sm"
+                          value={origemCaptacao}
+                          onChange={(e) => setOrigemCaptacao(e.target.value)}
+                        >
+                          {origemOpcoes.map((o) => (
+                            <option key={o} value={o}>
+                              {o}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Valor pretendido</Label>
+                        <Input
+                          value={valorPretendido}
+                          onChange={(e) =>
+                            setValorPretendido(maskMoneyInput(e.target.value))
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Valor de avaliação</Label>
+                        <Input
+                          value={valorAvaliacao}
+                          onChange={(e) =>
+                            setValorAvaliacao(maskMoneyInput(e.target.value))
+                          }
+                        />
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Checkbox
+                        checked={exclusividadeCaptacao}
+                        onCheckedChange={(v) => setExclusividadeCaptacao(v === true)}
+                      />
+                      Exclusividade
+                    </label>
+                  </div>
+                ) : null
+              }
               foto={{
                 items: imovelFotoItens({
                   fotos: form.fotos,
@@ -793,66 +860,6 @@ export function CatalogUnidadeImoveis({
                 },
               }}
             />
-            {iniciarCaptacao && !editing ? (
-              <div className="mt-4 space-y-3 rounded-2xl border border-border/80 bg-background p-4">
-                <p className="text-sm font-medium">Processo da captação</p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>Responsável</Label>
-                    <select
-                      className="flex h-10 w-full rounded-xl border border-border/80 bg-background px-3 text-sm shadow-sm"
-                      value={responsavelCaptacaoId}
-                      onChange={(e) => setResponsavelCaptacaoId(e.target.value)}
-                    >
-                      {responsaveis.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Origem</Label>
-                    <select
-                      className="flex h-10 w-full rounded-xl border border-border/80 bg-background px-3 text-sm shadow-sm"
-                      value={origemCaptacao}
-                      onChange={(e) => setOrigemCaptacao(e.target.value)}
-                    >
-                      {origemOpcoes.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Valor pretendido</Label>
-                    <Input
-                      value={valorPretendido}
-                      onChange={(e) =>
-                        setValorPretendido(maskMoneyInput(e.target.value))
-                      }
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Valor de avaliação</Label>
-                    <Input
-                      value={valorAvaliacao}
-                      onChange={(e) =>
-                        setValorAvaliacao(maskMoneyInput(e.target.value))
-                      }
-                    />
-                  </div>
-                </div>
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <Checkbox
-                    checked={exclusividadeCaptacao}
-                    onCheckedChange={(v) => setExclusividadeCaptacao(v === true)}
-                  />
-                  Exclusividade
-                </label>
-              </div>
-            ) : null}
             {iniciarCaptacao && !editing ? null : (
             <div className="mt-4 space-y-3 rounded-2xl border border-border/80 bg-background p-4">
               {editing ? (

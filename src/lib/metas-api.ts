@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api";
 
-export const META_TIPOS = ["vendas", "documentacoes", "vgv"] as const;
+export const META_TIPOS = ["vendas", "documentacoes", "vgv", "leads", "ligacoes", "agendamentos"] as const;
 export type MetaTipo = (typeof META_TIPOS)[number];
 
 export const META_PERIODOS = [
@@ -20,6 +20,9 @@ export const META_TIPO_LABEL: Record<MetaTipo, string> = {
   vendas: "Vendas",
   documentacoes: "Documentações",
   vgv: "VGV",
+  leads: "Leads criados",
+  ligacoes: "Ligações",
+  agendamentos: "Agendamentos",
 };
 
 export const META_PERIODO_LABEL: Record<MetaPeriodo, string> = {
@@ -64,6 +67,7 @@ export type Meta = {
   } | null;
   criador: { id: string; name: string };
   titulo: string;
+  recorrente?: boolean;
   ciclo?: "atual" | "anterior";
   anterior?: {
     valor: number;
@@ -87,6 +91,7 @@ export type CreateMetaInput = {
   periodo: MetaPeriodo;
   titulo: string;
   valor: number;
+  recorrente?: boolean;
 };
 
 export function fetchMetas() {
@@ -104,6 +109,8 @@ export function updateMeta(
     titulo?: string;
     tipo?: MetaTipo;
     periodo?: MetaPeriodo;
+    recorrente?: boolean;
+    aplicar?: "proximos" | "gerados";
   },
 ) {
   return apiFetch<Meta>(`/metas/${id}`, {

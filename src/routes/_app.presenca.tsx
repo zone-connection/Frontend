@@ -79,6 +79,7 @@ import {
 } from "@/lib/presenca-filter";
 import { downloadPresencaPdf } from "@/lib/presenca-pdf";
 import { useTenantTheme } from "@/lib/tenant-theme";
+import { catalogColorName } from "@/lib/catalog-colors";
 import { cn } from "@/lib/utils";
 import { FiltroSelectNativo } from "@/components/filtros-painel";
 import { BRAND_GRADIENT_BTN, BRAND_GRADIENT_STYLE } from "@/lib/brand-gradient";
@@ -1263,7 +1264,13 @@ function TiposDialog({
             ))}
           </select>
           <Label className="text-xs">Cor</Label>
-          <input type="color" value={cor} onChange={(e) => setCor(e.target.value)} />
+          <input
+            type="color"
+            value={cor}
+            title={catalogColorName(cor)}
+            aria-label={`Cor atual: ${catalogColorName(cor)}`}
+            onChange={(e) => setCor(e.target.value)}
+          />
           <div className="flex flex-wrap gap-2">
             {ROLE_OPTS.map((r) => (
               <label key={r.id} className="flex items-center gap-1 text-xs">

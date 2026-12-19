@@ -138,6 +138,11 @@ export interface Lead {
   triagemOrigemHerdada?: "caca_lead" | "retrabalho" | null;
   /** Passou para outro integrante porque o prazo da roleta esgotou. */
   roletaRedistribuido?: boolean;
+  historicoPendente?: boolean;
+  /** Veio da base de leads frios. */
+  origemBaseFria?: boolean;
+  /** Está agora na base fria. Puxado, volta para a tabela de leads. */
+  baseFria?: boolean;
   /** Nome da equipe para exibição. */
   equipe?: string | null;
   construtoraId?: string | null;
@@ -178,6 +183,8 @@ export interface Lead {
   /** Prospecção B2B (tenant da plataforma). */
   prospeccao?: LeadProspeccao | null;
   interesses?: LeadEmpreendimentoInteresse[];
+  /** Quem cadastrou: corretor/treinee, gerente ou a imobiliária. */
+  cadastroOrigem?: "corretor" | "gerente" | "imobiliaria";
   /** Data de cadastro (ISO). */
   createdAt?: string;
   updatedAt: string;
@@ -236,16 +243,82 @@ export function brl(n: number) {
   });
 }
 
+/** Faixa vinda do formulário da Meta, quando a renda não é um valor único. */
+export function rendaFaixaLead(tags: string[] | null | undefined) {
+  const tag = (tags ?? []).find((item) => item.startsWith("Faixa de renda:"));
+  if (!tag) return null;
+  return formatarFaixaRenda(tag.slice("Faixa de renda:".length).trim());
+}
+
+/** "R$ 2.850_à_4.700" e "R$ 2.850 a R$ 4.700" viram "R$ 2.850 a R$ 4.700". */
+export function formatarFaixaRenda(raw: string) {
+  const limpa = raw.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  const partes = limpa.match(/\d{1,3}(?:\.\d{3})+|\d+/g) ?? [];
+  if (partes.length >= 2) {
+    const nums = partes
+      .slice(0, 2)
+      .map((parte) => Number(parte.replace(/\./g, "")));
+    if (nums.every((n) => Number.isFinite(n) && n > 0)) {
+      return `${reaisInteiros(nums[0]!)} a ${reaisInteiros(nums[1]!)}`;
+    }
+  }
+  return limpa;
+}
+
+function reaisInteiros(n: number) {
+  return `R$ ${Math.trunc(n).toLocaleString("pt-BR")}`;
+}
+
+/**
+ * Leads antigos da Meta gravaram "R$ 4.700 a R$ 6.000" como 47006000.
+ * Separa de novo em dois valores mensais plausíveis.
+ */
+export function partirRendaColada(renda: number | null | undefined) {
+  if (renda == null || renda < 1_000_000) return null;
+  const digits = String(Math.trunc(renda));
+  if (digits.length < 7 || digits.length > 12) return null;
+  for (let corte = 3; corte <= digits.length - 3; corte += 1) {
+    if (digits[corte] === "0") continue;
+    const menor = Number(digits.slice(0, corte));
+    const maior = Number(digits.slice(corte));
+    if (menor < 500 || maior < 500 || menor > 200_000 || maior > 200_000) continue;
+    if (menor > maior) continue;
+    return { menor, maior };
+  }
+  return null;
+}
+
+export function faixaRendaColada(renda: number | null | undefined) {
+  const partes = partirRendaColada(renda);
+  if (!partes) return null;
+  return `${reaisInteiros(partes.menor)} a ${reaisInteiros(partes.maior)}`;
+}
+
+/** Valor usado na soma da coluna: teto da faixa, ou a renda única. */
+export function rendaParaTotal(renda: number | null | undefined) {
+  const partes = partirRendaColada(renda);
+  if (partes) return partes.maior;
+  return renda != null && renda > 0 ? renda : 0;
+}
+
+export function rendaExibicao(lead: { renda?: number | null; tags?: string[] | null }) {
+  return (
+    rendaFaixaLead(lead.tags) ??
+    faixaRendaColada(lead.renda) ??
+    (lead.renda != null ? brl(lead.renda) : "—")
+  );
+}
+
 /** Classes Tailwind para badge/chip de prioridade do lead. */
 export function prioridadeBadgeClass(prioridade: Lead["prioridade"]): string {
   const size = STATUS_CHIP_CLASS;
   switch (prioridade) {
     case "Alta":
-      return `${size} border-transparent bg-destructive/15 text-destructive hover:bg-destructive/20`;
+      return `${size} border-transparent bg-[#F04464] text-white hover:bg-[#F04464]`;
     case "Média":
-      return `${size} border-transparent bg-amber-100 text-amber-800 hover:bg-amber-100/90`;
+      return `${size} border-transparent bg-[#F79009] text-white hover:bg-[#F79009]`;
     case "Baixa":
-      return `${size} border-transparent bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20`;
+      return `${size} border-transparent bg-[#2E90FA] text-white hover:bg-[#2E90FA]`;
     default:
       return `${size} border-transparent bg-secondary text-secondary-foreground`;
   }

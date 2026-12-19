@@ -99,10 +99,15 @@ export function PublicoEmpreendimentoView({
     return () => window.removeEventListener("keydown", onKey);
   }, [lightbox, photos.length]);
 
-  const wa = item.telefone
+  const contato = item.compartilhador;
+  const contatoNome = contato?.nome?.trim() || "";
+  const contatoTelefone = contato ? contato.telefone : item.telefone;
+  const contatoEmail = contato ? contato.email : item.email;
+  const contatoCreci = contato ? contato.creci : item.creci;
+  const wa = contatoTelefone
     ? getWhatsAppUrl(
         `Olá, vi o empreendimento ${item.nome} e gostaria de mais informações.`,
-        item.telefone.replace(/\D/g, ""),
+        contatoTelefone.replace(/\D/g, ""),
       )
     : null;
 
@@ -151,7 +156,14 @@ export function PublicoEmpreendimentoView({
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            {item.logoUrl ? (
+            {contatoNome ? (
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
+                style={{ backgroundColor: accent }}
+              >
+                {contatoNome.slice(0, 1).toUpperCase()}
+              </span>
+            ) : item.logoUrl ? (
               <img
                 src={item.logoUrl}
                 alt={`Logo ${item.imobiliaria}`}
@@ -166,7 +178,9 @@ export function PublicoEmpreendimentoView({
               </span>
             )}
             <div className="min-w-0">
-              <p className="truncate text-base font-semibold">{item.imobiliaria}</p>
+              <p className="truncate text-base font-semibold">
+                {contatoNome || item.imobiliaria}
+              </p>
               {item.construtora ? (
                 <p className="truncate text-sm text-zinc-600">{item.construtora}</p>
               ) : null}
@@ -522,7 +536,7 @@ export function PublicoEmpreendimentoView({
         {wa ? (
           <section className="mt-14 rounded-3xl px-6 py-10 text-center text-white" style={{ backgroundColor: accent }}>
             <h2 className="text-2xl font-semibold tracking-tight">
-              Gostou? Fale com a imobiliária
+              {contatoNome ? `Gostou? Fale com ${contatoNome}` : "Gostou? Fale com a imobiliária"}
             </h2>
             <p className="mx-auto mt-2 max-w-md text-base text-white/90">
               Tire dúvidas de valores, plantas e visita pelo WhatsApp.
@@ -557,34 +571,36 @@ export function PublicoEmpreendimentoView({
         <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-              Imobiliária
+              {contatoNome ? "Contato" : "Imobiliária"}
             </p>
-            <p className="mt-2 text-base font-semibold text-white">{item.imobiliaria}</p>
-            {item.creci ? (
-              <p className="mt-1 text-sm">CRECI {item.creci}</p>
+            <p className="mt-2 text-base font-semibold text-white">
+              {contatoNome || item.imobiliaria}
+            </p>
+            {contatoCreci ? (
+              <p className="mt-1 text-sm">CRECI {contatoCreci}</p>
             ) : null}
-            {item.imobiliariaEndereco ? (
+            {!contatoNome && item.imobiliariaEndereco ? (
               <p className="mt-3 text-sm leading-relaxed">{item.imobiliariaEndereco}</p>
             ) : null}
-            {item.imobiliariaCidade ? (
+            {!contatoNome && item.imobiliariaCidade ? (
               <p className="mt-1 text-sm">{item.imobiliariaCidade}</p>
             ) : null}
-            {item.telefone ? (
+            {contatoTelefone ? (
               <a
                 href={wa ?? "#"}
                 target="_blank"
                 rel="noreferrer"
                 className="mt-3 block text-base text-white underline"
               >
-                {formatPhone(item.telefone)}
+                {formatPhone(contatoTelefone)}
               </a>
             ) : null}
-            {item.email ? (
+            {contatoEmail ? (
               <a
-                href={`mailto:${item.email}`}
+                href={`mailto:${contatoEmail}`}
                 className="mt-1 block text-base text-white underline"
               >
-                {item.email}
+                {contatoEmail}
               </a>
             ) : null}
           </div>

@@ -577,7 +577,7 @@ function EquipesPage() {
                         TABLE_LUX,
                       )}
                     >
-                      <thead className="border-b border-black/5 bg-muted/40">
+                      <thead className="border-b border-black/5 bg-[var(--logo-wash)]">
                         <tr>
                           <th className="py-2 font-semibold">Pessoa</th>
                           <th className="py-2 font-semibold">Papel</th>

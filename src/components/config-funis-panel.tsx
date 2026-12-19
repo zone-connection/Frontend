@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -41,6 +42,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ColorSwatchButton } from "@/components/color-swatch-button";
 import { ApiError } from "@/lib/api";
 import { useCatalog } from "@/lib/catalog-store";
 import { useLeads } from "@/lib/leads-store";
@@ -49,6 +51,7 @@ import {
   DEFAULT_CATALOG_COLOR,
   catalogColorBadgeClass,
   catalogColorBadgeStyle,
+  catalogColorName,
   catalogColorSwatchStyle,
   nextCatalogColor,
   normalizeCatalogColor,
@@ -94,6 +97,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { getSession } from "@/lib/auth";
+import { notifyAtrasoLiberacaoNav } from "@/lib/atraso-liberacao-nav";
 import { isTenantOperationEnabled } from "@/lib/tenant-modules";
 
 const PAPEL_OPTIONS: Array<{
@@ -136,7 +140,7 @@ const PAPEL_BADGE_LABEL: Record<FunilEtapaPapel, string> = {
   proposta: "Negociação",
 };
 
-type FiltroFunil = FunilTipo | "sem_tipo";
+type FiltroFunil = FunilTipo;
 
 function funilTipoVisivel(
   tipo: FunilTipo,
@@ -156,7 +160,8 @@ function funilTipoVisivel(
 
 function funilNoFiltro(funil: Funil, filtro: FiltroFunil): boolean {
   const tipo = funilTipoOf(funil);
-  if (filtro === "sem_tipo") return tipo === null;
+  // Funil antigo sem tipo continua na lista do tipo aberto, sem item próprio no menu.
+  if (tipo === null) return true;
   return tipo === filtro;
 }
 
@@ -218,12 +223,10 @@ function ColorSwatchPicker({
         {CATALOG_COLORS.map((color) => {
           const selected = sameCatalogColor(value, color);
           return (
-            <button
+            <ColorSwatchButton
               key={color}
-              type="button"
-              title={color}
-              aria-label={`Selecionar cor ${color}`}
-              aria-pressed={selected}
+              name={catalogColorName(color)}
+              selected={selected}
               onClick={() => onChange(color)}
               className={cn(
                 "h-7 w-7 rounded-md border-2 transition",
@@ -272,7 +275,7 @@ function moveEtapaById(
   return next;
 }
 
-export function ConfigFunisPanel() {
+export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
   const { refresh: refreshCatalog, applyFunnelEtapas } = useCatalog();
   const { refresh: refreshLeads } = useLeads();
   const [funis, setFunis] = useState<Funil[]>([]);
@@ -307,23 +310,28 @@ export function ConfigFunisPanel() {
   const [migrateOpen, setMigrateOpen] = useState(false);
   const [migrateDestinoId, setMigrateDestinoId] = useState("");
   const [draggingEtapaId, setDraggingEtapaId] = useState<string | null>(null);
+  const [retrabalhoAtiva, setRetrabalhoAtiva] = useState(false);
+  const [retrabalhoValor, setRetrabalhoValor] = useState("24");
+  const [retrabalhoUnidade, setRetrabalhoUnidade] =
+    useState<PrazoUnidade>("horas");
 
   const tenantModules = getSession()?.tenant?.modules ?? null;
   const tiposVisiveis = FUNIL_TIPOS.filter(
     (t) =>
-      funilTipoVisivel(t, tenantModules) ||
-      funis.some((f) => funilTipoOf(f) === t),
+      t !== "venda_usados" &&
+      t !== "pos_venda" &&
+      t !== "captacao" &&
+      (funilTipoVisivel(t, tenantModules) ||
+        funis.some((f) => funilTipoOf(f) === t)),
   );
   const funisDoTipo = funis.filter((f) => funilNoFiltro(f, tipoFiltro));
-  const funisSemTipo = funis.filter((f) => funilTipoOf(f) === null);
   const selected = funisDoTipo.find((f) => f.id === selectedId) ?? null;
   const activeEtapas = sortEtapas(
     (selected?.etapas ?? []).filter((e) => e.active),
   );
-  const funisParaVincular =
-    tipoFiltro === "sem_tipo"
-      ? []
-      : funis.filter((f) => !funilNoFiltro(f, tipoFiltro));
+  const funisParaVincular = funis.filter(
+    (f) => funilTipoOf(f) !== null && !funilNoFiltro(f, tipoFiltro),
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -345,6 +353,59 @@ export function ConfigFunisPanel() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!selected || funilTipoOf(selected) !== "comercial") return;
+    setRetrabalhoAtiva(selected.atrasoLiberacaoAtiva === true);
+    setRetrabalhoValor(String(selected.atrasoLiberacaoValor ?? 24));
+    setRetrabalhoUnidade(selected.atrasoLiberacaoUnidade ?? "horas");
+  }, [
+    selected?.id,
+    selected?.atrasoLiberacaoAtiva,
+    selected?.atrasoLiberacaoValor,
+    selected?.atrasoLiberacaoUnidade,
+    selected?.updatedAt,
+  ]);
+
+  const session = getSession();
+  const canManageRetrabalho =
+    session?.role === "admin" ||
+    session?.role === "super_admin" ||
+    (session?.tenant?.plano === "solo" && session?.role === "corretor");
+
+  async function saveRetrabalho(ativa: boolean, valorRaw = retrabalhoValor) {
+    if (!selected || !canManageRetrabalho) return;
+    const valor = Number(valorRaw);
+    if (!Number.isInteger(valor) || valor < 0) {
+      toast.error("Informe o tempo depois do atraso.");
+      return;
+    }
+    const previous = retrabalhoAtiva;
+    setRetrabalhoAtiva(ativa);
+    setSaving(true);
+    try {
+      const updated = await updateFunil(selected.id, {
+        atrasoLiberacaoAtiva: ativa,
+        atrasoLiberacaoDestino: "retrabalho",
+        atrasoLiberacaoValor: valor,
+        atrasoLiberacaoUnidade: retrabalhoUnidade,
+      });
+      setFunis((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      notifyAtrasoLiberacaoNav(updated);
+      toast.success(
+        ativa ? "Retrabalho após atraso salvo." : "Retrabalho após atraso desativado.",
+      );
+    } catch (err) {
+      setRetrabalhoAtiva(previous);
+      toast.error(
+        errorMessage(err, "Não foi possível salvar o Retrabalho."),
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function afterMutation(updated: Funil) {
     setFunis((prev) => {
@@ -690,7 +751,9 @@ export function ConfigFunisPanel() {
           <CardHeader className="space-y-3">
             <CardTitle className="text-base">Funis</CardTitle>
             <p className="text-xs text-muted-foreground">
-              Os funis já cadastrados continuam aqui, com etapas e papéis. Dá para criar, editar e excluir etapas. Não dá para criar outro funil.
+              {readOnly
+                ? "Consulta do funil e dos prazos de cada etapa."
+                : "Os funis já cadastrados continuam aqui, com etapas e papéis. Dá para criar, editar e excluir etapas. Não dá para criar outro funil."}
             </p>
             <div className="flex flex-col gap-0.5">
               {tiposVisiveis.map((tipo) => (
@@ -711,21 +774,6 @@ export function ConfigFunisPanel() {
                   </span>
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => setTipoFiltro("sem_tipo")}
-                className={cn(
-                  "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm",
-                  tipoFiltro === "sem_tipo"
-                    ? "bg-primary/10 font-medium text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <span>
-                  Sem tipo
-                  {funisSemTipo.length > 0 ? ` (${funisSemTipo.length})` : ""}
-                </span>
-              </button>
             </div>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -743,9 +791,7 @@ export function ConfigFunisPanel() {
             {!loading && funisDoTipo.length === 0 && (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">
-                  {tipoFiltro === "sem_tipo"
-                    ? "Todos os funis já estão vinculados a um tipo."
-                    : "Nenhum funil cadastrado neste tipo."}
+                  Nenhum funil cadastrado neste tipo.
                 </p>
               </div>
             )}
@@ -841,7 +887,7 @@ export function ConfigFunisPanel() {
                     : "Selecione um funil à esquerda para editar as etapas."}
                 </p>
               </div>
-              {selected ? (
+              {selected && !readOnly ? (
                 <div className="flex shrink-0 items-center gap-2">
                   <Button size="sm" onClick={openAddEtapa}>
                     <Plus className="mr-1 h-4 w-4" />
@@ -857,8 +903,59 @@ export function ConfigFunisPanel() {
                 Selecione um funil à esquerda.
               </p>
             )}
-            {selected ? (
-              <div className="flex flex-wrap items-center justify-end gap-3 border-b pb-4">
+            {selected && !readOnly ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+                {funilTipoOf(selected) === "comercial" ? (
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <Switch
+                      checked={retrabalhoAtiva}
+                      disabled={!canManageRetrabalho || saving}
+                      onCheckedChange={(next) => void saveRetrabalho(next)}
+                      aria-label="Ativar retrabalho após atraso"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">Retrabalho após atraso</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Depois do atraso, espera este tempo e devolve o lead ao pool.
+                      </p>
+                    </div>
+                    <Input
+                      type="number"
+                      min={0}
+                      aria-label="Tempo depois do atraso"
+                      className="h-9 w-20"
+                      value={retrabalhoValor}
+                      disabled={!canManageRetrabalho || saving}
+                      onChange={(e) => setRetrabalhoValor(e.target.value)}
+                    />
+                    <select
+                      aria-label="Unidade do tempo após atraso"
+                      className="h-9 rounded-md border bg-background px-2 text-sm"
+                      value={retrabalhoUnidade}
+                      disabled={!canManageRetrabalho || saving}
+                      onChange={(e) =>
+                        setRetrabalhoUnidade(e.target.value as PrazoUnidade)
+                      }
+                    >
+                      {PRAZO_UNIDADE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!canManageRetrabalho || saving}
+                      onClick={() => void saveRetrabalho(retrabalhoAtiva)}
+                    >
+                      Salvar
+                    </Button>
+                  </div>
+                ) : (
+                  <span />
+                )}
                 <Link
                   to="/configuracoes"
                   search={{ secao: "operacao", item: "automacoes" }}
@@ -875,7 +972,9 @@ export function ConfigFunisPanel() {
                   <div>
                     <p className="text-sm font-medium">Etapas</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Arraste para reordenar. A ordem vale no kanban e na lista.
+                      {readOnly
+                        ? "Etapas e prazos deste funil."
+                        : "Arraste para reordenar. A ordem vale no kanban e na lista."}
                     </p>
                   </div>
                   <span className="text-[11px] tabular-nums text-muted-foreground">
@@ -897,7 +996,7 @@ export function ConfigFunisPanel() {
                     return (
                       <div
                         key={s.id}
-                        draggable={!saving}
+                        draggable={!readOnly && !saving}
                         onDragStart={(event: DragEvent<HTMLDivElement>) => {
                           if ((event.target as HTMLElement).closest("button")) {
                             event.preventDefault();
@@ -927,6 +1026,7 @@ export function ConfigFunisPanel() {
                             "ring-1 ring-primary/40",
                         )}
                       >
+                        {readOnly ? null : (
                         <span
                           className="shrink-0 cursor-grab touch-none text-muted-foreground hover:text-foreground"
                           aria-hidden
@@ -934,6 +1034,7 @@ export function ConfigFunisPanel() {
                         >
                           <GripVertical className="h-4 w-4" />
                         </span>
+                        )}
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-background"
                           style={catalogColorSwatchStyle(color)}
@@ -957,6 +1058,8 @@ export function ConfigFunisPanel() {
                             ? formatPrazoUnidade(s.prazoValor, s.prazoUnidade)
                             : "Sem prazo"}
                         </span>
+                        {readOnly ? null : (
+                          <>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -979,6 +1082,8 @@ export function ConfigFunisPanel() {
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
+                          </>
+                        )}
                       </div>
                     );
                   })}
@@ -1012,7 +1117,12 @@ export function ConfigFunisPanel() {
               <div className="space-y-1.5">
                 <Label>Tipo de operação</Label>
                 <div className="flex flex-col gap-1.5">
-                  {FUNIL_TIPOS.map((tipo) => (
+                  {FUNIL_TIPOS.filter(
+                    (tipo) =>
+                      tipo !== "venda_usados" &&
+                      tipo !== "pos_venda" &&
+                      tipo !== "captacao",
+                  ).map((tipo) => (
                     <label key={tipo} className="flex items-center gap-2 text-sm">
                       <input
                         type="radio"

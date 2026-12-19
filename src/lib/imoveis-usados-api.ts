@@ -88,6 +88,7 @@ export type VendaUsado = {
   precoVenda: number | null;
   funilEtapaId: string;
   dataDisponibilizacao: string;
+  updatedAt?: string;
   observacoes: string;
   imovel: Imovel & { proprietario?: { id: string; nome: string } };
   responsavel: { id: string; name: string };
@@ -375,10 +376,13 @@ export function fetchTodasPropostasUsado() {
 }
 
 export function createPropostaUsado(
-  vendaId: string,
+  vendaId: string | null,
   body: Record<string, unknown>,
 ) {
-  return apiFetch<PropostaUsado>(`/imoveis-usados/${vendaId}/propostas`, {
+  const path = vendaId
+    ? `/imoveis-usados/${vendaId}/propostas`
+    : "/imoveis-usados/propostas";
+  return apiFetch<PropostaUsado>(path, {
     method: "POST",
     body,
   });

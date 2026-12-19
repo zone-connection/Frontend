@@ -51,6 +51,8 @@ import {
 } from "@/components/ui/dialog";
 import {
   brl,
+  rendaExibicao,
+  rendaParaTotal,
   isLeadCarteiraPropria,
   type AnaliseStatus,
   type Lead,
@@ -65,7 +67,7 @@ import {
   isCorretorLike,
   isLeadInAtrasoScope,
 } from "@/lib/permissions";
-import { useLeads } from "@/lib/leads-store";
+import { useLiveLeads } from "@/lib/leads-store";
 import { EmpreendimentosInteresseChips } from "@/components/empreendimentos-interesse-panel";
 import { useCatalog } from "@/lib/catalog-store";
 import {
@@ -110,16 +112,19 @@ import { leadVisivelNoFunilEmUso } from "@/lib/funil-lead-visibilidade";
 import { fetchFunilAtivo, recoverFunilEtapas, type Funil } from "@/lib/funis-api";
 import { createTriagemEvent } from "@/lib/triagem-api";
 import { TriagemFunilDialog } from "@/components/triagem-funil-dialog";
+import { PropostaCadastroDialog } from "@/components/propostas-page";
 import {
-  FunilTarefaDialog,
-  type FunilTarefaPrompt,
-} from "@/components/funil-tarefa-dialog";
-import {
+  CompromissoCampos,
+  compromissoInicial,
+  criarCompromisso,
   LeadAtividadeDialog,
+  validarCompromisso,
+  type CompromissoRascunho,
   type LeadAtividadePrompt,
 } from "@/components/lead-atividade-dialog";
 import { fetchLeadById, mapApiLead } from "@/lib/leads-api";
 import {
+  createProposta,
   fetchPropostas,
   updateProposta,
   type Proposta,
@@ -155,6 +160,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CalendarClock,
+  Bot,
   ClipboardList,
   UserRoundCog,
   Loader2,
@@ -165,6 +171,9 @@ import {
   LifeBuoy,
   Users,
   Settings,
+  Home,
+  MoreHorizontal,
+  ArrowRight,
 } from "lucide-react";
 import { SkeletonKanban } from "@/components/skeletons";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
@@ -174,7 +183,7 @@ import { toast } from "sonner";
 import { FaWhatsapp } from "react-icons/fa";
 import { cn } from "@/lib/utils";
 import { getWhatsAppUrl } from "@/lib/env";
-import { phoneDigits } from "@/lib/phone";
+import { phoneDigits, whatsAppDigits } from "@/lib/phone";
 import { celebrateAfterDocumentacao } from "@/lib/celebrations";
 import {
   isStatusAprovadoDoc,
@@ -208,6 +217,235 @@ function leadMatchesStage(
 }
 const MAX_HISTORICO_TEXTO = 400;
 
+const HISTORICO_TIPOS = [
+  {
+    id: "visita",
+    label: "Visita",
+    hint: "Imóvel ou plantão",
+    placeholder: "O que o cliente viu, o que gostou e o próximo passo…",
+    icon: Home,
+  },
+  {
+    id: "ligacao",
+    label: "Ligação",
+    hint: "Contato por telefone",
+    placeholder: "O que foi falado na ligação e o que ficou combinado…",
+    icon: Phone,
+  },
+  {
+    id: "reuniao",
+    label: "Reunião",
+    hint: "Encontro com o cliente",
+    placeholder: "Pauta da reunião, decisões e o que falta resolver…",
+    icon: Users,
+  },
+  {
+    id: "outro",
+    label: "Outro",
+    hint: "WhatsApp, e-mail ou nota",
+    placeholder: "Descreva o contato ou a observação deste atendimento…",
+    icon: MoreHorizontal,
+  },
+] as const;
+
+type HistoricoTipoId = (typeof HISTORICO_TIPOS)[number]["id"];
+
+function HistoricoRegistroForm({
+  value,
+  onChange,
+  texto,
+  onTextoChange,
+  textoId,
+  disabled,
+  leadNome,
+  deEtapa,
+  paraEtapa,
+  permitirCompromisso,
+  marcarCompromisso,
+  onMarcarCompromisso,
+  compromisso,
+  onCompromisso,
+  compromissoId,
+}: {
+  value: HistoricoTipoId | null;
+  onChange: (value: HistoricoTipoId) => void;
+  texto: string;
+  onTextoChange: (value: string) => void;
+  textoId: string;
+  disabled?: boolean;
+  leadNome?: string;
+  deEtapa?: string;
+  paraEtapa?: string;
+  permitirCompromisso?: boolean;
+  marcarCompromisso: boolean;
+  onMarcarCompromisso: (ativo: boolean) => void;
+  compromisso: CompromissoRascunho | null;
+  onCompromisso: (next: CompromissoRascunho) => void;
+  compromissoId: string;
+}) {
+  const selecionado = HISTORICO_TIPOS.find((tipo) => tipo.id === value);
+  return (
+    <div className="space-y-4">
+      {deEtapa && paraEtapa ? (
+        <div className="rounded-2xl border border-border/80 bg-muted/40 px-3 py-2.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Mudança de etapa
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium text-foreground">{leadNome}</span>
+            <span className="rounded-full bg-background px-2 py-0.5 text-xs text-muted-foreground ring-1 ring-border">
+              {deEtapa}
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+              {paraEtapa}
+            </span>
+          </div>
+        </div>
+      ) : leadNome ? (
+        <div className="rounded-2xl border border-border/80 bg-muted/40 px-3 py-2.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Cliente
+          </p>
+          <p className="mt-0.5 text-sm font-medium text-foreground">{leadNome}</p>
+          <p className="text-xs text-muted-foreground">
+            A etapa do funil permanece a mesma.
+          </p>
+        </div>
+      ) : null}
+
+      <div className="space-y-2">
+        <Label>Como foi o contato</Label>
+        <div className="grid grid-cols-2 gap-2">
+          {HISTORICO_TIPOS.map((tipo) => {
+            const selected = value === tipo.id;
+            const Icon = tipo.icon;
+            return (
+              <button
+                key={tipo.id}
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  onChange(tipo.id);
+                  if (marcarCompromisso && compromisso && leadNome) {
+                    const padroes = HISTORICO_TIPOS.map((item) =>
+                      item.id === "visita"
+                        ? `Visita ${leadNome}`
+                        : item.id === "ligacao"
+                          ? `Ligação ${leadNome}`
+                          : item.id === "reuniao"
+                            ? `Reunião ${leadNome}`
+                            : `Atividade ${leadNome}`,
+                    );
+                    if (
+                      !compromisso.titulo.trim() ||
+                      padroes.includes(compromisso.titulo)
+                    ) {
+                      onCompromisso({
+                        ...compromisso,
+                        titulo:
+                          tipo.id === "visita"
+                            ? `Visita ${leadNome}`
+                            : tipo.id === "ligacao"
+                              ? `Ligação ${leadNome}`
+                              : tipo.id === "reuniao"
+                                ? `Reunião ${leadNome}`
+                                : `Atividade ${leadNome}`,
+                      });
+                    }
+                  }
+                }}
+                className={cn(
+                  "flex items-start gap-3 rounded-2xl border px-3 py-3 text-left transition-colors",
+                  selected
+                    ? "border-primary bg-primary/10 shadow-sm"
+                    : "border-border bg-background hover:border-primary/30 hover:bg-muted/40",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                    selected
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-foreground">
+                    {tipo.label}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {tipo.hint}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={textoId}>Relato</Label>
+          <span className="text-xs text-muted-foreground">
+            {texto.length}/{MAX_HISTORICO_TEXTO}
+          </span>
+        </div>
+        <Textarea
+          id={textoId}
+          value={texto}
+          onChange={(e) => onTextoChange(e.target.value)}
+          placeholder={
+            selecionado?.placeholder ??
+            "Escolha o tipo e descreva o que aconteceu…"
+          }
+          maxLength={MAX_HISTORICO_TEXTO}
+          rows={5}
+          disabled={disabled}
+          className="min-h-28 resize-none rounded-2xl"
+        />
+      </div>
+
+      {permitirCompromisso ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/80 px-3 py-3">
+            <div className="min-w-0">
+              <Label htmlFor={`${compromissoId}-switch`} className="text-sm">
+                Marcar compromisso
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Agenda este contato na mesma hora, com o tipo escolhido acima.
+              </p>
+            </div>
+            <Switch
+              id={`${compromissoId}-switch`}
+              checked={marcarCompromisso}
+              disabled={disabled || !value}
+              onCheckedChange={(ativo) => {
+                onMarcarCompromisso(ativo);
+                if (ativo && value && leadNome && !compromisso) {
+                  onCompromisso(compromissoInicial(value, leadNome));
+                }
+              }}
+            />
+          </div>
+          {marcarCompromisso && compromisso && value ? (
+            <CompromissoCampos
+              tipo={value}
+              value={compromisso}
+              onChange={onCompromisso}
+              disabled={disabled}
+              idPrefix={compromissoId}
+            />
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Largura da coluna (w-72) + gap (gap-3) — um passo de scroll. */
 const COLUMN_STEP_PX = 288 + 12;
 /** Cards visíveis por coluna; cada clique em “Carregar mais” acrescenta este lote. */
@@ -219,6 +457,13 @@ const FUNIL_GRADIENT_STYLE = BRAND_GRADIENT_STYLE;
 const FUNIL_FILTER =
   "h-9 w-auto min-w-0 max-w-64 gap-2 rounded-full border-border/80 bg-card px-3 text-sm font-medium text-foreground shadow-sm hover:border-primary/40 hover:bg-card [&>span]:line-clamp-none [&>span]:flex [&>span]:min-w-0 [&>span]:items-center";
 const FUNIL_FILTER_ON = "border-primary/50 bg-primary/10 text-primary";
+
+function rotuloProposta(item: Proposta) {
+  const cliente = item.lead?.nome?.trim() || item.clienteNome?.trim() || "Sem cliente";
+  const empreendimento = item.empreendimento?.nome?.trim() || "Sem empreendimento";
+  const construtora = item.construtora?.nome?.trim() || "Sem construtora";
+  return `${cliente} · ${empreendimento} · ${construtora}`;
+}
 
 export const Route = createFileRoute("/_app/funil")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -270,7 +515,7 @@ export function ComercialFunilBoard({
     applyLead,
     loading,
     refresh: refreshLeads,
-  } = useLeads();
+  } = useLiveLeads();
   const {
     funnelStages,
     loading: catalogLoading,
@@ -300,9 +545,28 @@ export function ComercialFunilBoard({
   const [recoveringStages, setRecoveringStages] = useState(false);
   const fichaGuiada =
     getSession()?.tenant?.modules?.fichaAnaliseGuiada === true;
+  const vendaDireta =
+    getSession()?.tenant?.modules?.vendaDiretaFunil === true;
+  const [propostasDiretas, setPropostasDiretas] = useState<Proposta[]>([]);
+  const [propostaAlvo, setPropostaAlvo] = useState<{
+    lead: Lead;
+    stage: StageId;
+  } | null>(null);
+  const [propostaId, setPropostaId] = useState("");
+  const [propostaPickerOpen, setPropostaPickerOpen] = useState(false);
+  const [criarProposta, setCriarProposta] = useState(false);
+  const [propostaValor, setPropostaValor] = useState("");
+  const [vendaDiretaAlvo, setVendaDiretaAlvo] = useState<{
+    lead: Lead;
+    stage: StageId;
+  } | null>(null);
+  const [vendaDiretaEmpId, setVendaDiretaEmpId] = useState("");
+  const [vendaDiretaData, setVendaDiretaData] = useState("");
+  const [vendaSemProposta, setVendaSemProposta] = useState(false);
   const [fichaEntrada, setFichaEntrada] = useState<{
     lead: Lead;
     stage: StageId;
+    comStatus?: boolean;
   } | null>(null);
   const [fichaConstrutoraId, setFichaConstrutoraId] = useState("");
   const [fichaEmpreendimentoId, setFichaEmpreendimentoId] = useState("");
@@ -345,7 +609,9 @@ export function ComercialFunilBoard({
         funilAtivo.inatividadeValor,
         funilAtivo.inatividadeUnidade,
         {
-          terminal: isEtapaMonitoramentoTerminal(papel),
+          terminal:
+            funilAtivo.notificarAtraso === false ||
+            isEtapaMonitoramentoTerminal(papel),
         },
       ),
     };
@@ -434,6 +700,7 @@ export function ComercialFunilBoard({
     const etapaInicialId =
       funnelStages.find((stage) => stage.papel === "inicial")?.id ?? null;
     let list = allLeads.filter((l) => {
+      if (l.baseFria) return false;
       if (
         l.stage === lostStageSlug ||
         l.stage === LOST_STAGE_SLUG_FALLBACK ||
@@ -647,12 +914,20 @@ export function ComercialFunilBoard({
     fromStageName: string;
   } | null>(null);
   const [triagemTexto, setTriagemTexto] = useState("");
+  const [triagemTipo, setTriagemTipo] = useState<
+    "visita" | "ligacao" | "reuniao" | "outro" | null
+  >(null);
+  const [manualTriagemTipo, setManualTriagemTipo] = useState<
+    "visita" | "ligacao" | "reuniao" | "outro" | null
+  >(null);
   const [triagemSaving, setTriagemSaving] = useState(false);
+  const [triagemCompromissoOn, setTriagemCompromissoOn] = useState(false);
+  const [triagemCompromisso, setTriagemCompromisso] =
+    useState<CompromissoRascunho | null>(null);
+  const [manualCompromissoOn, setManualCompromissoOn] = useState(false);
+  const [manualCompromisso, setManualCompromisso] =
+    useState<CompromissoRascunho | null>(null);
   const triagemFinalizedRef = useRef(false);
-  const pendingTarefaRef = useRef<{ lead: Lead; stage: StageId } | null>(null);
-  const [tarefaPrompt, setTarefaPrompt] = useState<FunilTarefaPrompt | null>(
-    null,
-  );
   const [atividadePrompt, setAtividadePrompt] =
     useState<LeadAtividadePrompt | null>(null);
 
@@ -663,43 +938,18 @@ export function ComercialFunilBoard({
   const [manualTriagem, setManualTriagem] = useState<{
     leadId: string;
     leadNome: string;
+    stage: StageId;
+    stageName: string;
   } | null>(null);
   const [manualTriagemTexto, setManualTriagemTexto] = useState("");
   const [manualTriagemSaving, setManualTriagemSaving] = useState(false);
 
-  function offerTarefaAfterMove(lead: Lead, stage: StageId) {
-    const stageName = funnelStages.find((s) => s.id === stage)?.name ?? stage;
-    setTarefaPrompt({
-      leadId: lead.id,
-      leadNome: lead.nome,
-      stage,
-      stageName,
-    });
-  }
-
   function afterStageAdvanced(lead: Lead, stage: StageId) {
-    pendingTarefaRef.current = { lead, stage };
-    if (canWriteTriagem) {
-      offerTriagemHistory(lead, stage);
-      return;
-    }
-    pendingTarefaRef.current = null;
-    offerTarefaAfterMove(lead, stage);
-  }
-
-  function finishTriagemThenTarefa() {
-    const pending = pendingTarefaRef.current;
-    pendingTarefaRef.current = null;
-    if (!pending) return;
-    window.setTimeout(() => {
-      offerTarefaAfterMove(pending.lead, pending.stage);
-    }, 150);
+    if (canWriteTriagem) offerTriagemHistory(lead, stage);
   }
 
   function cancelStageFollowUps() {
-    pendingTarefaRef.current = null;
     closeTriagemPrompt();
-    setTarefaPrompt(null);
   }
 
   function offerTriagemHistory(lead: Lead, stage: StageId) {
@@ -709,6 +959,9 @@ export function ComercialFunilBoard({
       funnelStages.find((s) => s.id === lead.stage)?.name ?? lead.stage;
     triagemFinalizedRef.current = false;
     setTriagemTexto("");
+    setTriagemTipo(null);
+    setTriagemCompromissoOn(false);
+    setTriagemCompromisso(null);
     setTriagemPrompt({
       leadId: lead.id,
       leadNome: lead.nome,
@@ -722,10 +975,13 @@ export function ComercialFunilBoard({
   function closeTriagemPrompt() {
     setTriagemPrompt(null);
     setTriagemTexto("");
+    setTriagemTipo(null);
+    setTriagemCompromissoOn(false);
+    setTriagemCompromisso(null);
     setTriagemSaving(false);
   }
 
-  async function registerFunilTriagem(texto: string) {
+  async function registerFunilTriagem(texto: string, automatico = false) {
     if (!triagemPrompt || triagemFinalizedRef.current) return;
     triagemFinalizedRef.current = true;
     setTriagemSaving(true);
@@ -734,12 +990,45 @@ export function ComercialFunilBoard({
         leadId: triagemPrompt.leadId,
         texto,
         origem: "funil",
+        tipo: automatico ? undefined : triagemTipo ?? undefined,
         stage: triagemPrompt.stage,
         stageAnterior: triagemPrompt.fromStage,
+        automatico,
       });
-      toast.success("Histórico registrado na Triagem.");
+      let compromissoFalhou = false;
+      if (
+        !automatico &&
+        triagemCompromissoOn &&
+        triagemCompromisso &&
+        triagemTipo
+      ) {
+        try {
+          await criarCompromisso({
+            leadId: triagemPrompt.leadId,
+            leadNome: triagemPrompt.leadNome,
+            tipo: triagemTipo,
+            stage: triagemPrompt.stage,
+            stageName: triagemPrompt.stageName,
+            observacoes: texto,
+            rascunho: triagemCompromisso,
+          });
+        } catch (err) {
+          compromissoFalhou = true;
+          toast.error(
+            err instanceof ApiError
+              ? err.message
+              : "O histórico foi salvo, mas o compromisso não.",
+          );
+        }
+      }
+      if (!compromissoFalhou) {
+        toast.success(
+          !automatico && triagemCompromissoOn
+            ? "Histórico e compromisso registrados."
+            : "Histórico registrado na Triagem.",
+        );
+      }
       closeTriagemPrompt();
-      finishTriagemThenTarefa();
       void refreshLeads({ silent: true });
     } catch (err) {
       triagemFinalizedRef.current = false;
@@ -756,18 +1045,30 @@ export function ComercialFunilBoard({
   async function skipTriagemHistory() {
     if (!triagemPrompt || triagemSaving || triagemFinalizedRef.current) return;
     const texto = `Etapa avançada de "${triagemPrompt.fromStageName}" para "${triagemPrompt.stageName}".`;
-    await registerFunilTriagem(texto);
+    await registerFunilTriagem(texto, true);
   }
 
   function openManualTriagem(lead: Lead) {
     if (!canWriteTriagem) return;
     setManualTriagemTexto("");
-    setManualTriagem({ leadId: lead.id, leadNome: lead.nome });
+    setManualTriagemTipo(null);
+    setManualCompromissoOn(false);
+    setManualCompromisso(null);
+    setManualTriagem({
+      leadId: lead.id,
+      leadNome: lead.nome,
+      stage: lead.stage,
+      stageName:
+        funnelStages.find((s) => s.id === lead.stage)?.name ?? lead.stage,
+    });
   }
 
   function closeManualTriagem() {
     setManualTriagem(null);
     setManualTriagemTexto("");
+    setManualTriagemTipo(null);
+    setManualCompromissoOn(false);
+    setManualCompromisso(null);
     setManualTriagemSaving(false);
   }
 
@@ -797,6 +1098,10 @@ export function ComercialFunilBoard({
   async function saveManualTriagem() {
     if (!manualTriagem) return;
     const texto = manualTriagemTexto.trim();
+    if (!manualTriagemTipo) {
+      toast.error("Escolha se foi visita, ligação, reunião ou outro.");
+      return;
+    }
     if (!texto) {
       toast.error("Escreva o relato do histórico.");
       return;
@@ -807,14 +1112,37 @@ export function ComercialFunilBoard({
       );
       return;
     }
+    if (manualCompromissoOn) {
+      const erro = manualCompromisso
+        ? validarCompromisso(manualTriagemTipo, manualCompromisso)
+        : "Informe o compromisso.";
+      if (erro) {
+        toast.error(erro);
+        return;
+      }
+    }
     setManualTriagemSaving(true);
     try {
       await createTriagemEvent({
         leadId: manualTriagem.leadId,
         texto,
         origem: "manual",
+        tipo: manualTriagemTipo,
       });
-      toast.success("Histórico registrado (etapa mantida).");
+      if (manualCompromissoOn && manualCompromisso) {
+        await criarCompromisso({
+          leadId: manualTriagem.leadId,
+          leadNome: manualTriagem.leadNome,
+          tipo: manualTriagemTipo,
+          stage: manualTriagem.stage,
+          stageName: manualTriagem.stageName,
+          observacoes: texto,
+          rascunho: manualCompromisso,
+        });
+        toast.success("Histórico e compromisso registrados.");
+      } else {
+        toast.success("Histórico registrado (etapa mantida).");
+      }
       closeManualTriagem();
       void refreshLeads({ silent: true });
     } catch (err) {
@@ -831,6 +1159,10 @@ export function ComercialFunilBoard({
   async function saveTriagemHistory() {
     if (!triagemPrompt) return;
     const texto = triagemTexto.trim();
+    if (!triagemTipo) {
+      toast.error("Escolha se foi visita, ligação, reunião ou outro.");
+      return;
+    }
     if (!texto) {
       toast.error("Escreva o relato do histórico ou pule esta etapa.");
       return;
@@ -840,6 +1172,15 @@ export function ComercialFunilBoard({
         `O relato deve ter no máximo ${MAX_HISTORICO_TEXTO} caracteres.`,
       );
       return;
+    }
+    if (triagemCompromissoOn) {
+      const erro = triagemCompromisso
+        ? validarCompromisso(triagemTipo, triagemCompromisso)
+        : "Informe o compromisso.";
+      if (erro) {
+        toast.error(erro);
+        return;
+      }
     }
     await registerFunilTriagem(texto);
   }
@@ -1149,23 +1490,265 @@ export function ComercialFunilBoard({
     }
   }
 
+  async function carregarPropostasDoLead(leadId: string) {
+    try {
+      const lista = await fetchPropostas();
+      setPropostasDiretas(lista);
+    } catch {
+      setPropostasDiretas([]);
+    }
+  }
+
+  function abrirAnaliseDireta(lead: Lead, stage: StageId) {
+    setFichaConstrutoraId(lead.construtoraId ?? "");
+    setFichaEmpreendimentoId(lead.empreendimentoId ?? "");
+    setFichaEntrada({ lead, stage });
+    void loadCatalogoFicha();
+  }
+
+  function abrirPropostaDireta(lead: Lead, stage: StageId) {
+    setPropostaId("");
+    setPropostaValor("");
+    setPropostaAlvo({ lead, stage });
+    void carregarPropostasDoLead(lead.id);
+  }
+
+  function abrirVendaDireta(lead: Lead, stage: StageId) {
+    setVendaDiretaEmpId(lead.empreendimentoId ?? "");
+    setVendaDiretaData(new Date().toISOString().slice(0, 10));
+    setVendaVgv("");
+    setVendaSemProposta(false);
+    setPropostaId("");
+    setPropostaValor("");
+    setCriarProposta(false);
+    setVendaDiretaAlvo({ lead, stage });
+    void loadCatalogoFicha();
+    void carregarPropostasDoLead(lead.id);
+  }
+
+  function construtoraDoEmpreendimento(empreendimentoId: string) {
+    const emp = empreendimentos.find((item) => item.id === empreendimentoId);
+    return emp?.construtoraId ?? "";
+  }
+
+  async function confirmarAnaliseDireta() {
+    if (!fichaEntrada) return;
+    const construtoraId = construtoraDoEmpreendimento(fichaEmpreendimentoId);
+    if (!fichaEmpreendimentoId || !construtoraId) {
+      toast.error("Selecione o empreendimento.");
+      return;
+    }
+    setFichaSaving(true);
+    try {
+      await updateLeadStage(fichaEntrada.lead.id, fichaEntrada.stage, {
+        construtoraId,
+        empreendimentoId: fichaEmpreendimentoId,
+        ...(isCorretor ? { omitTriagem: true } : {}),
+      });
+      toast.success(`${fichaEntrada.lead.nome} entrou em análise.`);
+      setFichaEntrada(null);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Não foi possível mover o lead.",
+      );
+    } finally {
+      setFichaSaving(false);
+    }
+  }
+
+  async function garantirProposta(lead: Lead, empreendimentoId?: string) {
+    if (propostaId) return propostaId;
+    const valor = parseOptionalMoneyInput(propostaValor);
+    if (valor == null) return null;
+    const construtoraId = empreendimentoId
+      ? construtoraDoEmpreendimento(empreendimentoId)
+      : lead.construtoraId ?? undefined;
+    const criada = await createProposta({
+      leadId: lead.id,
+      clienteNome: lead.nome,
+      clienteTelefone: lead.telefone,
+      construtoraId: construtoraId || null,
+      empreendimentoId: empreendimentoId || lead.empreendimentoId || null,
+      valor,
+      status: "rascunho",
+    });
+    return criada.id;
+  }
+
+  async function confirmarPropostaDireta(pular: boolean) {
+    if (!propostaAlvo) return;
+    setFichaSaving(true);
+    try {
+      if (!pular) {
+        const id = await garantirProposta(propostaAlvo.lead);
+        if (!id) {
+          toast.error("Escolha uma proposta ou informe o valor para criar uma.");
+          return;
+        }
+      }
+      await updateLeadStage(propostaAlvo.lead.id, propostaAlvo.stage, {
+        ...(isCorretor ? { omitTriagem: true } : {}),
+      });
+      toast.success(
+        pular
+          ? `${propostaAlvo.lead.nome} seguiu sem proposta. A pergunta volta na venda.`
+          : `${propostaAlvo.lead.nome} foi para a etapa de proposta.`,
+      );
+      setPropostaAlvo(null);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Não foi possível registrar a proposta.",
+      );
+    } finally {
+      setFichaSaving(false);
+    }
+  }
+
+  async function confirmarVendaDireta() {
+    if (!vendaDiretaAlvo) return;
+    const vgv = parseOptionalMoneyInput(vendaVgv);
+    const construtoraId = construtoraDoEmpreendimento(vendaDiretaEmpId);
+    if (!vendaDiretaEmpId || !construtoraId) {
+      toast.error("Selecione o empreendimento.");
+      return;
+    }
+    if (vgv == null) {
+      toast.error("Informe o VGV.");
+      return;
+    }
+    if (!vendaDiretaData) {
+      toast.error("Informe a data da venda.");
+      return;
+    }
+    setFichaSaving(true);
+    try {
+      if (!vendaSemProposta) {
+        const id = await garantirProposta(vendaDiretaAlvo.lead, vendaDiretaEmpId);
+        if (!id) {
+          toast.error(
+            "Escolha uma proposta ativa ou ligue a venda sem proposta.",
+          );
+          return;
+        }
+      }
+      const { lead, stage } = vendaDiretaAlvo;
+      const docs = await fetchDocumentacoes();
+      const existente = docs.find((item) => item.leadId === lead.id);
+      const fonte = documentacaoFontes[0] || "Funil";
+      if (existente) {
+        await updateDocumentacao(existente.id, {
+          construtoraId,
+          empreendimentoId: vendaDiretaEmpId,
+          status1: "Aprovado",
+          status2: "Vendido",
+          vgv,
+          dataVenda: vendaDiretaData,
+          vendaSemProposta,
+        });
+      } else {
+        await createDocumentacao({
+          leadId: lead.id,
+          nome: lead.nome,
+          construtoraId,
+          empreendimentoId: vendaDiretaEmpId,
+          fonte,
+          status1: "Aprovado",
+          status2: "Vendido",
+          vgv,
+          dataVenda: vendaDiretaData,
+          corretorId: lead.corretorId,
+          vendaSemProposta,
+        });
+      }
+      await updateLeadStage(lead.id, stage, {
+        construtoraId,
+        empreendimentoId: vendaDiretaEmpId,
+        ...(isCorretor ? { omitTriagem: true } : {}),
+      });
+      toast.success(`${lead.nome} foi vendido e a venda entrou no módulo de Vendas.`);
+      setVendaDiretaAlvo(null);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Não foi possível registrar a venda.",
+      );
+    } finally {
+      setFichaSaving(false);
+    }
+  }
+
+  function indiceEtapa(stage: StageId) {
+    return funnelStages.findIndex((item) => item.id === stage);
+  }
+
+  function etapaPorPapel(papel: string) {
+    return funnelStages.find((item) => item.papel === papel) ?? null;
+  }
+
+  function depoisDaAnalise(stage: StageId) {
+    const analise = etapaPorPapel("analise");
+    if (!analise) return false;
+    const papel = funnelStages.find((item) => item.id === stage)?.papel;
+    if (
+      papel === "analise" ||
+      papel === "proposta" ||
+      papel === "venda" ||
+      papel === "perdido"
+    ) {
+      return false;
+    }
+    return indiceEtapa(stage) > indiceEtapa(analise.id);
+  }
+
+  function antesDaAnalise(stage: StageId) {
+    const analise = etapaPorPapel("analise");
+    if (!analise) return false;
+    const indice = indiceEtapa(stage);
+    return indice >= 0 && indice < indiceEtapa(analise.id);
+  }
+
+  function etapaDoStatus(status1: string, escolhida: StageId) {
+    if (/reprov/i.test(status1)) {
+      return etapaPorPapel("reprovado")?.id ?? escolhida;
+    }
+    return escolhida;
+  }
+
   async function confirmarEntradaAnalise() {
     if (!fichaEntrada) return;
     if (!fichaConstrutoraId || !fichaEmpreendimentoId || !fichaFonte) {
       toast.error("Informe a construtora, o empreendimento e a fonte.");
       return;
     }
+    if (fichaEntrada.comStatus && (!statusEtapa1 || !statusEtapa2)) {
+      toast.error("Informe o status da análise e o status do andamento.");
+      return;
+    }
     setFichaSaving(true);
     try {
-      await abrirFichaGuiada({
+      const doc = await abrirFichaGuiada({
         leadId: fichaEntrada.lead.id,
         nome: fichaEntrada.lead.nome,
         construtoraId: fichaConstrutoraId,
         empreendimentoId: fichaEmpreendimentoId,
         fonte: fichaFonte,
       });
-      await updateLeadStage(fichaEntrada.lead.id, fichaEntrada.stage);
-      toast.success(`${fichaEntrada.lead.nome} entrou em análise e a ficha foi aberta.`);
+      const destino = fichaEntrada.comStatus
+        ? etapaDoStatus(statusEtapa1, fichaEntrada.stage)
+        : fichaEntrada.stage;
+      if (fichaEntrada.comStatus) {
+        await updateDocumentacao(doc.id, {
+          status1: statusEtapa1,
+          status2: statusEtapa2,
+        });
+      }
+      await updateLeadStage(fichaEntrada.lead.id, destino);
+      const stageName =
+        funnelStages.find((item) => item.id === destino)?.name ?? destino;
+      toast.success(
+        fichaEntrada.comStatus
+          ? `${fichaEntrada.lead.nome} foi para ${stageName}.`
+          : `${fichaEntrada.lead.nome} entrou em análise e a ficha foi aberta.`,
+      );
       setFichaEntrada(null);
     } catch (err) {
       toast.error(
@@ -1277,23 +1860,25 @@ export function ComercialFunilBoard({
   }
 
   async function abrirStatusEtapa(lead: Lead, stage: StageId) {
-    const papel = funnelStages.find((s) => s.id === stage)?.papel;
     try {
       const docs = await fetchDocumentacoes();
       const doc = docs.find((item) => item.leadId === lead.id);
-      if (!doc) {
-        toast.error("Este lead ainda não tem ficha de documentação.");
+      if (!doc || antesDaAnalise(lead.stage)) {
+        setFichaConstrutoraId("");
+        setFichaEmpreendimentoId("");
+        setFichaFonte("");
+        setStatusEtapa1("");
+        setStatusEtapa2("");
+        setFichaEntrada({ lead, stage, comStatus: true });
+        void loadCatalogoFicha();
         return;
       }
       if (doc.autor.id !== getSession()?.id) {
         toast.error("Só quem abriu a ficha pode atualizar os status.");
         return;
       }
-      const preferido = papel === "reprovado" ? "Reprovado" : "Aprovado";
-      setStatusEtapa1(
-        documentacaoStatus1.includes(preferido) ? preferido : doc.status1,
-      );
-      setStatusEtapa2(doc.status2 || "Andamento");
+      setStatusEtapa1(doc.status1 || "");
+      setStatusEtapa2(doc.status2 || "");
       setStatusEtapa({ lead, stage, doc });
     } catch (err) {
       toast.error(
@@ -1316,14 +1901,14 @@ export function ComercialFunilBoard({
         status1: statusEtapa1,
         status2: statusEtapa2,
       });
+      const destino = etapaDoStatus(statusEtapa1, statusEtapa.stage);
       await updateLeadStage(
         statusEtapa.lead.id,
-        statusEtapa.stage,
+        destino,
         isCorretor ? { omitTriagem: true } : undefined,
       );
       const stageName =
-        funnelStages.find((s) => s.id === statusEtapa.stage)?.name ??
-        statusEtapa.stage;
+        funnelStages.find((s) => s.id === destino)?.name ?? destino;
       toast.success(`${statusEtapa.lead.nome} foi para ${stageName}.`);
       setStatusEtapa(null);
     } catch (err) {
@@ -1349,6 +1934,10 @@ export function ComercialFunilBoard({
     }
 
     const papel = funnelStages.find((s) => s.id === stage)?.papel;
+    if (vendaDireta && papel === "venda") {
+      abrirVendaDireta(lead, stage);
+      return;
+    }
     if (fichaGuiada && papel === "analise") {
       setFichaConstrutoraId("");
       setFichaEmpreendimentoId("");
@@ -1383,7 +1972,7 @@ export function ComercialFunilBoard({
       void prepararVenda(lead, stage);
       return;
     }
-    if (fichaGuiada && (papel === "aprovado" || papel === "reprovado")) {
+    if (fichaGuiada && depoisDaAnalise(stage)) {
       void abrirStatusEtapa(lead, stage);
       return;
     }
@@ -1470,12 +2059,11 @@ export function ComercialFunilBoard({
   }
 
   function openLeadWhatsApp(telefone: string) {
-    const digits = phoneDigits(telefone);
-    if (digits.length < 10) {
+    const e164 = whatsAppDigits(telefone);
+    if (!e164) {
       toast.error("Este lead não tem telefone.");
       return;
     }
-    const e164 = digits.startsWith("55") ? digits : `55${digits}`;
     window.open(getWhatsAppUrl(undefined, e164), "_blank", "noopener,noreferrer");
   }
 
@@ -1500,6 +2088,12 @@ export function ComercialFunilBoard({
     }
 
     const papelDetalhe = funnelStages.find((s) => s.id === stage)?.papel;
+    if (vendaDireta && papelDetalhe === "venda") {
+      const target = detailLead;
+      setDetailLead(null);
+      abrirVendaDireta(target, stage);
+      return;
+    }
     if (fichaGuiada && papelDetalhe === "analise") {
       const target = detailLead;
       setDetailLead(null);
@@ -1516,7 +2110,7 @@ export function ComercialFunilBoard({
       void prepararVenda(target, stage);
       return;
     }
-    if (fichaGuiada && (papelDetalhe === "aprovado" || papelDetalhe === "reprovado")) {
+    if (fichaGuiada && depoisDaAnalise(stage)) {
       const target = detailLead;
       setDetailLead(null);
       void abrirStatusEtapa(target, stage);
@@ -1571,7 +2165,9 @@ export function ComercialFunilBoard({
               : isSolo || isCorretor
                 ? "Seus leads no funil — inclusive os em atraso. Arraste os cards para mover entre etapas."
                 : isGerente
-                  ? "Funil da sua equipe — seus leads e os da equipe, inclusive os em atraso."
+                  ? filterMeusLeads
+                    ? "Só os leads da sua carteira — os que estão com você, inclusive os em atraso."
+                    : "Funil da equipe — leads dos corretores e os que estão com você."
                   : isPlatformAdmin
                     ? "Funil da plataforma — arraste os cards para mover entre etapas."
                     : adminVeClientesCorretor
@@ -1581,6 +2177,44 @@ export function ComercialFunilBoard({
         actionsClassName="lg:max-w-none"
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
+              {!isClientesFunil && isGerente && (
+                <div
+                  className="inline-flex rounded-full border bg-muted/40 p-0.5"
+                  role="group"
+                  aria-label="Escopo do funil"
+                >
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                      !filterMeusLeads
+                        ? "bg-[#079ED4] text-white"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => {
+                      setFilterMeusLeads(false);
+                      setFilterCorretorId("__all__");
+                    }}
+                  >
+                    Funil da equipe
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                      filterMeusLeads
+                        ? "bg-[#079ED4] text-white"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => {
+                      setFilterMeusLeads(true);
+                      setFilterCorretorId("__all__");
+                    }}
+                  >
+                    Meus leads
+                  </button>
+                </div>
+              )}
               <FiltrosPainel
                 kicker={isClientesFunil ? "Clientes" : "Funil"}
                 description="Escolha equipe, corretor e prazo."
@@ -1767,6 +2401,19 @@ export function ComercialFunilBoard({
               </Select>
               </div>
               </FiltrosPainel>
+              {isPlatformAdmin ? (
+                <Button
+                  size="sm"
+                  asChild
+                  className={cn("h-9 gap-1.5 rounded-full px-4", FUNIL_GRADIENT_BTN)}
+                  style={FUNIL_GRADIENT_STYLE}
+                >
+                  <Link to="/tenants" search={{ novo: true }}>
+                    <Plus className="size-3.5" />
+                    Novo cliente
+                  </Link>
+                </Button>
+              ) : null}
               {!isCorretor && (
                 <Button
                   size="sm"
@@ -1883,7 +2530,7 @@ export function ComercialFunilBoard({
             visibleByStage[stage.id] ?? FUNIL_CARDS_PER_COLUMN;
           const visibleLeads = stageLeads.slice(0, cap);
           const hiddenCount = stageLeads.length - visibleLeads.length;
-          const total = stageLeads.reduce((s, l) => s + (l.renda ?? 0), 0);
+          const total = stageLeads.reduce((s, l) => s + rendaParaTotal(l.renda), 0);
           return (
             <FunilColumnShell
               key={stage.id}
@@ -1929,6 +2576,18 @@ export function ComercialFunilBoard({
                           )}
                         <LeadOrigemLiberacaoBadge lead={l} compact />
                         {l.roletaRedistribuido ? <LeadRoletaBadge compact /> : null}
+                        {(isCorretor || isGerente || user?.role === "admin" || isPlatformAdmin) &&
+                        l.historicoPendente ? (
+                          <span
+                            className="inline-flex h-5 items-center gap-1 rounded-full bg-orange-100 px-1.5 text-orange-800"
+                            title="O sistema registrou o avanço da etapa automaticamente"
+                          >
+                            <Bot className="h-3.5 w-3.5" aria-hidden />
+                            <span className="sr-only">
+                              O sistema registrou o avanço da etapa automaticamente
+                            </span>
+                          </span>
+                        ) : null}
                         {l.tipo === "cliente" && (
                           <Badge
                             variant="outline"
@@ -1966,6 +2625,28 @@ export function ComercialFunilBoard({
                         >
                           {l.prioridade}
                         </Badge>
+                        {stage.papel === "analise" ||
+                        stage.papel === "aprovado" ||
+                        stage.papel === "reprovado" ||
+                        stage.papel === "venda" ? (
+                          <Badge
+                            className={cn(
+                              "h-5 w-auto shrink-0 rounded-full border-transparent px-2 py-0 text-[10px] font-semibold text-white",
+                              stage.papel === "analise" && "bg-[#2E90FA]",
+                              stage.papel === "aprovado" && "bg-[#12B76A]",
+                              stage.papel === "reprovado" && "bg-[#F04464]",
+                              stage.papel === "venda" && "bg-[#875BF7]",
+                            )}
+                          >
+                            {stage.papel === "analise"
+                              ? "Em análise"
+                              : stage.papel === "aprovado"
+                                ? "Aprovado"
+                                : stage.papel === "reprovado"
+                                  ? "Reprovado"
+                                  : "Vendido"}
+                          </Badge>
+                        ) : null}
                       </div>
                       <DocStatusFunilTags
                         status1={l.documentacaoStatus1}
@@ -2025,8 +2706,8 @@ export function ComercialFunilBoard({
                         className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                         aria-hidden
                       />
-                      <span className="text-sm font-semibold text-primary">
-                        {l.renda != null ? brl(l.renda) : "—"}
+                      <span className="text-sm font-semibold leading-tight text-primary">
+                        {rendaExibicao(l)}
                       </span>
                     </div>
                     <EmpreendimentosInteresseChips interesses={l.interesses} />
@@ -2203,15 +2884,6 @@ export function ComercialFunilBoard({
         moreActions={
           detailLead
             ? [
-          {
-            label: "Ver triagem",
-            icon: ClipboardList,
-            onClick: () => {
-              const id = lead.id;
-              setDetailLead(null);
-              void navigate({ to: "/triagem", search: { leadId: id } });
-            },
-          },
           ...(canWriteTriagem
             ? [
                 {
@@ -2292,13 +2964,280 @@ export function ComercialFunilBoard({
         }}
       />
 
-      <Dialog open={!!fichaEntrada} onOpenChange={(open) => !open && !fichaSaving && setFichaEntrada(null)}>
+      <Dialog
+        open={!!fichaEntrada && vendaDireta}
+        onOpenChange={(open) => !open && !fichaSaving && setFichaEntrada(null)}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Entrar em análise</DialogTitle>
             <DialogDescription>
               {fichaEntrada
-                ? `Informe a construtora, o empreendimento e a fonte de ${fichaEntrada.lead.nome}. Os três são obrigatórios.`
+                ? `Escolha o empreendimento de ${fichaEntrada.lead.nome}. A construtora vem junto.`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Empreendimento</Label>
+              <Select
+                value={fichaEmpreendimentoId}
+                onValueChange={(id) => {
+                  setFichaEmpreendimentoId(id);
+                  setFichaConstrutoraId(construtoraDoEmpreendimento(id));
+                }}
+              >
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>
+                  {empreendimentos.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>{item.nome}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Construtora</Label>
+              <Input
+                readOnly
+                value={
+                  construtoras.find((item) => item.id === construtoraDoEmpreendimento(fichaEmpreendimentoId))?.nome
+                  ?? "Selecione o empreendimento"
+                }
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setFichaEntrada(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" disabled={fichaSaving} onClick={() => void confirmarAnaliseDireta()}>
+              Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!propostaAlvo}
+        onOpenChange={(open) => !open && !fichaSaving && setPropostaAlvo(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Proposta</DialogTitle>
+            <DialogDescription>
+              {propostaAlvo
+                ? `Quer registrar uma proposta de ${propostaAlvo.lead.nome} agora? Se pular, a pergunta volta na venda.`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {propostasDiretas.length > 0 ? (
+              <div className="space-y-1.5">
+                <Label>Proposta existente</Label>
+                <Select value={propostaId} onValueChange={setPropostaId}>
+                  <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                  <SelectContent>
+                    {propostasDiretas.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {rotuloProposta(item)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+            <div className="space-y-1.5">
+              <Label>Ou crie uma com o valor</Label>
+              <Input
+                inputMode="numeric"
+                placeholder="R$ 0,00"
+                value={propostaValor}
+                onChange={(ev) => {
+                  setPropostaValor(maskMoneyInput(ev.target.value));
+                  setPropostaId("");
+                }}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => void confirmarPropostaDireta(true)}>
+              Seguir sem proposta
+            </Button>
+            <Button type="button" disabled={fichaSaving} onClick={() => void confirmarPropostaDireta(false)}>
+              Registrar e avançar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!vendaDiretaAlvo}
+        onOpenChange={(open) => !open && !fichaSaving && setVendaDiretaAlvo(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Registrar venda</DialogTitle>
+            <DialogDescription>
+              {vendaDiretaAlvo
+                ? `Informe o VGV, a data e confirme o empreendimento de ${vendaDiretaAlvo.lead.nome}.`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Empreendimento</Label>
+              <Select value={vendaDiretaEmpId} onValueChange={setVendaDiretaEmpId}>
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>
+                  {empreendimentos.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>{item.nome}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Construtora</Label>
+              <Input
+                readOnly
+                value={
+                  construtoras.find((item) => item.id === construtoraDoEmpreendimento(vendaDiretaEmpId))?.nome
+                  ?? "Selecione o empreendimento"
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>VGV</Label>
+              <Input
+                inputMode="numeric"
+                placeholder="R$ 0,00"
+                value={vendaVgv}
+                onChange={(ev) => setVendaVgv(maskMoneyInput(ev.target.value))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Data da venda</Label>
+              <Input
+                type="date"
+                value={vendaDiretaData}
+                onChange={(ev) => setVendaDiretaData(ev.target.value)}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+              <div>
+                <p className="text-sm font-medium">Venda sem proposta</p>
+                <p className="text-xs text-muted-foreground">
+                  Desligado, escolha uma proposta antes de confirmar.
+                </p>
+              </div>
+              <Switch
+                checked={vendaSemProposta}
+                onCheckedChange={setVendaSemProposta}
+                aria-label="Registrar a venda sem proposta"
+              />
+            </div>
+            {vendaSemProposta ? null : (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Proposta</Label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => setCriarProposta(true)}
+                  >
+                    <Plus className="mr-1 size-3.5" />
+                    Criar proposta
+                  </Button>
+                </div>
+                <Popover open={propostaPickerOpen} onOpenChange={setPropostaPickerOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      role="combobox"
+                      className="h-9 w-full justify-between px-3 font-normal"
+                    >
+                      <span className="truncate">
+                        {propostasDiretas.find((item) => item.id === propostaId)
+                          ? rotuloProposta(propostasDiretas.find((item) => item.id === propostaId)!)
+                          : "Buscar proposta"}
+                      </span>
+                      <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                    <Command>
+                      <CommandInput placeholder="Buscar empreendimento, lead ou unidade" />
+                      <CommandList>
+                        <CommandEmpty>Nenhuma proposta encontrada.</CommandEmpty>
+                        <CommandGroup>
+                          {propostasDiretas.map((item) => (
+                            <CommandItem
+                              key={item.id}
+                              value={`${item.clienteNome ?? ""} ${item.lead?.nome ?? ""} ${item.empreendimento?.nome ?? ""} ${item.construtora?.nome ?? ""}`}
+                              onSelect={() => {
+                                setPropostaId(item.id);
+                                setPropostaPickerOpen(false);
+                              }}
+                            >
+                              <Check className={cn("mr-2 size-4", propostaId === item.id ? "opacity-100" : "opacity-0")} />
+                              <span className="truncate">{rotuloProposta(item)}</span>
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setVendaDiretaAlvo(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" disabled={fichaSaving} onClick={() => void confirmarVendaDireta()}>
+              Confirmar venda
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <PropostaCadastroDialog
+        open={criarProposta && !!vendaDiretaAlvo}
+        seed={{
+          nome: vendaDiretaAlvo?.lead.nome,
+          leadId: vendaDiretaAlvo?.lead.id,
+          construtoraId: vendaDiretaAlvo?.lead.construtoraId ?? undefined,
+          empreendimentoId: vendaDiretaEmpId || vendaDiretaAlvo?.lead.empreendimentoId || undefined,
+          corretorId: vendaDiretaAlvo?.lead.corretorId ?? undefined,
+          valor: vendaVgv || undefined,
+        }}
+        onOpenChange={(open) => {
+          if (!open) setCriarProposta(false);
+        }}
+        onCreated={(proposta) => {
+          setPropostasDiretas((prev) => [
+            proposta,
+            ...prev.filter((item) => item.id !== proposta.id),
+          ]);
+          setPropostaId(proposta.id);
+          setCriarProposta(false);
+        }}
+      />
+
+      <Dialog open={!!fichaEntrada && !vendaDireta} onOpenChange={(open) => !open && !fichaSaving && setFichaEntrada(null)}>
+        <DialogContent className={fichaEntrada?.comStatus ? "max-w-lg" : "max-w-md"}>
+          <DialogHeader>
+            <DialogTitle>
+              {fichaEntrada?.comStatus ? "Avançar etapa" : "Entrar em análise"}
+            </DialogTitle>
+            <DialogDescription>
+              {fichaEntrada
+                ? fichaEntrada.comStatus
+                  ? `Informe a construtora, o empreendimento, a fonte e os dois status de ${fichaEntrada.lead.nome}. Sem isso o lead não avança.`
+                  : `Informe a construtora, o empreendimento e a fonte de ${fichaEntrada.lead.nome}. Os três são obrigatórios.`
                 : null}
             </DialogDescription>
           </DialogHeader>
@@ -2344,13 +3283,39 @@ export function ComercialFunilBoard({
                 </SelectContent>
               </Select>
             </div>
+            {fichaEntrada?.comStatus ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label>Status da análise</Label>
+                  <Select value={statusEtapa1} onValueChange={setStatusEtapa1}>
+                    <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                    <SelectContent>
+                      {documentacaoStatus1.map((label) => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Status do andamento</Label>
+                  <Select value={statusEtapa2} onValueChange={setStatusEtapa2}>
+                    <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                    <SelectContent>
+                      {documentacaoStatus2.map((label) => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setFichaEntrada(null)}>
               Cancelar
             </Button>
             <Button type="button" disabled={fichaSaving} onClick={() => void confirmarEntradaAnalise()}>
-              Abrir ficha
+              {fichaEntrada?.comStatus ? "Avançar" : "Abrir ficha"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2360,13 +3325,11 @@ export function ComercialFunilBoard({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {funnelStages.find((s) => s.id === statusEtapa?.stage)?.papel === "reprovado"
-                ? "Reprovado"
-                : "Aprovados"}
+              {funnelStages.find((s) => s.id === statusEtapa?.stage)?.name ?? "Status da etapa"}
             </DialogTitle>
             <DialogDescription>
               {statusEtapa
-                ? `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}.`
+                ? `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}. Reprovado envia o lead para a etapa de reprovado.`
                 : null}
             </DialogDescription>
           </DialogHeader>
@@ -2613,14 +3576,6 @@ export function ComercialFunilBoard({
         }}
       />
 
-      <FunilTarefaDialog
-        prompt={tarefaPrompt}
-        onClose={() => setTarefaPrompt(null)}
-        onCreated={() => {
-          void refreshLeads({ silent: true });
-        }}
-      />
-
       <LeadAtividadeDialog
         prompt={atividadePrompt}
         onClose={() => setAtividadePrompt(null)}
@@ -2635,40 +3590,38 @@ export function ComercialFunilBoard({
           }
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[90vh] max-w-lg gap-5 overflow-y-auto">
           <DialogHeader>
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <ClipboardList className="w-5 h-5" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+                <ClipboardList className="h-5 w-5" />
               </div>
               <div className="space-y-1">
-                <DialogTitle>Registrar histórico?</DialogTitle>
+                <DialogTitle>Registrar histórico</DialogTitle>
                 <DialogDescription>
-                  {triagemPrompt
-                    ? `${triagemPrompt.leadNome} foi movido para ${triagemPrompt.stageName}. Deseja registrar um relato nesta mudança de etapa?`
-                    : null}
+                  Guarde o contato desta mudança de etapa. Sem o relato, a etapa
+                  continua e o histórico fica só com a movimentação.
                 </DialogDescription>
               </div>
             </div>
           </DialogHeader>
-          <div className="space-y-2 py-1">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="funil-historico-texto">Relato</Label>
-              <span className="text-xs text-muted-foreground">
-                {triagemTexto.length}/{MAX_HISTORICO_TEXTO}
-              </span>
-            </div>
-            <Textarea
-              id="funil-historico-texto"
-              value={triagemTexto}
-              onChange={(e) => setTriagemTexto(e.target.value)}
-              placeholder="Ex.: Cliente pediu simulação do empreendimento X…"
-              maxLength={MAX_HISTORICO_TEXTO}
-              rows={4}
-              disabled={triagemSaving}
-              autoFocus
-            />
-          </div>
+          <HistoricoRegistroForm
+            value={triagemTipo}
+            onChange={setTriagemTipo}
+            texto={triagemTexto}
+            onTextoChange={setTriagemTexto}
+            textoId="funil-historico-texto"
+            disabled={triagemSaving}
+            leadNome={triagemPrompt?.leadNome}
+            deEtapa={triagemPrompt?.fromStageName}
+            paraEtapa={triagemPrompt?.stageName}
+            permitirCompromisso={canAgenda}
+            marcarCompromisso={triagemCompromissoOn}
+            onMarcarCompromisso={setTriagemCompromissoOn}
+            compromisso={triagemCompromisso}
+            onCompromisso={setTriagemCompromisso}
+            compromissoId="funil-historico-compromisso"
+          />
           <DialogFooter className="gap-2 sm:gap-0">
             <Button
               type="button"
@@ -2698,40 +3651,35 @@ export function ComercialFunilBoard({
           if (!open && !manualTriagemSaving) closeManualTriagem();
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[90vh] max-w-lg gap-5 overflow-y-auto">
           <DialogHeader>
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <ClipboardList className="w-5 h-5" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+                <ClipboardList className="h-5 w-5" />
               </div>
               <div className="space-y-1">
                 <DialogTitle>Registrar histórico</DialogTitle>
                 <DialogDescription>
-                  {manualTriagem
-                    ? `Relato sobre ${manualTriagem.leadNome}. A etapa do funil não será alterada.`
-                    : null}
+                  Anote um contato sem mover o lead de etapa.
                 </DialogDescription>
               </div>
             </div>
           </DialogHeader>
-          <div className="space-y-2 py-1">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="funil-manual-historico-texto">Relato</Label>
-              <span className="text-xs text-muted-foreground">
-                {manualTriagemTexto.length}/{MAX_HISTORICO_TEXTO}
-              </span>
-            </div>
-            <Textarea
-              id="funil-manual-historico-texto"
-              value={manualTriagemTexto}
-              onChange={(e) => setManualTriagemTexto(e.target.value)}
-              placeholder="Ex.: Cliente pediu simulação do empreendimento X…"
-              maxLength={MAX_HISTORICO_TEXTO}
-              rows={4}
-              disabled={manualTriagemSaving}
-              autoFocus
-            />
-          </div>
+          <HistoricoRegistroForm
+            value={manualTriagemTipo}
+            onChange={setManualTriagemTipo}
+            texto={manualTriagemTexto}
+            onTextoChange={setManualTriagemTexto}
+            textoId="funil-manual-historico-texto"
+            disabled={manualTriagemSaving}
+            leadNome={manualTriagem?.leadNome}
+            permitirCompromisso={canAgenda}
+            marcarCompromisso={manualCompromissoOn}
+            onMarcarCompromisso={setManualCompromissoOn}
+            compromisso={manualCompromisso}
+            onCompromisso={setManualCompromisso}
+            compromissoId="funil-manual-compromisso"
+          />
           <DialogFooter className="gap-2 sm:gap-0">
             <Button
               type="button"

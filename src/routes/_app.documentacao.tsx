@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/app-shell";
 import { FinanceKpiCard } from "@/components/finance-kpi-card";
 import { PagePanel, PanelLink } from "@/components/page-panel";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { SkeletonTableRows } from "@/components/skeletons";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
 import { Badge } from "@/components/ui/badge";
@@ -74,6 +75,7 @@ import {
 } from "@/lib/money-input";
 import { getSession } from "@/lib/auth";
 import { canViewTeamData, isCorretorLike } from "@/lib/permissions";
+import { hasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -102,6 +104,8 @@ import {
   type Documentacao,
   type DocumentacaoCorretor,
 } from "@/lib/documentacao-api";
+import { fetchPropostas, type Proposta } from "@/lib/propostas-api";
+import { PropostaCadastroDialog } from "@/components/propostas-page";
 import {
   createProposta,
   fetchPropostas,
@@ -143,6 +147,8 @@ import {
 } from "@/lib/empreendimentos-api";
 import { createUser } from "@/lib/users-api";
 import { CorPicker } from "@/components/cor-picker";
+import { ColorSwatchButton } from "@/components/color-swatch-button";
+import { catalogColorName } from "@/lib/catalog-colors";
 import { fetchEquipeGerentes, type EquipeOptionUser } from "@/lib/equipes-api";
 import { fetchProprietarios, type Proprietario } from "@/lib/captacao-api";
 import {
@@ -158,6 +164,9 @@ import {
   MoreHorizontal,
   Building,
   Building2,
+  Landmark,
+  KeyRound,
+  CalendarDays,
   Filter,
   Search,
   X,
@@ -175,6 +184,7 @@ import {
   Users,
   ClipboardList,
   RotateCcw,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -185,6 +195,8 @@ import {
   FILTER_CONTROL,
   FILTER_LABEL,
   FILTER_SEARCH_ICON,
+  TABLE_LUX,
+  TABLE_SHELL,
 } from "@/lib/filter-bar";
 import {
   catalogColorBadgeClass,
@@ -302,6 +314,7 @@ type FormState = {
   dataVenda: string;
   vgv: string;
   propostaId: string;
+  vendaSemProposta: boolean;
   obs: string;
   temEntrada: boolean;
   valorEntrada: string;
@@ -329,6 +342,7 @@ const emptyForm = (): FormState => ({
   dataVenda: "",
   vgv: "",
   propostaId: "",
+  vendaSemProposta: false,
   obs: "",
   temEntrada: false,
   valorEntrada: "",
@@ -604,13 +618,26 @@ function DocumentacaoPage() {
   const isGerente = user?.role === "gerente";
   const canOwnCarteira = isAdmin || isGerente;
 
+  const docPermitido = (verb: "view" | "create" | "edit" | "delete") =>
+    Boolean(
+      user &&
+        hasModuleVerb(
+          user.role,
+          user.permissions,
+          "documentacao",
+          verb,
+          user.tenant?.plano,
+        ),
+    );
   const canCreateDoc =
     user?.role === "admin" ||
     user?.role === "analista" ||
     user?.role === "gerente" ||
-    user?.role === "treinee";
-  const canMutateDocs = user?.role === "admin" || user?.role === "analista";
-  const canEditDocs = canMutateDocs || user?.role === "gerente";
+    user?.role === "treinee" ||
+    docPermitido("create");
+  const canMutateDocs =
+    user?.role === "admin" || user?.role === "analista" || docPermitido("delete");
+  const canEditDocs = canMutateDocs || user?.role === "gerente" || docPermitido("edit");
   const { assignees, leads, requestLeads } = useLeads();
   const {
     documentacaoFontes,
@@ -660,6 +687,8 @@ function DocumentacaoPage() {
     useState<DocCampoData>("createdAt");
   const [filterDataDe, setFilterDataDe] = useState("");
   const [filterDataAte, setFilterDataAte] = useState("");
+  const [filterVendaDe, setFilterVendaDe] = useState("");
+  const [filterVendaAte, setFilterVendaAte] = useState("");
   const [filterSomenteVgv, setFilterSomenteVgv] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -685,17 +714,28 @@ function DocumentacaoPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [propostas, setPropostas] = useState<Proposta[]>([]);
-  const [criandoProposta, setCriandoProposta] = useState(false);
+  const [propostaFormOpen, setPropostaFormOpen] = useState(false);
+  const [propostaValoresId, setPropostaValoresId] = useState<string | null>(
+    null,
+  );
+  const propostaEscolhida =
+    propostas.find((item) => item.id === form.propostaId) ?? null;
 
   useEffect(() => {
     if (!open) return;
     let ativo = true;
     void fetchPropostas()
       .then((lista) => {
-        if (ativo) setPropostas(lista);
+        if (!ativo) return;
+        setPropostas((atual) => {
+          const extras = atual.filter(
+            (item) => !lista.some((salva) => salva.id === item.id),
+          );
+          return [...extras, ...lista];
+        });
       })
       .catch(() => {
-        if (ativo) setPropostas([]);
+        if (ativo) setPropostas((atual) => atual);
       });
     return () => {
       ativo = false;
@@ -703,6 +743,9 @@ function DocumentacaoPage() {
   }, [open]);
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deletingBulk, setDeletingBulk] = useState(false);
 
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickNome, setQuickNome] = useState("");
@@ -982,6 +1025,12 @@ function DocumentacaoPage() {
   const filteredItems = useMemo(() => {
     return items.filter((doc) => {
       if (!matchesDocMeta(doc)) return false;
+      if (filterVendaDe || filterVendaAte) {
+        const venda = toDateInput(doc.dataVenda);
+        if (!venda) return false;
+        if (filterVendaDe && venda < filterVendaDe) return false;
+        if (filterVendaAte && venda > filterVendaAte) return false;
+      }
       if (filterSomenteVgv) {
         if (!isStatusVendido(doc.status2) || doc.vgv == null) return false;
         return dayInRange(docVendaDay(doc), periodRange);
@@ -992,11 +1041,19 @@ function DocumentacaoPage() {
       if (filterCampoData !== "createdAt") {
         // Com "todo o período", Data por Análise/Venda ainda restringe
         // às fichas que têm essa data preenchida.
-        return Boolean(docDateDay(doc, filterCampoData));
+        if (!docDateDay(doc, filterCampoData)) return false;
       }
       return true;
     });
-  }, [items, matchesDocMeta, periodRange, filterCampoData, filterSomenteVgv]);
+  }, [
+    items,
+    matchesDocMeta,
+    periodRange,
+    filterCampoData,
+    filterSomenteVgv,
+    filterVendaDe,
+    filterVendaAte,
+  ]);
 
   const vgvVendidoNoPeriodo = useMemo(() => {
     return items
@@ -1019,6 +1076,18 @@ function DocumentacaoPage() {
     [filteredItems, sort],
   );
   const docsPager = useTablePager(sortedItems, sort);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allListedSelected =
+    sortedItems.length > 0 && sortedItems.every((doc) => selectedSet.has(doc.id));
+  const someListedSelected = sortedItems.some((doc) => selectedSet.has(doc.id));
+
+  useEffect(() => {
+    const allowed = new Set(sortedItems.map((doc) => doc.id));
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => allowed.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [sortedItems]);
 
   const pipelineSummary = useMemo(() => {
     const base = filteredItems.reduce(
@@ -1063,6 +1132,7 @@ function DocumentacaoPage() {
     if (filterEmpreendimentoId !== "__all__") n += 1;
     if (filterCorretorId !== "__all__") n += 1;
     if (filterGerenteId !== "__all__") n += 1;
+    if (filterVendaDe || filterVendaAte) n += 1;
     return n;
   }, [
     filterStatus1,
@@ -1073,6 +1143,8 @@ function DocumentacaoPage() {
     filterEmpreendimentoId,
     filterCorretorId,
     filterGerenteId,
+    filterVendaDe,
+    filterVendaAte,
   ]);
 
   const activeFilterChips = useMemo(() => {
@@ -1104,6 +1176,18 @@ function DocumentacaoPage() {
         id: "campo-data",
         label: `Só com data de ${campo.toLowerCase()}`,
         onClear: () => setFilterCampoData("createdAt"),
+      });
+    }
+    if (filterVendaDe || filterVendaAte) {
+      const de = filterVendaDe ? formatDayBr(filterVendaDe) : "…";
+      const ate = filterVendaAte ? formatDayBr(filterVendaAte) : "…";
+      chips.push({
+        id: "data-venda",
+        label: `Venda: ${de} – ${ate}`,
+        onClear: () => {
+          setFilterVendaDe("");
+          setFilterVendaAte("");
+        },
       });
     }
     if (filterSomenteVgv) {
@@ -1192,6 +1276,8 @@ function DocumentacaoPage() {
     filterCampoData,
     filterDataDe,
     filterDataAte,
+    filterVendaDe,
+    filterVendaAte,
     filterSomenteVgv,
     filterStatus1,
     filterStatus2,
@@ -1225,6 +1311,8 @@ function DocumentacaoPage() {
     setFilterCampoData("createdAt");
     setFilterDataDe("");
     setFilterDataAte("");
+    setFilterVendaDe("");
+    setFilterVendaAte("");
     setFilterSomenteVgv(false);
     void navigate({ to: "/documentacao", search: {}, replace: true });
   }
@@ -1283,7 +1371,7 @@ function DocumentacaoPage() {
     } else if (user?.role === "gerente") {
       base.gerenteId = user.id;
     }
-    if (!isSolo && (user?.role === "gerente" || user?.role === "treinee")) {
+    if (!isSolo && user && (user.role === "gerente" || isCorretorLike(user.role))) {
       base.corretorId = user.id;
       if (!base.gerenteId) {
         base.gerenteId = gerenteIdOfCorretor(user.id);
@@ -1354,6 +1442,7 @@ function DocumentacaoPage() {
       dataVenda: toDateInput(doc.dataVenda),
       vgv: doc.vgv != null ? formatMoneyInput(doc.vgv) : "",
       propostaId: doc.propostaId ?? "",
+      vendaSemProposta: doc.vendaSemProposta ?? false,
       obs: doc.obs ?? "",
       temEntrada: doc.temEntrada ?? false,
       valorEntrada:
@@ -1391,39 +1480,12 @@ function DocumentacaoPage() {
     [leads],
   );
 
-  async function criarPropostaDaVenda() {
-    const nome = form.nome.trim();
-    if (nome.length < 2) {
+  function abrirCriarProposta() {
+    if (form.nome.trim().length < 2) {
       toast.error("Informe o nome do cliente antes de criar a proposta.");
       return;
     }
-    const vgv = parseOptionalMoneyInput(form.vgv);
-    setCriandoProposta(true);
-    try {
-      const created = await createProposta({
-        clienteNome: nome,
-        leadId: form.leadId || null,
-        construtoraId: form.construtoraId || null,
-        empreendimentoId: form.empreendimentoId || null,
-        corretorId: form.corretorId || null,
-        valor: vgv != null && vgv > 0 ? vgv : 1,
-        status: "aceita",
-      });
-      setPropostas((lista) => [
-        created,
-        ...lista.filter((item) => item.id !== created.id),
-      ]);
-      setField("propostaId", created.id);
-      toast.success("Proposta criada e vinculada a esta venda.");
-    } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message
-          : "Não foi possível criar a proposta.",
-      );
-    } finally {
-      setCriandoProposta(false);
-    }
+    setPropostaFormOpen(true);
   }
 
   function applyContato(id: string) {
@@ -1469,7 +1531,13 @@ function DocumentacaoPage() {
     const dataVenda =
       form.dataVenda ||
       (vgv != null && vgv > 0 ? todayDateInput() : null);
-    if (vgv != null && vgv > 0 && dataVenda && !form.propostaId) {
+    if (
+      !form.vendaSemProposta &&
+      vgv != null &&
+      vgv > 0 &&
+      dataVenda &&
+      !form.propostaId
+    ) {
       toast.error(
         "Vincule uma proposta para lançar a venda com VGV e data de venda.",
       );
@@ -1502,6 +1570,7 @@ function DocumentacaoPage() {
       dataVenda,
       vgv,
       propostaId: form.propostaId || null,
+      vendaSemProposta: form.vendaSemProposta,
       obs: form.obs.trim() || null,
       temEntrada: form.temEntrada,
       valorEntrada: form.temEntrada
@@ -1568,12 +1637,38 @@ function DocumentacaoPage() {
     try {
       await deleteDocumentacao(deleteId);
       toast.success("Documentação excluída.");
+      setSelectedIds((prev) => prev.filter((id) => id !== deleteId));
       setDeleteId(null);
       await loadItems();
     } catch (err) {
       toast.error(
         err instanceof ApiError ? err.message : "Não foi possível excluir.",
       );
+    }
+  }
+
+  async function handleBulkDelete() {
+    if (selectedIds.length === 0) return;
+    setDeletingBulk(true);
+    const ids = [...selectedIds];
+    let apagadas = 0;
+    let falhas = 0;
+    for (const id of ids) {
+      try {
+        await deleteDocumentacao(id);
+        apagadas += 1;
+      } catch {
+        falhas += 1;
+      }
+    }
+    setSelectedIds([]);
+    setBulkDeleteOpen(false);
+    setDeletingBulk(false);
+    await loadItems();
+    if (falhas === 0) {
+      toast.success(`${apagadas} documentação(ões) excluída(s).`);
+    } else {
+      toast.error(`${apagadas} excluída(s). ${falhas} não puderam ser apagadas.`);
     }
   }
 
@@ -2378,6 +2473,28 @@ function DocumentacaoPage() {
                             </div>
                           </>
                         ) : null}
+                        <div className="space-y-1.5">
+                          <Label className="text-xs text-muted-foreground">
+                            Venda de
+                          </Label>
+                          <Input
+                            type="date"
+                            value={filterVendaDe}
+                            onChange={(e) => setFilterVendaDe(e.target.value)}
+                            className={FILTER_CONTROL}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs text-muted-foreground">
+                            Venda até
+                          </Label>
+                          <Input
+                            type="date"
+                            value={filterVendaAte}
+                            onChange={(e) => setFilterVendaAte(e.target.value)}
+                            className={FILTER_CONTROL}
+                          />
+                        </div>
                       </div>
                     </div>
                     <div className="space-y-2.5">
@@ -2681,15 +2798,16 @@ function DocumentacaoPage() {
           </div>
       </div>
 
-      <Card className="min-w-0 overflow-hidden">
-        <CardContent className="min-w-0 p-0">
+      <Card className={cn("min-w-0", TABLE_SHELL)}>
+        <CardContent className="min-w-0 p-0 sm:p-0">
           {showDocSkeleton ? (
             <Table
               containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
-              className="w-full min-w-376 table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:whitespace-nowrap [&_td]:overflow-hidden [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-left [&_td]:align-middle"
+              className={cn("w-full min-w-376 table-fixed [&_td]:overflow-hidden", TABLE_LUX)}
             >
               <TableHeader>
                 <TableRow>
+                  {canMutateDocs ? <TableHead className="w-10" /> : null}
                   <TableHead className="w-48">Nome</TableHead>
                   <TableHead className="w-40">Construtora</TableHead>
                   <TableHead className="w-40">Empreend.</TableHead>
@@ -2705,7 +2823,7 @@ function DocumentacaoPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                <SkeletonTableRows rows={8} cols={isSolo ? 9 : 10} />
+                <SkeletonTableRows rows={8} cols={(isSolo ? 9 : 10) + (canMutateDocs ? 1 : 0)} />
               </TableBody>
             </Table>
           ) : items.length === 0 ? (
@@ -2728,12 +2846,39 @@ function DocumentacaoPage() {
             </div>
           ) : (
             <>
+            {canMutateDocs && selectedIds.length > 0 ? (
+              <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
+                <p className="text-sm text-muted-foreground">
+                  {selectedIds.length} selecionada(s)
+                </p>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setBulkDeleteOpen(true)}
+                >
+                  <Trash2 className="mr-1.5 size-3.5" />
+                  Excluir selecionadas
+                </Button>
+              </div>
+            ) : null}
             <Table
               containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
-              className="w-full min-w-376 table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:whitespace-nowrap [&_td]:overflow-hidden [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-left [&_td]:align-middle"
+              className={cn("w-full min-w-376 table-fixed [&_td]:overflow-hidden", TABLE_LUX)}
             >
               <TableHeader>
                 <TableRow>
+                  {canMutateDocs ? (
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={allListedSelected ? true : someListedSelected ? "indeterminate" : false}
+                        onCheckedChange={(checked) => {
+                          setSelectedIds(checked ? sortedItems.map((doc) => doc.id) : []);
+                        }}
+                        aria-label="Selecionar todos os registros"
+                      />
+                    </TableHead>
+                  ) : null}
                   <TableHead className="w-48">Nome</TableHead>
                   <TableHead className="w-40">Construtora</TableHead>
                   <TableHead className="w-40">Empreend.</TableHead>
@@ -2755,6 +2900,21 @@ function DocumentacaoPage() {
                     className="cursor-pointer hover:bg-muted/40"
                     onClick={() => openView(doc)}
                   >
+                    {canMutateDocs ? (
+                      <TableCell onClick={(event) => event.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedSet.has(doc.id)}
+                          onCheckedChange={(checked) => {
+                            setSelectedIds((prev) =>
+                              checked
+                                ? [...prev, doc.id]
+                                : prev.filter((id) => id !== doc.id),
+                            );
+                          }}
+                          aria-label={`Selecionar ${doc.nome}`}
+                        />
+                      </TableCell>
+                    ) : null}
                     <TableCell>
                       <div
                         className="table-person-name truncate text-[13.5px]"
@@ -3451,49 +3611,233 @@ function DocumentacaoPage() {
                 <div className="space-y-2 sm:col-span-2">
                   <div className="flex items-center justify-between gap-2">
                     <Label>Proposta</Label>
+                    <div className="flex items-center gap-2">
+                      <Label htmlFor="venda-sem-proposta" className="text-xs font-normal">
+                        Venda sem proposta
+                      </Label>
+                      <Switch
+                        id="venda-sem-proposta"
+                        checked={form.vendaSemProposta}
+                        onCheckedChange={(checked) =>
+                          setField("vendaSemProposta", checked)
+                        }
+                        disabled={readOnly}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
                     {!readOnly ? (
                       <Button
                         type="button"
                         variant="link"
                         className="h-auto p-0 text-xs"
-                        disabled={criandoProposta}
-                        onClick={() => void criarPropostaDaVenda()}
+                        onClick={abrirCriarProposta}
                       >
-                        {criandoProposta ? "Criando…" : "+ Criar proposta"}
+                        + Criar proposta
                       </Button>
                     ) : null}
                   </div>
-                  <Select
-                    value={form.propostaId || "__none__"}
-                    onValueChange={(v) =>
-                      setField("propostaId", v === "__none__" ? "" : v)
-                    }
-                    disabled={readOnly}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione a proposta" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Sem proposta</SelectItem>
-                      {propostas
-                        .filter(
-                          (item) =>
-                            !form.leadId ||
-                            !item.leadId ||
-                            item.leadId === form.leadId ||
-                            item.id === form.propostaId,
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={form.propostaId || "__none__"}
+                      onValueChange={(v) => {
+                        const id = v === "__none__" ? "" : v;
+                        setField("propostaId", id);
+                        setPropostaValoresId(id || null);
+                      }}
+                      disabled={readOnly}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione a proposta" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">Sem proposta</SelectItem>
+                        {propostas
+                          .filter(
+                            (item) =>
+                              !form.leadId ||
+                              !item.leadId ||
+                              item.leadId === form.leadId ||
+                              item.id === form.propostaId,
+                          )
+                          .map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {[
+                                item.clienteNome,
+                                item.empreendimento?.nome,
+                                item.construtora?.nome,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="shrink-0"
+                      disabled={!form.propostaId}
+                      aria-expanded={propostaValoresId === form.propostaId}
+                      aria-label={
+                        propostaValoresId === form.propostaId
+                          ? "Ocultar resumo da proposta"
+                          : "Exibir resumo da proposta"
+                      }
+                      onClick={() =>
+                        setPropostaValoresId((atual) =>
+                          atual === form.propostaId ? null : form.propostaId,
                         )
-                        .map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.codigo} · {item.clienteNome} · {brl(item.valor)}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Obrigatória quando a venda tem VGV e data de venda. Sem proposta, a jornada não fecha por completo.
-                  </p>
-                </div>
+                      }
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "h-4 w-4 transition-transform",
+                          propostaValoresId === form.propostaId && "rotate-180",
+                        )}
+                      />
+                    </Button>
+                  </div>
+                  {propostaEscolhida &&
+                  propostaValoresId === propostaEscolhida.id ? (
+                    <div className="overflow-hidden rounded-2xl border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Plano de pagamento</TableHead>
+                            <TableHead className="text-right">Valor</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {(
+                            [
+                              ["Entrada", propostaEscolhida.entrada],
+                              ["FGTS", propostaEscolhida.fgts],
+                              [
+                                "Financiamento",
+                                propostaEscolhida.financiamento,
+                              ],
+                              [
+                                "Parcelas até as chaves",
+                                (propostaEscolhida.preChaves ?? []).reduce(
+                                  (soma, valor) => soma + valor,
+                                  0,
+                                ) || null,
+                              ],
+                              [
+                                "Parcelas depois das chaves",
+                                (propostaEscolhida.posChaves ?? []).reduce(
+                                  (soma, valor) => soma + valor,
+                                  0,
+                                ) || null,
+                              ],
+                            ] as Array<[string, number | null]>
+                          ).map(([nome, valor]) => {
+                            const PlanoIcon =
+                              nome === "FGTS"
+                                ? Landmark
+                                : nome === "Financiamento"
+                                  ? Building2
+                                  : nome.startsWith("Parcelas até")
+                                    ? KeyRound
+                                    : nome.startsWith("Parcelas depois")
+                                      ? CalendarDays
+                                      : Wallet;
+                            return (
+                              <TableRow key={nome}>
+                                <TableCell>
+                                  <span className="inline-flex items-center gap-2">
+                                    <PlanoIcon className="size-4 text-muted-foreground" />
+                                    {nome}
+                                  </span>
+                                </TableCell>
+                                <TableCell className="text-right tabular-nums">
+                                  {typeof valor === "number" && valor > 0
+                                    ? brl(valor)
+                                    : "—"}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  ) : null}
+                    <p className="text-xs text-muted-foreground">
+                      {form.vendaSemProposta
+                        ? "Venda sem proposta ativada. Dá para lançar com VGV e data de venda."
+                        : "Obrigatória quando a venda tem VGV e data de venda. Sem proposta, a jornada não fecha por completo."}
+                    </p>
+                  </div>
+                  <PropostaCadastroDialog
+                    open={propostaFormOpen}
+                    seed={{
+                      nome: form.nome,
+                      leadId: form.leadId,
+                      construtoraId: form.construtoraId,
+                      empreendimentoId: form.empreendimentoId,
+                      corretorId: form.corretorId,
+                      valor: form.vgv,
+                    }}
+                    onOpenChange={setPropostaFormOpen}
+                    onCreated={(proposta) => {
+                      const construtora =
+                        proposta.construtora ??
+                        construtoras.find(
+                          (item) => item.id === proposta.construtoraId,
+                        ) ??
+                        null;
+                      const empreendimento =
+                        proposta.empreendimento ??
+                        empreendimentos.find(
+                          (item) => item.id === proposta.empreendimentoId,
+                        ) ??
+                        null;
+                      const criada: Proposta = {
+                        ...proposta,
+                        construtora: construtora
+                          ? {
+                              id: construtora.id,
+                              nome: construtora.nome,
+                              cor:
+                                "cor" in construtora
+                                  ? construtora.cor
+                                  : null,
+                            }
+                          : null,
+                        empreendimento: empreendimento
+                          ? {
+                              id: empreendimento.id,
+                              nome: empreendimento.nome,
+                              cidade:
+                                "cidade" in empreendimento
+                                  ? empreendimento.cidade
+                                  : null,
+                            }
+                          : null,
+                      };
+                      setPropostas((lista) => [
+                        criada,
+                        ...lista.filter((item) => item.id !== criada.id),
+                      ]);
+                      setForm((atual) => ({
+                        ...atual,
+                        propostaId: criada.id,
+                      }));
+                      setPropostaValoresId(criada.id);
+                      setPropostaFormOpen(false);
+                      if (editingId) {
+                        void updateDocumentacao(editingId, {
+                          propostaId: criada.id,
+                        }).catch(() => {
+                          toast.error(
+                            "A proposta foi criada, mas não ficou vinculada à documentação.",
+                          );
+                        });
+                      }
+                    }}
+                  />
 
                 <div className="space-y-3 sm:col-span-2 rounded-lg border border-border/60 p-3">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
@@ -3671,6 +4015,8 @@ function DocumentacaoPage() {
                     type="color"
                     value={quickCor || "#3b82f6"}
                     onChange={(e) => setQuickCor(e.target.value)}
+                    title={catalogColorName(quickCor || "#3b82f6")}
+                    aria-label={`Cor atual: ${catalogColorName(quickCor || "#3b82f6")}`}
                     className="h-10 w-14 cursor-pointer p-1"
                   />
                   <Input
@@ -3692,10 +4038,10 @@ function DocumentacaoPage() {
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {CONSTRUTORA_CORES_PRESET.map((hex) => (
-                    <button
+                    <ColorSwatchButton
                       key={hex}
-                      type="button"
-                      title={hex}
+                      name={catalogColorName(hex)}
+                      selected={quickCor?.toLowerCase() === hex.toLowerCase()}
                       className="h-6 w-6 rounded-md border border-border"
                       style={{ backgroundColor: hex }}
                       onClick={() => setQuickCor(hex)}
@@ -3864,6 +4210,36 @@ function DocumentacaoPage() {
       </AlertDialog>
 
       <AlertDialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!deletingBulk) setBulkDeleteOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Excluir {selectedIds.length} documentação(ões)?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              A seleção vale para todos os registros da lista, não só os desta página. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingBulk}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deletingBulk}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleBulkDelete();
+              }}
+            >
+              {deletingBulk ? "Excluindo..." : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
         open={!!deleteId}
         onOpenChange={(v) => !v && setDeleteId(null)}
       >
@@ -3899,7 +4275,7 @@ function DocumentacaoPage() {
               <div className="rounded-md border overflow-x-auto overflow-y-hidden">
                 <table className="w-full text-[11px]">
                   <thead>
-                    <tr className="bg-muted/60 text-left">
+                    <tr className="bg-[var(--logo-wash)] text-left">
                       <th className="p-2 font-medium">Nome</th>
                       <th className="p-2 font-medium">Construtora</th>
                       <th className="p-2 font-medium">Empreendimento</th>
@@ -4011,7 +4387,7 @@ function DocumentacaoPage() {
           </DialogHeader>
           <div className="overflow-auto flex-1 min-h-0 border rounded-md">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+              <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
                 <tr className="text-left text-muted-foreground border-b">
                   <th className="p-2 font-medium">Nome</th>
                   <th className="p-2 font-medium">Empreendimento</th>

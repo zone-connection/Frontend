@@ -76,6 +76,13 @@ export type Proposta = {
   autorId: string;
   valor: number;
   entrada: number | null;
+  /** Sinais individuais. A soma continua em `entrada`. */
+  sinais?: number[];
+  sinaisDatas?: string[];
+  sinaisNomes?: string[];
+  preChavesDatas?: string[];
+  posChavesDatas?: string[];
+  intercaladasDatas?: string[];
   apartado: number | null;
   preChaves: number[];
   posChaves: number[];
@@ -87,6 +94,15 @@ export type Proposta = {
   financiamento: number | null;
   /** Desconto do empreendimento (R$). */
   desconto: number | null;
+  itbi?: number | null;
+  itbiGratis?: boolean;
+  registro?: number | null;
+  registroGratis?: boolean;
+  tac?: number | null;
+  incc?: number | null;
+  evolucaoParcelas?: number | null;
+  evolucaoInicial?: number | null;
+  evolucaoFinal?: number | null;
   status: PropostaStatus;
   validade: string | null;
   enviadaEm: string | null;
@@ -252,6 +268,42 @@ export function propostaComposicaoTotal(
 }
 
 /** Valor de venda menos desconto do empreendimento. */
+export const PROPOSTA_INCC_TEXTO =
+  "Durante a obra, o saldo devedor será corrigido pelo INCC, conforme previsto em contrato.";
+
+export const PROPOSTA_IGPM_TEXTO =
+  "Após a entrega das chaves, o saldo devedor será corrigido pelo IGP-M, acrescido de juros de 1% ao mês, conforme previsto em contrato.";
+
+export const PROPOSTA_EVOLUCAO_OBSERVACAO =
+  "Observação: Os valores de evolução de obra apresentados são apenas uma estimativa teórica. Os valores reais são definidos e cobrados pela Caixa Econômica Federal, conforme o andamento da obra e as regras do contrato de financiamento.";
+
+export type PropostaDespesas = Pick<
+  Proposta,
+  | "itbi"
+  | "itbiGratis"
+  | "registro"
+  | "registroGratis"
+  | "tac"
+  | "incc"
+  | "evolucaoParcelas"
+  | "evolucaoInicial"
+  | "evolucaoFinal"
+>;
+
+export function propostaTemDespesas(p: PropostaDespesas): boolean {
+  const preenchido = (n?: number | null) => n != null && n > 0;
+  return (
+    !!p.itbiGratis ||
+    !!p.registroGratis ||
+    preenchido(p.itbi) ||
+    preenchido(p.registro) ||
+    preenchido(p.tac) ||
+    preenchido(p.evolucaoParcelas) ||
+    preenchido(p.evolucaoInicial) ||
+    preenchido(p.evolucaoFinal)
+  );
+}
+
 export function propostaValorLiquido(
   p: Pick<Proposta, "valor" | "desconto">,
 ): number {
@@ -307,6 +359,12 @@ export type CreatePropostaInput = {
   corretorId?: string | null;
   valor: number;
   entrada?: number | null;
+  sinais?: number[];
+  sinaisDatas?: string[];
+  sinaisNomes?: string[];
+  preChavesDatas?: string[];
+  posChavesDatas?: string[];
+  intercaladasDatas?: string[];
   apartado?: number | null;
   preChaves?: number[];
   posChaves?: number[];
@@ -317,6 +375,15 @@ export type CreatePropostaInput = {
   parcelaCaixa?: number | null;
   financiamento?: number | null;
   desconto?: number | null;
+  itbi?: number | null;
+  itbiGratis?: boolean;
+  registro?: number | null;
+  registroGratis?: boolean;
+  tac?: number | null;
+  incc?: number | null;
+  evolucaoParcelas?: number | null;
+  evolucaoInicial?: number | null;
+  evolucaoFinal?: number | null;
   status?: PropostaStatus;
   validade?: string | null;
   observacao?: string | null;

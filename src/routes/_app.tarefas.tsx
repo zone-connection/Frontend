@@ -1,5 +1,6 @@
 ﻿import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import {
   ArrowLeft,
   Bell,
@@ -216,8 +217,7 @@ export function TarefasModulo({
     });
   }, [enabled]);
 
-  useEffect(() => {
-    if (!open) return;
+  function carregarContatos() {
     void fetchLeads({ tipo: "lead", limit: 200 }).then((res) => {
       setLeads(
         res.data.map((item) => ({
@@ -241,7 +241,16 @@ export function TarefasModulo({
     void fetchEmpreendimentos({ ativo: true }).then((rows) => {
       setEmpreendimentos(rows.map((item) => ({ id: item.id, nome: item.nome })));
     });
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    carregarContatos();
   }, [open]);
+
+  useVisiblePoll(() => {
+    if (open) carregarContatos();
+  });
 
   function abrirNova() {
     setEditing(null);

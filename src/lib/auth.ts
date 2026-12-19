@@ -10,6 +10,7 @@ export type Role =
   | "analista"
   | "treinee"
   | "financeiro"
+  | "rh"
   | "assistente";
 export type UserStatus = "ativo" | "inativo";
 
@@ -41,6 +42,9 @@ export type TenantBranding = {
   maxUsuarios?: number;
   usuariosExtras?: number;
   iaBotEnabled?: boolean;
+  emailOperacional?: boolean;
+  exibirPrevisaoSubordinados?: boolean;
+  leadsAtrasadosLimite?: number;
   tarefasEnabled?: boolean;
   hasOzapConnection?: boolean;
 };
@@ -62,8 +66,10 @@ export interface AuthUser {
   } | null;
   temVendaVinculada?: boolean;
   phone?: string | null;
+  whatsapp?: string | null;
   cargo?: string | null;
   creci?: string | null;
+  codigo?: string | null;
   notifyEmail?: string | null;
   creciStatus?: string | null;
   avatar?: string | null;
@@ -270,6 +276,18 @@ export function clearMfaDecisionPending() {
   notifySessionUpdated();
 }
 
+export function patchSessionTenant(
+  partial: Partial<NonNullable<AuthUser["tenant"]>>,
+) {
+  const current = getSession();
+  if (!current?.tenant) return;
+  sessionCache.setUser({
+    ...current,
+    tenant: { ...current.tenant, ...partial },
+  });
+  notifySessionUpdated();
+}
+
 export function patchSessionTenantModules(modules: Record<string, boolean>) {
   const current = getSession();
   if (!current?.tenant) return;
@@ -366,6 +384,7 @@ export async function ensureSession(options?: {
 export async function updateMe(input: {
   creci?: string | null;
   notifyEmail?: string | null;
+  whatsapp?: string | null;
   corAside?: string | null;
   corPrincipal?: string | null;
   corModulo?: string | null;

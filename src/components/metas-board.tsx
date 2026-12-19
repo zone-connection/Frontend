@@ -32,10 +32,13 @@ import { FlowTrack, type FlowBarTone } from "@/components/flow-bar";
 import {
   Building2,
   CalendarDays,
+  Check,
   FileText,
   Loader2,
   Pencil,
+  Phone,
   Target,
+  UserPlus,
   Trash2,
   Trophy,
   UserRound,
@@ -410,7 +413,7 @@ function MetasTable({
                       {iniciais(responsavel.name)}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold leading-tight">
+                      <p className="truncate font-semiboldleading-tight">
                         {responsavel.name}
                       </p>
                       {responsavel.subtitle ? (
@@ -434,6 +437,7 @@ function MetasTable({
                   {(meta.ciclo ?? "atual") === "anterior"
                     ? "Período anterior"
                     : "Período atual"}
+                  {meta.recorrente ? " · Recorrente" : ""}
                 </p>
               </TableCell>
               <TableCell className="min-w-40">
@@ -445,7 +449,7 @@ function MetasTable({
                   />
                   <span
                     className={cn(
-                      "w-10 shrink-0 text-right text-sm font-semibold tabular-nums",
+                      "w-10 shrink-0 text-right text-sm font-semibold",
                       tone.pct,
                     )}
                   >
@@ -453,7 +457,7 @@ function MetasTable({
                   </span>
                 </div>
               </TableCell>
-              <TableCell className="tabular-nums">
+              <TableCell>
                 <p className="font-medium">
                   {formatValor(meta.atual, meta.tipo)} /{" "}
                   {formatValor(meta.valor, meta.tipo)}
@@ -564,7 +568,7 @@ function MetaCard({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="min-w-0 truncate text-sm font-semibold leading-tight">
+            <p className="min-w-0 truncate text-sm font-semiboldleading-tight">
               {metaTitulo(meta)}
             </p>
             <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
@@ -579,6 +583,14 @@ function MetaCard({
                 ? "Anterior"
                 : "Atual"}
             </Badge>
+            {meta.recorrente ? (
+              <Badge
+                className="h-5 border-transparent px-1.5 text-[10px]"
+                variant="secondary"
+              >
+                Recorrente
+              </Badge>
+            ) : null}
             {!hideEscopo && meta.escopo !== "corretor" && meta.escopo !== "imobiliaria" ? (
               <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">
                 {META_ESCOPO_LABEL[meta.escopo]}
@@ -586,7 +598,7 @@ function MetaCard({
             ) : null}
             <span
               className={cn(
-                "ml-auto shrink-0 text-sm font-semibold tabular-nums",
+                "ml-auto shrink-0 text-sm font-semibold",
                 tone.pct,
               )}
             >
@@ -786,12 +798,12 @@ function ResumoChip({
           : "border-border/70 bg-background/70",
       )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <p className="text-[11px] font-semibolduppercase tracking-wider text-muted-foreground">
         {label}
       </p>
       <p
         className={cn(
-          "mt-0.5 text-xl font-bold tabular-nums tracking-tight",
+          "mt-0.5 text-xl font-bold tracking-tight",
           tone === "emerald" && "text-emerald-700 dark:text-emerald-400",
         )}
       >
@@ -820,9 +832,9 @@ function SectionHeading({
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#079ed4] text-white">
         <Icon className="h-4 w-4" />
       </div>
-      <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+      <h2 className="text-sm font-semiboldtracking-tight">{title}</h2>
       {count != null ? (
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
           {count}
         </span>
       ) : null}
@@ -843,7 +855,7 @@ function PersonHeading({
         {iniciais(name)}
       </span>
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold leading-tight">{name}</p>
+        <p className="truncate text-sm font-semiboldleading-tight">{name}</p>
         {subtitle ? (
           <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
         ) : null}
@@ -919,18 +931,27 @@ const META_TIPO_ICON: Record<MetaTipo, LucideIcon> = {
   vendas: Target,
   documentacoes: FileText,
   vgv: Wallet,
+  leads: UserPlus,
+  ligacoes: Phone,
+  agendamentos: CalendarDays,
 };
 
 const META_TIPO_WELL: Record<MetaTipo, string> = {
   vendas: "bg-[#079ed4] text-white",
   documentacoes: "bg-[#057aa8] text-white",
   vgv: "bg-[#053647] text-white",
+  leads: "bg-[#0e8f6e] text-white",
+  ligacoes: "bg-[#3B6FD8] text-white",
+  agendamentos: "bg-[#7C3AED] text-white",
 };
 
 const META_TIPO_CARD: Record<MetaTipo, string> = {
   vendas: "bg-card border-border border-l-[#079ed4] text-foreground",
   documentacoes: "bg-card border-border border-l-[#057aa8] text-foreground",
   vgv: "bg-card border-border border-l-[#053647] text-foreground",
+  leads: "bg-card border-border border-l-[#0e8f6e] text-foreground",
+  ligacoes: "bg-card border-border border-l-[#3B6FD8] text-foreground",
+  agendamentos: "bg-card border-border border-l-[#7C3AED] text-foreground",
 };
 
 const META_TIPO_SOFT: Record<MetaTipo, string> = {
@@ -939,6 +960,9 @@ const META_TIPO_SOFT: Record<MetaTipo, string> = {
   documentacoes:
     "bg-[#057aa8]/12 text-[#04648a] dark:text-[#5bc4e8] border-[#057aa8]/30",
   vgv: "bg-[#053647]/10 text-[#053647] dark:bg-white/10 dark:text-slate-100 border-[#053647]/25 dark:border-white/20",
+  leads: "bg-[#0e8f6e]/12 text-[#0b6b53] dark:text-[#7ddec4] border-[#0e8f6e]/30",
+  ligacoes: "bg-[#3B6FD8]/12 text-[#2a4f9e] dark:text-[#9bb6f0] border-[#3B6FD8]/30",
+  agendamentos: "bg-[#7C3AED]/12 text-[#5B21B6] dark:text-[#d4c4f7] border-[#7C3AED]/30",
 };
 
 export function MetaTipoPicker({
@@ -953,7 +977,12 @@ export function MetaTipoPicker({
   tipos?: readonly MetaTipo[];
 }) {
   return (
-    <div className={cn("grid grid-cols-1 gap-2 sm:grid-cols-3", disabled && "opacity-80")}>
+    <div
+      className={cn(
+        "grid grid-cols-2 gap-2 sm:grid-cols-3",
+        disabled && "opacity-80",
+      )}
+    >
       {tipos.map((tipo) => {
         const Icon = META_TIPO_ICON[tipo];
         const selected = value === tipo;
@@ -964,26 +993,29 @@ export function MetaTipoPicker({
             disabled={disabled}
             onClick={() => onChange(tipo)}
             className={cn(
-              "flex items-center gap-2 rounded-xl border-2 px-2.5 py-2 text-left transition",
+              "flex min-h-14 items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition",
               selected
-                ? cn(META_TIPO_SOFT[tipo], "shadow-sm")
-                : "border-transparent bg-muted/50 text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground",
+                ? "border-primary bg-background shadow-sm"
+                : cn(META_TIPO_SOFT[tipo], "border-transparent hover:brightness-[0.98]"),
               disabled && "cursor-not-allowed",
             )}
           >
             <span
               className={cn(
-                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm",
-                selected
-                  ? META_TIPO_WELL[tipo]
-                  : "bg-background text-muted-foreground",
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-sm",
+                META_TIPO_WELL[tipo],
               )}
             >
               <Icon className="h-4 w-4" />
             </span>
-            <span className="text-sm font-semibold leading-tight">
+            <span className="min-w-0 flex-1 text-sm font-semiboldleading-tight">
               {META_TIPO_LABEL[tipo]}
             </span>
+            {selected ? (
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                <Check className="h-3 w-3" />
+              </span>
+            ) : null}
           </button>
         );
       })}
@@ -1094,7 +1126,7 @@ export function MetaDeleteDialog({
                   <Icon className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold leading-tight">
+                  <p className="truncate font-semiboldleading-tight">
                     {metaTitulo(meta)}
                   </p>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -1109,14 +1141,14 @@ export function MetaDeleteDialog({
                     />
                     <span
                       className={cn(
-                        "w-10 shrink-0 text-right text-sm font-semibold tabular-nums",
+                        "w-10 shrink-0 text-right text-sm font-semibold",
                         tone.pct,
                       )}
                     >
                       {meta.percentual}%
                     </span>
                   </div>
-                  <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                  <p className="mt-1 text-xs  text-muted-foreground">
                     {formatValor(meta.atual, meta.tipo)} /{" "}
                     {formatValor(meta.valor, meta.tipo)}
                     {" · "}

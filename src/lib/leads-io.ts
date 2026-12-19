@@ -3,7 +3,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import mammoth from "mammoth";
 import type { Lead } from "@/lib/crm-types";
-import { formatPhone, isValidPhone } from "@/lib/phone";
+import { formatLeadPhone, formatPhone, isAcceptedLeadPhone, isValidPhone } from "@/lib/phone";
 import { isPlaceholderEmail } from "@/lib/email";
 import type { LeadProspeccao } from "@/lib/lead-prospeccao";
 import { EMPTY_PROSPECCAO } from "@/lib/lead-prospeccao";
@@ -13,8 +13,11 @@ export const LEAD_IO_COLUMNS = [
   "Nome",
   "Telefone",
   "Email",
-  "Localidade de interesse",
   "Origem",
+  "Região",
+  "Regime de Trabalho",
+  "Estado Civil",
+  "Renda Bruta",
 ] as const;
 
 /** Colunas da planilha de prospecção B2B (super tenant). */
@@ -53,6 +56,9 @@ export type ParsedImportLead = {
   bairro: string;
   prioridade: "Alta" | "Média" | "Baixa";
   renda: number | null;
+  tipoRenda: string;
+  estadoCivil: string;
+  empreendimento?: string;
   prospeccao?: LeadProspeccao | null;
   /** Linha inválida: motivo. */
   error?: string;
@@ -92,8 +98,8 @@ const HEADER_ALIASES: Record<string, string> = {
   status: "skip",
   "imovel seminovo de interesse": "skip",
   "imóvel seminovo de interesse": "skip",
-  "empreendimento de interesse": "skip",
-  empreendimento: "skip",
+  "empreendimento de interesse": "empreendimento",
+  empreendimento: "empreendimento",
   "mensagem inicial da captura do lead": "skip",
   mensagem: "skip",
   // legado nosso
@@ -102,6 +108,11 @@ const HEADER_ALIASES: Record<string, string> = {
   localidade: "cidade",
   cidade: "cidade",
   city: "cidade",
+  regiao: "cidade",
+  "regime de trabalho": "tipoRenda",
+  "tipo de renda": "tipoRenda",
+  "estado civil": "estadoCivil",
+  "renda bruta": "renda",
   bairro: "bairro",
   prioridade: "prioridade",
   priority: "prioridade",
@@ -160,8 +171,13 @@ function nationalPhoneDigits(value: unknown): string {
 }
 
 function extractFirstPhone(value: unknown): string {
-  const text = String(value ?? "");
-  const matches = text.match(/(?:\+?55\s*)?\(?\d{2}\)?\s*\d{4,5}[-\s]?\d{4}/g);
+  const text = String(value ?? "").trim();
+  if (text.startsWith("+")) {
+    const internacional = formatLeadPhone(text);
+    if (isAcceptedLeadPhone(internacional)) return internacional;
+  }
+  const textRaw = String(value ?? "");
+  const matches = textRaw.match(/(?:\+?55\s*)?\(?\d{2}\)?\s*\d{4,5}[-\s]?\d{4}/g);
   const raw = matches?.[0] ?? text;
   return formatPhone(nationalPhoneDigits(raw));
 }
@@ -189,9 +205,63 @@ function parseRenda(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     return Math.max(0, Math.round(value));
   }
-  const digits = String(value).replace(/\D/g, "");
-  if (!digits) return null;
-  return Number(digits);
+  const raw = String(value).trim().replace(/[^\d,.-]/g, "");
+  if (!raw) return null;
+  let n: number;
+  if (raw.includes(",")) {
+    n = Number(raw.replace(/\./g, "").replace(",", "."));
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(raw)) {
+    n = Number(raw.replace(/\./g, ""));
+  } else {
+    n = Number(raw);
+  }
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.round(n));
+}
+
+const TIPO_RENDA_CANON = [
+  "CLT",
+  "Autônomo",
+  "Empresário",
+  "Funcionário público",
+  "Aposentado",
+  "Renda mista",
+  "Outros",
+];
+
+const ESTADO_CIVIL_CANON = [
+  "Solteiro",
+  "Casado",
+  "Divorciado",
+  "Viúvo",
+  "União estável",
+];
+
+function canonTipoRenda(value: string): string {
+  const n = normalizeHeader(value);
+  if (!n) return "";
+  const hit = TIPO_RENDA_CANON.find((opt) => normalizeHeader(opt) === n);
+  if (hit) return hit;
+  if (n.includes("clt") || n.includes("assalari") || n.includes("carteira")) return "CLT";
+  if (n.includes("autonom")) return "Autônomo";
+  if (n.includes("empres")) return "Empresário";
+  if (n.includes("public")) return "Funcionário público";
+  if (n.includes("aposent")) return "Aposentado";
+  if (n.includes("mista")) return "Renda mista";
+  return value.trim().slice(0, 60);
+}
+
+function canonEstadoCivil(value: string): string {
+  const n = normalizeHeader(value);
+  if (!n) return "";
+  const hit = ESTADO_CIVIL_CANON.find((opt) => normalizeHeader(opt) === n);
+  if (hit) return hit;
+  if (n.startsWith("solteir")) return "Solteiro";
+  if (n.startsWith("casad")) return "Casado";
+  if (n.startsWith("divorci") || n.startsWith("separad")) return "Divorciado";
+  if (n.startsWith("viuv")) return "Viúvo";
+  if (n.includes("estavel")) return "União estável";
+  return value.trim().slice(0, 40);
 }
 
 /** Remove hora colada no nome (ex.: "13:56 Fernando" → "Fernando"). */
@@ -260,6 +330,8 @@ function buildLeadFromCells(
   const cidade = String(cells.cidade ?? "").trim();
   const bairro = String(cells.bairro ?? "").trim();
   const renda = parseRenda(cells.renda);
+  const tipoRenda = canonTipoRenda(cellText(cells.tipoRenda));
+  const estadoCivil = canonEstadoCivil(cellText(cells.estadoCivil));
   const prospeccao: LeadProspeccao = {
     ...EMPTY_PROSPECCAO,
     endereco: cellText(cells.endereco) || "",
@@ -293,6 +365,9 @@ function buildLeadFromCells(
     bairro,
     prioridade: cells.prioridade ? parsePrioridade(cells.prioridade) : "Média",
     renda,
+    tipoRenda,
+    estadoCivil,
+    empreendimento: cellText(cells.empreendimento),
     prospeccao: hasProspeccao ? prospeccao : undefined,
   });
 }
@@ -302,7 +377,7 @@ export function validateParsedImportLead(
   row: ParsedImportLead,
 ): ParsedImportLead {
   const nome = row.nome.trim();
-  const telefone = formatPhone(row.telefone);
+  const telefone = formatLeadPhone(row.telefone);
   const email = row.email.trim();
   const next: ParsedImportLead = {
     ...row,
@@ -313,11 +388,7 @@ export function validateParsedImportLead(
   delete next.error;
   if (nome.length < 2 || isNumericLabel(nome) || !looksLikePersonName(nome)) {
     next.error = "Nome inválido";
-  }
-  else if (!isValidPhone(telefone)) next.error = "Telefone inválido";
-  else   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    next.error = "E-mail inválido";
-  }
+  } else if (!isAcceptedLeadPhone(telefone)) next.error = "Telefone inválido";
   return next;
 }
 
@@ -399,15 +470,17 @@ function rowsFromMatrix(
         }
       });
     } else {
-      // Formato unificado sem cabeçalho:
-      // Nome | Telefone | Email | Localidade de interesse | Origem
+      // Nome | Telefone | Email | Origem | Região | Regime | Estado civil | Renda
       cells.nome = looksLikePersonName(String(row[0] ?? ""))
         ? row[0]
         : findNameInRow(row) || row[0];
       cells.telefone = row[1];
       cells.email = row[2];
-      cells.cidade = row[3];
-      cells.origem = row[4];
+      cells.origem = row[3];
+      cells.cidade = row[4];
+      cells.tipoRenda = row[5];
+      cells.estadoCivil = row[6];
+      cells.renda = row[7];
     }
 
     if (!looksLikePersonName(String(cells.nome ?? ""))) {
@@ -743,8 +816,11 @@ function leadsToSheetRows(leads: Lead[]): string[][] {
     l.nome || "",
     l.telefone || "",
     l.email || "",
-    l.cidade || "",
     l.origem || "",
+    l.cidade || "",
+    l.tipoRenda || "",
+    l.estadoCivil || "",
+    l.renda != null ? String(l.renda) : "",
   ]);
 }
 
@@ -795,8 +871,11 @@ export function exportLeadsToPdf(
       l.nome,
       l.telefone,
       l.email || "—",
-      l.cidade || "—",
       l.origem || "—",
+      l.cidade || "—",
+      l.tipoRenda || "—",
+      l.estadoCivil || "—",
+      l.renda != null ? String(l.renda) : "—",
     ]),
     styles: { fontSize: 8, cellPadding: 4 },
     headStyles: { fillColor: [7, 158, 212] },
@@ -842,8 +921,11 @@ export function downloadImportTemplate(
           "Maria Silva",
           "(81) 98888-7777",
           "maria@email.com",
-          "Recife",
           "WhatsApp",
+          "Recife",
+          "CLT",
+          "Casado",
+          "5000",
         ],
       ]);
   XLSX.utils.book_append_sheet(

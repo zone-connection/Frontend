@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { Building2, ClipboardList, Eye, Home, Key, KeyRound, Landmark, MessageCircle, Users } from "lucide-react";
+import { Briefcase, Building2, ClipboardList, Eye, Home, Key, MessageCircle, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,7 @@ import {
   type TenantOperationModules,
 } from "@/lib/tenant-company-api";
 import { ConfigHideClientesMenuCard } from "@/components/config-hide-clientes-menu-card";
+import { ConfigPrevisaoSubordinadosCard } from "@/components/config-previsao-subordinados-card";
 import { toast } from "sonner";
 
 const CARDS: Array<{
@@ -37,22 +38,10 @@ const CARDS: Array<{
     icon: Home,
   },
   {
-    key: "imoveisUsados",
-    title: "Venda de Imóveis Usados",
-    description: "Estoque, visitas, propostas e interessados.",
-    icon: Landmark,
-  },
-  {
-    key: "locacao",
-    title: "Locação",
-    description: "Visão geral de locação no seletor do menu.",
-    icon: KeyRound,
-  },
-  {
-    key: "parcerias",
-    title: "Corretores parceiros",
-    description: "Estoque e repasse com corretores de outras imobiliárias.",
-    icon: Users,
+    key: "rh",
+    title: "RH",
+    description: "Recrutamento, equipe, agenda e modelos de contrato.",
+    icon: Briefcase,
   },
 ];
 
@@ -64,26 +53,37 @@ export function ConfigModulosOperacaoPanel() {
   const [adminVerClientes, setAdminVerClientes] = useState(false);
   const [gerenteVerLeadsGerais, setGerenteVerLeadsGerais] = useState(false);
   const [whatsappStaffCanSend, setWhatsappStaffCanSend] = useState(false);
+  const [ozapConectado, setOzapConectado] = useState(
+    getSession()?.tenant?.hasOzapConnection === true,
+  );
   const [fichaAnaliseGuiada, setFichaAnaliseGuiada] = useState(false);
+  const [vendaDiretaFunil, setVendaDiretaFunil] = useState(false);
+  const [leadsFrios, setLeadsFrios] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const session = getSession();
   const isAdmin = session?.role === "admin";
   const isSolo = session?.tenant?.plano === "solo";
   const muralOpsAtivas = Boolean(
-    ops?.captacao || ops?.imoveisUsados || ops?.locacao,
+    ops?.captacao || ops?.imoveisUsados,
   );
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await fetchTenantOperationModules();
+      const [data, me] = await Promise.all([
+        fetchTenantOperationModules(),
+        fetchMe().catch(() => null),
+      ]);
+      setOzapConectado(me?.tenant?.hasOzapConnection === true);
       setOps(data.operations);
       setMuralChaves(data.muralChaves === true);
       setAdminVerClientes(data.adminVerClientesCorretor === true);
       setGerenteVerLeadsGerais(data.gerenteVerLeadsGerais === true);
       setWhatsappStaffCanSend(data.whatsappStaffCanSend === true);
       setFichaAnaliseGuiada(data.fichaAnaliseGuiada === true);
+      setVendaDiretaFunil(data.vendaDiretaFunil === true);
+      setLeadsFrios(data.leadsFrios === true);
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -99,7 +99,7 @@ export function ConfigModulosOperacaoPanel() {
     void load();
   }, [load]);
 
-  async function toggle(key: "captacao" | "imoveisUsados" | "locacao") {
+  async function toggle(key: "captacao" | "imoveisUsados" | "rh") {
     if (!ops || !isAdmin) return;
     const next = !ops[key];
     setSavingKey(key);
@@ -130,7 +130,7 @@ export function ConfigModulosOperacaoPanel() {
     if (!isAdmin) return;
     if (checked && !muralOpsAtivas) {
       toast.error(
-        "Ative Captação, Locação ou Venda de usados para usar o Mural de Chaves.",
+        "Ative Captação para usar o Mural de Chaves.",
       );
       return;
     }
@@ -165,12 +165,14 @@ export function ConfigModulosOperacaoPanel() {
   async function toggleFichaAnaliseGuiada(checked: boolean) {
     if (!isAdmin) return;
     setFichaAnaliseGuiada(checked);
+    if (checked) setVendaDiretaFunil(false);
     setSavingKey("fichaAnaliseGuiada");
     try {
       const data = await updateTenantOperationModules({
         fichaAnaliseGuiada: checked,
       });
       setFichaAnaliseGuiada(data.fichaAnaliseGuiada === true);
+      setVendaDiretaFunil(data.vendaDiretaFunil === true);
       patchSessionTenantModules(data.modules);
       await fetchMe();
       toast.success(
@@ -180,6 +182,7 @@ export function ConfigModulosOperacaoPanel() {
       );
     } catch (err) {
       setFichaAnaliseGuiada(!checked);
+      if (checked) setVendaDiretaFunil(vendaDiretaFunil);
       toast.error(
         err instanceof ApiError
           ? err.message
@@ -282,8 +285,67 @@ export function ConfigModulosOperacaoPanel() {
     }
   }
 
+  async function toggleLeadsFrios(checked: boolean) {
+    if (!isAdmin) return;
+    setLeadsFrios(checked);
+    setSavingKey("leadsFrios");
+    try {
+      const data = await updateTenantOperationModules({ leadsFrios: checked });
+      setLeadsFrios(data.leadsFrios === true);
+      patchSessionTenantModules(data.modules);
+      await fetchMe();
+      await router.invalidate();
+      toast.success(
+        checked
+          ? "Leads frios ativado. A base aparece no menu."
+          : "Leads frios desativado. A base sai do menu.",
+      );
+    } catch (err) {
+      setLeadsFrios(!checked);
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível atualizar os leads frios.",
+      );
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
+  async function toggleVendaDiretaFunil(checked: boolean) {
+    if (!isAdmin) return;
+    setVendaDiretaFunil(checked);
+    if (checked) setFichaAnaliseGuiada(false);
+    setSavingKey("vendaDiretaFunil");
+    try {
+      const data = await updateTenantOperationModules({
+        vendaDiretaFunil: checked,
+      });
+      setVendaDiretaFunil(data.vendaDiretaFunil === true);
+      setFichaAnaliseGuiada(data.fichaAnaliseGuiada === true);
+      patchSessionTenantModules(data.modules);
+      await fetchMe();
+      toast.success(
+        checked
+          ? "O funil passa a registrar análise, aprovação e venda sem a ficha de documentação."
+          : "A venda pelo funil volta a depender da ficha, quando ela estiver ativa.",
+      );
+    } catch (err) {
+      setVendaDiretaFunil(!checked);
+      if (checked) setFichaAnaliseGuiada(fichaAnaliseGuiada);
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível atualizar a venda pelo funil.",
+      );
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
   return (
     <div className="space-y-8">
+      <ConfigPrevisaoSubordinadosCard />
       <section className="space-y-3">
         <div>
           <h2 className="text-sm font-semibold">Operações</h2>
@@ -298,7 +360,7 @@ export function ConfigModulosOperacaoPanel() {
       <div className="grid gap-3 md:grid-cols-2">
         {CARDS.map((card) => {
           const Icon = card.icon;
-          const on = ops ? ops[card.key] : card.key === "comercial";
+          const on = ops ? ops[card.key] : card.key === "comercial" || card.key === "rh";
           return (
             <Card key={card.key}>
               <CardHeader className="flex-row items-start gap-3 space-y-0">
@@ -327,7 +389,7 @@ export function ConfigModulosOperacaoPanel() {
                       disabled={!ops || !isAdmin || savingKey === card.key}
                       onCheckedChange={() =>
                         void toggle(
-                          card.key as "captacao" | "imoveisUsados" | "locacao",
+                          card.key as "captacao" | "imoveisUsados" | "rh",
                         )
                       }
                     />
@@ -338,7 +400,7 @@ export function ConfigModulosOperacaoPanel() {
                       disabled={!ops || !isAdmin || savingKey === card.key}
                       onClick={() =>
                         void toggle(
-                          card.key as "captacao" | "imoveisUsados" | "locacao",
+                          card.key as "captacao" | "imoveisUsados" | "rh",
                         )
                       }
                     >
@@ -358,8 +420,7 @@ export function ConfigModulosOperacaoPanel() {
             <div className="min-w-0 flex-1">
               <CardTitle className="text-base">Mural de Chaves</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                Quem está com cada chave. Só aparece em Gestão com Captação,
-                Locação ou Venda de usados ligado.
+                Quem está com cada chave. Só aparece em Gestão com Captação ligada.
               </p>
             </div>
           </CardHeader>
@@ -437,7 +498,7 @@ export function ConfigModulosOperacaoPanel() {
             </CardContent>
           </Card>
         ) : null}
-        {isAdmin ? (
+        {isAdmin && ozapConectado ? (
           <Card>
             <CardHeader className="flex-row items-start gap-3 space-y-0">
               <div className="rounded-lg border bg-muted/40 p-2">
@@ -458,7 +519,7 @@ export function ConfigModulosOperacaoPanel() {
               <div>
                 <p className="text-sm font-medium">Equipe pode enviar</p>
                 <p className="text-xs text-muted-foreground">
-                  Só vale se a imobiliária tiver OZap conectado.
+                  Há pelo menos uma instância OZap nesta imobiliária.
                 </p>
               </div>
               <Switch
@@ -534,10 +595,75 @@ export function ConfigModulosOperacaoPanel() {
                 </p>
               </div>
               <Switch
-                checked={fichaAnaliseGuiada}
+                checked={fichaAnaliseGuiada && !vendaDiretaFunil}
                 disabled={savingKey === "fichaAnaliseGuiada"}
                 onCheckedChange={(checked) => void toggleFichaAnaliseGuiada(checked)}
                 aria-label="Exigir ficha de documentação na análise"
+              />
+            </CardContent>
+          </Card>
+        ) : null}
+        {isAdmin ? (
+          <Card>
+            <CardHeader className="flex-row items-start gap-3 space-y-0">
+              <div className="rounded-lg border bg-muted/40 p-2">
+                <ClipboardList className="h-5 w-5 text-brand-accent" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <CardTitle className="text-base">Leads frios</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Base compartilhada para subir planilha. O corretor puxa os
+                  leads para a própria carteira. Desligado, o menu some e a
+                  base não abre.
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium">Ativar leads frios</p>
+                <p className="text-xs text-muted-foreground">
+                  Nasce desligado. Só aparece depois que o administrador liga.
+                </p>
+              </div>
+              <Switch
+                checked={leadsFrios}
+                disabled={savingKey === "leadsFrios"}
+                onCheckedChange={(checked) => void toggleLeadsFrios(checked)}
+                aria-label="Ativar base de leads frios"
+              />
+            </CardContent>
+          </Card>
+        ) : null}
+        {isAdmin ? (
+          <Card>
+            <CardHeader className="flex-row items-start gap-3 space-y-0">
+              <div className="rounded-lg border bg-muted/40 p-2">
+                <ClipboardList className="h-5 w-5 text-brand-accent" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <CardTitle className="text-base">
+                  Venda direto pelo funil
+                </CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Quando ativo, a ficha de documentação deixa de ser obrigatória.
+                  Análise pede o empreendimento, aprovado só muda a etapa e a
+                  venda pede VGV, data e empreendimento. A venda aparece no
+                  módulo de Vendas. Ligar esta opção desliga a ficha na análise.
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium">Registrar venda sem ficha</p>
+                <p className="text-xs text-muted-foreground">
+                  A proposta continua opcional e pode ser pulada até a venda.
+                </p>
+              </div>
+              <Switch
+                checked={vendaDiretaFunil && !fichaAnaliseGuiada}
+                disabled={savingKey === "vendaDiretaFunil"}
+                onCheckedChange={(checked) => void toggleVendaDiretaFunil(checked)}
+                aria-label="Registrar venda pelo funil sem ficha de documentação"
               />
             </CardContent>
           </Card>

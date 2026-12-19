@@ -22,11 +22,68 @@ export type Novidade = {
   pagePaths: string[];
   /** Subitens de Configurações (ex.: automacoes). */
   configItems?: string[];
+  /** Guia ao vivo aberto ao clicar no botão do aviso. */
+  guiaId?: string;
 };
 
 const ANUNCIO_STORAGE_KEY = "crm-novidade-anuncio-vista";
 
+const ANUNCIO_ATUAL_ID = "meta-padrao";
+const ANUNCIO_RH_ID = "rh-modulo";
+const ANUNCIO_INADIMPLENTES_ID = "financeiro-inadimplentes";
+
 export const NOVIDADES: Novidade[] = [
+  {
+    id: ANUNCIO_ATUAL_ID,
+    title: "A meta agora pode ser padrão",
+    kicker: "Novidade",
+    publishedAt: "2026-12-13",
+    summary:
+      "Ao criar ou editar uma meta, marque Repetir nos próximos períodos. Quando o período terminar, a mesma meta volta com o mesmo valor e o mesmo responsável.",
+    where: "Menu → Metas, na criação ou na edição.",
+    href: "/metas",
+    hrefLabel: "Ir para Metas",
+    status: "Disponível para quem define metas.",
+    dropHint:
+      "Dá para desligar a repetição sem apagar as metas já geradas. O histórico permanece.",
+    agora: ["Salvar a meta como padrão"],
+    navPaths: ["/metas"],
+    pagePaths: ["/metas"],
+  },
+  {
+    id: ANUNCIO_RH_ID,
+    title: "O CRM agora tem o módulo de RH",
+    kicker: "Novidade",
+    publishedAt: "2026-11-24",
+    summary:
+      "Recrutamento, equipe, agenda e modelos de contrato ficam no mesmo CRM. O guia abre junto com o módulo e explica cada parte.",
+    where: "Menu → RH.",
+    href: "/rh",
+    hrefLabel: "Ir para o RH",
+    status: "Disponível para o administrador e para o papel RH.",
+    dropHint: "Dá para desligar o módulo em Configurações, se a imobiliária não for usar.",
+    agora: ["Ver o módulo com o guia"],
+    navPaths: ["/rh"],
+    pagePaths: ["/rh"],
+    guiaId: "rh",
+  },
+  {
+    id: ANUNCIO_INADIMPLENTES_ID,
+    title: "Mais controle sobre seus títulos em atraso",
+    kicker: "Novidade",
+    publishedAt: "2026-11-22",
+    summary:
+      "O financeiro agora identifica automaticamente contas a receber e a pagar que ultrapassaram a data de vencimento e ainda não foram quitadas.",
+    where: "Financeiro → Visão geral, Contas a receber e Contas a pagar.",
+    href: "/financeiro/visao-geral",
+    hrefLabel: "Ver financeiro",
+    status: "Disponível para clientes que utilizam o módulo Financeiro.",
+    dropHint:
+      "Contas a receber vencidas são sinalizadas como inadimplentes, enquanto contas a pagar em atraso ficam destacadas para facilitar o acompanhamento.",
+    agora: ["Acompanhe seus vencimentos"],
+    navPaths: ["/financeiro"],
+    pagePaths: ["/financeiro/visao-geral"],
+  },
   {
     id: "pos-venda-card",
     title: "Card do pós-venda com a venda completa",
@@ -864,12 +921,18 @@ export const NOVIDADES: Novidade[] = [
   },
 ];
 
-export function anuncioNovidadeAtual(): Novidade | null {
-  return null;
+export function anuncioNovidadeAtual(
+  _financeiroLiberado = false,
+  _rhLiberado = true,
+): Novidade | null {
+  return NOVIDADES.find((item) => item.id === ANUNCIO_ATUAL_ID) ?? null;
 }
 
-export function novidadeAnuncioPendente(): boolean {
-  const item = anuncioNovidadeAtual();
+export function novidadeAnuncioPendente(
+  financeiroLiberado = false,
+  rhLiberado = true,
+): boolean {
+  const item = anuncioNovidadeAtual(financeiroLiberado, rhLiberado);
   if (!item || typeof window === "undefined") return false;
   try {
     return sessionStorage.getItem(ANUNCIO_STORAGE_KEY) !== item.id;
@@ -879,10 +942,9 @@ export function novidadeAnuncioPendente(): boolean {
 }
 
 export function marcarNovidadeAnuncioVista(): void {
-  const item = anuncioNovidadeAtual();
-  if (!item) return;
   try {
-    sessionStorage.setItem(ANUNCIO_STORAGE_KEY, item.id);
+    const item = anuncioNovidadeAtual(true, true);
+    sessionStorage.setItem(ANUNCIO_STORAGE_KEY, item?.id ?? ANUNCIO_ATUAL_ID);
   } catch {
     // armazenamento indisponível: o aviso só não persiste
   }
@@ -899,10 +961,9 @@ export function reiniciarNovidadeAnuncio(): void {
 }
 
 export function isNavPathNovo(to: string): boolean {
-  const path = to.split("?")[0];
-  return NOVIDADES.some((item) =>
-    item.navPaths.some((route) => path === route || path.startsWith(`${route}/`)),
-  );
+  const item = NOVIDADES.find((n) => n.id === ANUNCIO_ATUAL_ID);
+  if (!item) return false;
+  return item.navPaths.some((route) => to === route || to.startsWith(`${route}/`));
 }
 
 export function isPageNovo(

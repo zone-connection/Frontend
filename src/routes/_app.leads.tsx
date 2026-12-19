@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { dashCardTone, type FinanceKpiTone } from "@/components/finance-kpi-card";
@@ -85,10 +85,13 @@ import {
   FileText,
   Loader2,
   Share2,
+  Snowflake,
   Inbox,
   Repeat,
   Briefcase,
+  BadgeCheck,
   UserCheck,
+  UserX,
   ClipboardList,
   UserRoundCog,
   UserRoundPlus,
@@ -98,6 +101,7 @@ import {
   Flame,
   Building2,
   Globe,
+  CalendarDays,
   Link2,
   Target,
   ExternalLink,
@@ -111,13 +115,13 @@ import {
   type Lead,
 } from "@/lib/crm-types";
 import { MeuLeadBadge } from "@/components/meu-lead-badge";
+import { LeadCadastroOrigemBadge } from "@/components/lead-cadastro-origem";
 import { TornarClienteDialog } from "@/components/tornar-cliente-button";
 import { EmpreendimentosInteressePanel } from "@/components/empreendimentos-interesse-panel";
 import {
-  catalogColorBadgeClass,
-  catalogColorBadgeStyle,
   DEFAULT_CATALOG_COLOR,
-  STATUS_CHIP_CLASS,
+  funnelStageHeaderClass,
+  funnelStageHeaderStyle,
 } from "@/lib/catalog-colors";
 import { getSession } from "@/lib/auth";
 import { BRAND_GRADIENT_STYLE } from "@/lib/brand-gradient";
@@ -139,11 +143,18 @@ import {
   sortByTableOrder,
   type TableSort,
 } from "@/lib/table-sort";
-import { useLeads } from "@/lib/leads-store";
+import { useLiveLeads } from "@/lib/leads-store";
+import { loadLostLeads, type LostLead } from "@/lib/lost-leads-cache";
 import { useCatalog } from "@/lib/catalog-store";
 import { LostMotivoFields } from "@/components/lost-motivo-fields";
 import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
-import { importLeads, fetchLeadById, mapApiLead, checkImportDuplicates, desvincularCorretoresApi } from "@/lib/leads-api";
+import { importLeads, fetchLeadById, mapApiLead, checkImportDuplicates, desvincularCorretoresApi, fetchIndicadoresPeriodo } from "@/lib/leads-api";
+import {
+  conferirEnvioLeadsFrios,
+  devolverLeadFrio,
+  enviarLeadsFrios,
+  type EnvioFrioLinha,
+} from "@/lib/leads-frios-api";
 import { fetchEquipes, type Equipe } from "@/lib/equipes-api";
 import {
   downloadImportTemplate,
@@ -162,7 +173,10 @@ import {
 import { LeadReatribuirDialog } from "@/components/lead-reatribuir-dialog";
 import { LeadsDistribuirDialog } from "@/components/leads-distribuir-dialog";
 import {
+  whatsAppDigits,
+  formatLeadPhone,
   formatPhone,
+  isAcceptedLeadPhone,
   isValidPhone,
   phoneDigits,
   PHONE_INVALID_MESSAGE,
@@ -210,7 +224,8 @@ type DistribuicaoFilter =
   | "retrabalho"
   | "distribuidos"
   | "reatribuidos"
-  | "meus";
+  | "meus"
+  | "baseFria";
 
 type LeadsSearch = {
   distribuicao?: DistribuicaoFilter;
@@ -252,7 +267,8 @@ export const Route = createFileRoute("/_app/leads")({
       d === "distribuidos" ||
       d === "reatribuidos" ||
       d === "all" ||
-      d === "meus"
+      d === "meus" ||
+      d === "baseFria"
     ) {
       result.distribuicao = d;
     }
@@ -323,6 +339,66 @@ type FormState = {
 
 const todayInput = () => new Date().toISOString().slice(0, 10);
 
+type PeriodoModo = "hoje" | "dia" | "semana" | "mes" | "personalizado";
+
+function formatDiaLocal(d: Date) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** Dia local (YYYY-MM-DD) em que o lead chegou à imobiliária. */
+function diaRecebimento(iso: string | null | undefined) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  return formatDiaLocal(d);
+}
+
+/** Intervalo inclusivo de chegada, conforme o modo escolhido no filtro. */
+function intervaloRecebimento(
+  modo: PeriodoModo | "",
+  dia: string,
+  mes: string,
+  inicio: string,
+  fim: string,
+): { start: string; end: string } | null {
+  const hoje = formatDiaLocal(new Date());
+  if (modo === "hoje") return { start: hoje, end: hoje };
+  if (modo === "dia" && dia) return { start: dia, end: dia };
+  if (modo === "semana" && (dia || hoje)) {
+    dia = dia || hoje;
+    const d = new Date(`${dia}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return null;
+    const offset = d.getDay() === 0 ? -6 : 1 - d.getDay();
+    const start = new Date(d);
+    start.setDate(d.getDate() + offset);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    return { start: formatDiaLocal(start), end: formatDiaLocal(end) };
+  }
+  if (modo === "mes") {
+    mes = /^\d{4}-\d{2}$/.test(mes) ? mes : hoje.slice(0, 7);
+    const [y, m] = mes.split("-").map(Number);
+    const start = new Date(y, m - 1, 1, 12);
+    const end = new Date(y, m, 0, 12);
+    return { start: formatDiaLocal(start), end: formatDiaLocal(end) };
+  }
+  if (modo === "personalizado" && inicio && fim) {
+    return inicio <= fim
+      ? { start: inicio, end: fim }
+      : { start: fim, end: inicio };
+  }
+  return null;
+}
+
+function limiteIso(dia: string, fimDoDia: boolean) {
+  const [y, m, d] = dia.split("-").map(Number);
+  const date = new Date(y, (m || 1) - 1, d || 1, fimDoDia ? 23 : 0, fimDoDia ? 59 : 0, fimDoDia ? 59 : 0, fimDoDia ? 999 : 0);
+  return date.toISOString();
+}
+
 const emptyProspeccaoForm = () => ({
   endereco: "",
   instagram: "",
@@ -388,6 +464,23 @@ function formProspeccaoToPayload(
       motivoFit: p.motivoFit.trim() || null,
     }) ?? null
   );
+}
+
+const ORIGEM_CHIP = [
+  "bg-[#F04464] text-white",
+  "bg-[#12B76A] text-white",
+  "bg-[#F79009] text-white",
+  "bg-[#2E90FA] text-white",
+  "bg-[#875BF7] text-white",
+  "bg-[#EE46BC] text-white",
+  "bg-[#0E9384] text-white",
+  "bg-[#EF6820] text-white",
+];
+
+function origemChipClass(origem: string) {
+  let n = 0;
+  for (const ch of origem) n = (n + ch.charCodeAt(0)) % ORIGEM_CHIP.length;
+  return ORIGEM_CHIP[n];
 }
 
 const emptyForm = (origemDefault = ""): FormState => ({
@@ -521,7 +614,7 @@ function leadToForm(lead: Lead): FormState {
     "Morno";
   return {
     nome: lead.nome,
-    telefone: formatPhone(lead.telefone),
+    telefone: formatLeadPhone(lead.telefone),
     email: isPlaceholderEmail(lead.email) ? "" : lead.email,
     origem: lead.origem,
     interesse: lead.interesse,
@@ -588,7 +681,7 @@ function LeadKpi({
       data-guia={guia}
       onClick={onClick}
       className={cn(
-        "flex min-w-0 cursor-pointer flex-col rounded-xl border px-3.5 py-3 text-left",
+        "flex h-full min-w-0 cursor-pointer flex-col rounded-xl border px-3.5 py-3 text-left",
         paint.card,
         active && "ring-2 ring-[#079ED4]/45",
       )}
@@ -597,13 +690,52 @@ function LeadKpi({
         <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", paint.disc)}>
           <Icon className="size-4" />
         </span>
-        <span className={cn("text-[13px]", paint.label)}>{label}</span>
+        <span className={cn("min-w-0 text-[13px] leading-tight", paint.label)}>{label}</span>
       </span>
       <span className={cn("mt-2 text-[22px] font-semibold leading-none tracking-tight tabular-nums", paint.ink)}>
         {value.toLocaleString("pt-BR")}
       </span>
     </button>
   );
+}
+
+const LOTE_IMPORTACAO = 500;
+const LOTE_IMPORTACAO_BYTES = 70_000;
+
+function emailDeImportacao(email?: string) {
+  const valor = email?.trim() ?? "";
+  if (!valor) return undefined;
+  if (valor.length > 255) return undefined;
+  if (
+    !/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/.test(
+      valor,
+    )
+  ) {
+    return undefined;
+  }
+  return valor;
+}
+
+function fatiarImportacao<T>(itens: T[]): T[][] {
+  const encoder = new TextEncoder();
+  const lotes: T[][] = [];
+  let lote: T[] = [];
+  let bytes = 2;
+  for (const item of itens) {
+    const tamanho = encoder.encode(JSON.stringify(item)).length + 1;
+    if (
+      lote.length > 0 &&
+      (lote.length >= LOTE_IMPORTACAO || bytes + tamanho > LOTE_IMPORTACAO_BYTES)
+    ) {
+      lotes.push(lote);
+      lote = [];
+      bytes = 2;
+    }
+    lote.push(item);
+    bytes += tamanho;
+  }
+  if (lote.length > 0) lotes.push(lote);
+  return lotes;
 }
 
 function LeadsPage() {
@@ -621,7 +753,8 @@ function LeadsPage() {
     : false;
   const isCorretor = !canSeeTeam && !canViewOthers;
   const canWriteTriagem = roleCanWriteTriagem(user?.role);
-  const { isModuleEnabled } = useTenantTheme();
+  const { isModuleEnabled, modules } = useTenantTheme();
+  const friosAtivos = modules.leadsFrios === true;
   const canAgenda = isModuleEnabled("agenda");
   const canDistribuir = user?.role === "admin" || user?.role === "gerente";
   const canReassign = canReassignLead(user?.role);
@@ -646,7 +779,7 @@ function LeadsPage() {
   const [contratoLead, setContratoLead] = useState<Lead | null>(null);
   const [arquivosLead, setArquivosLead] = useState<Lead | null>(null);
   const showTeamColumns = !isCorretor && !isPlatformAdmin;
-  const leadTableColSpan = isPlatformAdmin ? 9 : showTeamColumns ? 7 : 6;
+  const leadTableColSpan = isPlatformAdmin ? 10 : showTeamColumns ? 8 : 7;
   /** Só admin/analista filtram entre várias equipes. Gerente não filtra por outras. */
   const canFilterEquipe = user?.role === "admin" || user?.role === "analista";
 
@@ -662,7 +795,7 @@ function LeadsPage() {
     loading,
     assignees,
     refresh,
-  } = useLeads();
+  } = useLiveLeads();
   const showLeadSkeleton = useDeferredLoading(loading && allLeads.length === 0);
   const {
     funnelStages,
@@ -670,6 +803,14 @@ function LeadsPage() {
     colorByLabel,
     refresh: refreshCatalog,
   } = useCatalog();
+  const origensFiltro = useMemo(() => {
+    const vistas = allLeads
+      .map((lead) => lead.origem?.trim())
+      .filter((origem): origem is string => Boolean(origem));
+    return [...new Set([...origemOptions, ...vistas])].sort((a, b) =>
+      a.localeCompare(b, "pt-BR"),
+    );
+  }, [allLeads, origemOptions]);
   // Backend atribui a etapa inicial (Novo lead) quando stage é omitido.
   const defaultStageName =
     funnelStages.find((s) => s.id === "novo")?.name ??
@@ -682,6 +823,10 @@ function LeadsPage() {
   const [importRows, setImportRows] = useState<ParsedImportLead[]>([]);
   const [importParsing, setImportParsing] = useState(false);
   const [importSaving, setImportSaving] = useState(false);
+  const [importProgresso, setImportProgresso] = useState<{
+    enviados: number;
+    total: number;
+  } | null>(null);
   const [importFileName, setImportFileName] = useState("");
   const [importEditingInvalids, setImportEditingInvalids] = useState(false);
   const [importExisting, setImportExisting] = useState<ImportExistingIndex>({
@@ -735,6 +880,12 @@ function LeadsPage() {
   const [purgeLead, setPurgeLead] = useState<Lead | null>(null);
   const [bulkPurgeOpen, setBulkPurgeOpen] = useState(false);
   const [bulkPurging, setBulkPurging] = useState(false);
+  const [enviandoFrios, setEnviandoFrios] = useState(false);
+  const [frioConferencia, setFrioConferencia] = useState<{
+    prontos: EnvioFrioLinha[];
+    jaNoBolsao: EnvioFrioLinha[];
+  } | null>(null);
+  const [selectScopeOpen, setSelectScopeOpen] = useState(false);
   const [detailLead, setDetailLead] = useState<Lead | null>(null);
   const [tornarClienteLead, setTornarClienteLead] = useState<Lead | null>(null);
   const [reassignLead, setReassignLead] = useState<Lead | null>(null);
@@ -753,6 +904,63 @@ function LeadsPage() {
   const [prioridadeFilter, setPrioridadeFilter] = useState<string>("all");
   const [tipoRendaFilter, setTipoRendaFilter] = useState<string>("all");
   const [origemFilter, setOrigemFilter] = useState<string>("all");
+  const [periodoModo, setPeriodoModo] = useState<PeriodoModo | "">("");
+  const [periodoDia, setPeriodoDia] = useState("");
+  const [periodoMes, setPeriodoMes] = useState("");
+  const [periodoInicio, setPeriodoInicio] = useState("");
+  const [periodoFim, setPeriodoFim] = useState("");
+  const [lostLeads, setLostLeads] = useState<LostLead[]>([]);
+  const [indicadores, setIndicadores] = useState({
+    recebidos: 0,
+    distribuidos: 0,
+    perdas: 0,
+  });
+  const periodoRecebimento = useMemo(
+    () =>
+      intervaloRecebimento(
+        periodoModo,
+        periodoDia,
+        periodoMes,
+        periodoInicio,
+        periodoFim,
+      ),
+    [periodoModo, periodoDia, periodoMes, periodoInicio, periodoFim],
+  );
+
+  useEffect(() => {
+    if (!showTeamColumns || !periodoRecebimento) return;
+    let cancelled = false;
+    void fetchIndicadoresPeriodo(
+      limiteIso(periodoRecebimento.start, false),
+      limiteIso(periodoRecebimento.end, true),
+    )
+      .then((data) => {
+        if (!cancelled) setIndicadores(data);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIndicadores({ recebidos: 0, distribuidos: 0, perdas: 0 });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showTeamColumns, periodoRecebimento]);
+
+  useEffect(() => {
+    if (!periodoRecebimento) return;
+    let cancelled = false;
+    void loadLostLeads()
+      .then((list) => {
+        if (!cancelled) setLostLeads(list);
+      })
+      .catch(() => {
+        if (!cancelled) setLostLeads([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [periodoRecebimento]);
   const routeSearch = Route.useSearch();
   /** Separação pool (chegaram) × já atribuídos a equipe/corretor. */
   const [distribuicaoFilter, setDistribuicaoFilter] =
@@ -760,7 +968,6 @@ function LeadsPage() {
   const [paradosFilter, setParadosFilter] = useState(() =>
     Boolean(routeSearch.parados),
   );
-
   useEffect(() => {
     if (routeSearch.distribuicao) {
       setDistribuicaoFilter(routeSearch.distribuicao);
@@ -862,7 +1069,10 @@ function LeadsPage() {
     prioridadeFilter !== "all" ||
     tipoRendaFilter !== "all" ||
     origemFilter !== "all" ||
-    (!isCorretor && distribuicaoFilter !== "all") ||
+    Boolean(periodoRecebimento) ||
+    (isCorretor
+      ? distribuicaoFilter === "chegaram" || distribuicaoFilter === "baseFria"
+      : distribuicaoFilter !== "all") ||
     paradosFilter;
 
   const isLeadRetrabalho = (l: Lead) =>
@@ -875,6 +1085,7 @@ function LeadsPage() {
     (isGerente ? true : !l.equipeId);
   const isLeadDistribuido = (l: Lead) =>
     isGerente ? Boolean(l.corretorId) : Boolean(l.corretorId || l.equipeId);
+  const isLeadBaseFria = (l: Lead) => l.baseFria === true;
   const isLeadReatribuido = (l: Lead) =>
     resolveLeadOrigemLiberacao(l)?.kind === "reatribuido" ||
     Boolean(l.roletaRedistribuido);
@@ -885,7 +1096,21 @@ function LeadsPage() {
     const scoped = canSeeRetrabalhoLead(user?.role)
       ? leads
       : leads.filter((l) => !isLeadRetrabalho(l));
-    if (!filtersActive) return scoped;
+    const ativosIds = new Set(scoped.map((l) => l.id));
+    const noPeriodo = (iso: string | null | undefined) => {
+      if (!periodoRecebimento) return true;
+      const dia = diaRecebimento(iso);
+      return dia >= periodoRecebimento.start && dia <= periodoRecebimento.end;
+    };
+    const pool: Lead[] = periodoRecebimento
+      ? [
+          ...scoped,
+          ...lostLeads.filter(
+            (l) => !ativosIds.has(l.id) && noPeriodo(l.createdAt),
+          ),
+        ]
+      : scoped;
+    if (!filtersActive) return pool;
     const q = debouncedSearch.toLowerCase();
     const qDigits = phoneDigits(debouncedSearch);
     const equipeMembros =
@@ -900,7 +1125,7 @@ function LeadsPage() {
       equipeFilter === "none"
         ? new Set(equipes.flatMap((e) => e.membros.map((m) => m.id)))
         : null;
-    return scoped.filter((l) => {
+    return pool.filter((l) => {
       if (q) {
         const hay = `${l.nome} ${l.email} ${l.telefone}`.toLowerCase();
         const phoneOk =
@@ -933,7 +1158,8 @@ function LeadsPage() {
       if (tipoRendaFilter !== "all" && (l.tipoRenda || "") !== tipoRendaFilter)
         return false;
       if (origemFilter !== "all" && l.origem !== origemFilter) return false;
-      if (!isCorretor && distribuicaoFilter === "chegaram" && !isLeadChegou(l))
+      if (periodoRecebimento && !noPeriodo(l.createdAt)) return false;
+      if (distribuicaoFilter === "chegaram" && !isLeadChegou(l))
         return false;
       if (
         !isCorretor &&
@@ -959,11 +1185,20 @@ function LeadsPage() {
         !isLeadCarteiraPropria(l, user?.id)
       )
         return false;
+      if (friosAtivos) {
+        if (distribuicaoFilter === "baseFria") {
+          if (!isLeadBaseFria(l)) return false;
+        } else if (isLeadBaseFria(l)) {
+          return false;
+        }
+      }
       if (paradosFilter && !isLeadParado(l)) return false;
       return true;
     });
   }, [
     leads,
+    lostLeads,
+    periodoRecebimento,
     filtersActive,
     debouncedSearch,
     stageFilter,
@@ -977,6 +1212,7 @@ function LeadsPage() {
     paradosFilter,
     isCorretor,
     isGerente,
+    friosAtivos,
     canFilterEquipe,
     user?.id,
     user?.role,
@@ -988,7 +1224,7 @@ function LeadsPage() {
         filteredLeads,
         sort,
         (l) => l.nome,
-        (l) => l.createdAt,
+        (l) => (l.origemBaseFria ? l.updatedAtIso ?? l.createdAt : l.createdAt),
       ),
     [filteredLeads, sort],
   );
@@ -1003,10 +1239,23 @@ function LeadsPage() {
       prioridadeFilter,
       tipoRendaFilter,
       origemFilter,
+      periodoRecebimento,
       distribuicaoFilter,
       paradosFilter,
       sort,
     ].join("|"),
+  );
+
+  const leadDoCorretorFiltro = (l: Lead) => {
+    if (isCorretor || corretorFilter === "all") return true;
+    if (corretorFilter === "__none__") return !l.corretorId && !l.equipeId;
+    if (corretorFilter === "__equipe_pool__") return !l.corretorId && Boolean(l.equipeId);
+    return l.corretorId === corretorFilter;
+  };
+
+  const leadsDoFiltroCorretor = useMemo(
+    () => leads.filter(leadDoCorretorFiltro),
+    [leads, isCorretor, corretorFilter],
   );
 
   const distribuicaoCounts = useMemo(() => {
@@ -1015,7 +1264,14 @@ function LeadsPage() {
     let distribuidos = 0;
     let reatribuidos = 0;
     let meus = 0;
-    for (const l of leads) {
+    let baseFria = 0;
+    let foraDaBase = 0;
+    for (const l of leadsDoFiltroCorretor) {
+      if (friosAtivos && isLeadBaseFria(l)) {
+        baseFria += 1;
+        continue;
+      }
+      foraDaBase += 1;
       if (isLeadRetrabalho(l)) retrabalho += 1;
       else if (isLeadChegou(l)) chegaram += 1;
       else if (isLeadDistribuido(l)) distribuidos += 1;
@@ -1028,29 +1284,43 @@ function LeadsPage() {
       distribuidos,
       reatribuidos,
       meus,
-      todos: leads.length,
+      baseFria,
+      todos: foraDaBase,
     };
-  }, [leads, user?.id, isGerente]);
+  }, [leadsDoFiltroCorretor, user?.id, isGerente, friosAtivos]);
+
+  const corretorEspecifico =
+    !isCorretor &&
+    corretorFilter !== "all" &&
+    corretorFilter !== "__none__" &&
+    corretorFilter !== "__equipe_pool__";
 
   const kpiCounts = useMemo(() => {
     let alta = 0;
     let novos = 0;
-    for (const l of leads) {
+    let aprovados = 0;
+    for (const l of leadsDoFiltroCorretor) {
+      if (friosAtivos && isLeadBaseFria(l)) continue;
       if (l.prioridade === "Alta") alta += 1;
       const stage = funnelStages.find((s) => s.id === l.stage);
       if (stage?.papel === "inicial" || l.stage === "novo") novos += 1;
+      if (stage?.papel === "aprovado") aprovados += 1;
     }
+    const perdas = lostLeads.filter(leadDoCorretorFiltro).length;
     return {
-      total: leads.length,
+      total: distribuicaoCounts.todos,
+      baseFria: distribuicaoCounts.baseFria,
       alta,
       novos,
+      aprovados,
+      perdas,
       chegaram: distribuicaoCounts.chegaram,
       retrabalho: distribuicaoCounts.retrabalho,
       distribuidos: distribuicaoCounts.distribuidos,
       reatribuidos: distribuicaoCounts.reatribuidos,
       meus: distribuicaoCounts.meus,
     };
-  }, [leads, funnelStages, distribuicaoCounts]);
+  }, [leadsDoFiltroCorretor, funnelStages, distribuicaoCounts, lostLeads, corretorFilter, isCorretor, friosAtivos]);
 
   /** Contagem de leads ativos por corretor (respeita demais filtros, ignora filtro de corretor). */
   const leadsAtivosPorCorretor = useMemo(() => {
@@ -1186,6 +1456,7 @@ function LeadsPage() {
     setEditingId(null);
     setPlatformLeadTab("empresa");
     setTenantLeadSection("contato");
+    void refreshCatalog({ silent: true });
     // Sem vínculo: lead fica no pool do admin para distribuição.
     setForm({
       ...emptyForm(),
@@ -1240,12 +1511,11 @@ function LeadsPage() {
   }
 
   function openLeadWhatsApp(telefone: string) {
-    const digits = phoneDigits(telefone);
-    if (digits.length < 10) {
+    const e164 = whatsAppDigits(telefone);
+    if (!e164) {
       toast.error("Este lead não tem telefone.");
       return;
     }
-    const e164 = digits.startsWith("55") ? digits : `55${digits}`;
     window.open(`https://wa.me/${e164}`, "_blank", "noopener,noreferrer");
   }
 
@@ -1277,12 +1547,14 @@ function LeadsPage() {
       toast.error("Informe um e-mail válido ou deixe em branco.");
       return;
     }
-    if (!isValidPhone(telefone)) {
-      toast.error(PHONE_INVALID_MESSAGE);
+    if (!isAcceptedLeadPhone(telefone)) {
+      toast.error(
+        "Informe um telefone com DDD, ex.: (81) 99999-9999, ou internacional com +, ex.: +351912345678.",
+      );
       return;
     }
     if (form.origem && !origemOptions.includes(form.origem)) {
-      toast.error("Selecione uma origem válida ou deixe em branco.");
+      toast.error("Selecione uma origem válida.");
       return;
     }
 
@@ -1308,7 +1580,8 @@ function LeadsPage() {
     const tags = [form.temperatura, ...otherTags];
     const emailFinal =
       email || `contato.${phoneDigits(telefone)}@sem-email.local`;
-    const origemFinal = form.origem.trim() || "Não informado";
+    const origemFinal =
+      form.origem.trim() || (formMode === "edit" ? "Não informado" : "");
 
     let equipeId: string | null | undefined;
     let corretorId: string | null | undefined;
@@ -1462,14 +1735,25 @@ function LeadsPage() {
   const selectedCount = selectedIds.size;
 
   function toggleSelectAll(checked: boolean) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      for (const id of allVisibleIds) {
-        if (checked) next.add(id);
-        else next.delete(id);
-      }
-      return next;
-    });
+    if (!checked) {
+      setSelectedIds(new Set());
+      return;
+    }
+    if (filteredLeads.length > allVisibleIds.length) {
+      setSelectScopeOpen(true);
+      return;
+    }
+    setSelectedIds(new Set(allVisibleIds));
+  }
+
+  function selectOnlyPage() {
+    setSelectedIds(new Set(allVisibleIds));
+    setSelectScopeOpen(false);
+  }
+
+  function selectEveryFiltered() {
+    setSelectedIds(new Set(filteredLeads.map((lead) => lead.id)));
+    setSelectScopeOpen(false);
   }
 
   function toggleSelectOne(id: string, checked: boolean) {
@@ -1479,6 +1763,55 @@ function LeadsPage() {
       else next.delete(id);
       return next;
     });
+  }
+
+  async function abrirEnvioFrios(ids: string[]) {
+    if (!friosAtivos || ids.length === 0 || enviandoFrios) return;
+    setEnviandoFrios(true);
+    try {
+      const conferencia = await conferirEnvioLeadsFrios(ids);
+      setFrioConferencia({
+        prontos: conferencia.prontos,
+        jaNoBolsao: conferencia.jaNoBolsao,
+      });
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível conferir o bolsão.",
+      );
+    } finally {
+      setEnviandoFrios(false);
+    }
+  }
+
+  async function confirmarEnvioFrios() {
+    const ids = frioConferencia?.prontos.map((lead) => lead.id) ?? [];
+    if (ids.length === 0 || enviandoFrios) return;
+    setEnviandoFrios(true);
+    try {
+      const result = await enviarLeadsFrios(ids);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      setFrioConferencia(null);
+      await refresh({ silent: true });
+      toast.success(
+        result.updated === 1
+          ? "1 lead enviado para o bolsão."
+          : `${result.updated} leads enviados para o bolsão.`,
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível enviar para leads frios.",
+      );
+    } finally {
+      setEnviandoFrios(false);
+    }
   }
 
   async function confirmDesvincular() {
@@ -1667,17 +2000,24 @@ function LeadsPage() {
       }
       let existing: ImportExistingIndex = { phones: {}, emails: {} };
       try {
-        existing = await checkImportDuplicates({
-          telefones: rows
-            .map((r) => r.telefone)
-            .filter((t) => t.trim())
-            .slice(0, 600),
-          emails: rows
-            .map((r) => r.email)
-            .filter((e) => e.trim())
-            .slice(0, 600),
-          tipo: "lead",
-        });
+        const telefones = rows.map((r) => r.telefone).filter((t) => t.trim());
+        const emails = rows.map((r) => r.email).filter((e) => e.trim());
+        const passos = Math.max(
+          Math.ceil(telefones.length / 500),
+          Math.ceil(emails.length / 500),
+          1,
+        );
+        for (let i = 0; i < passos; i += 1) {
+          const parte = await checkImportDuplicates({
+            telefones: telefones.slice(i * 500, (i + 1) * 500),
+            emails: emails.slice(i * 500, (i + 1) * 500),
+            tipo: "lead",
+          });
+          existing = {
+            phones: { ...existing.phones, ...parte.phones },
+            emails: { ...existing.emails, ...parte.emails },
+          };
+        }
       } catch {
         toast.message(
           "Não foi possível conferir duplicados agora. Os válidos ainda podem ser importados; a base bloqueia telefone/e-mail já cadastrado.",
@@ -1718,58 +2058,112 @@ function LeadsPage() {
       toast.error("Nenhum lead válido para importar.");
       return;
     }
-    const MAX_IMPORT = 600;
-    const batch = valid.slice(0, MAX_IMPORT);
-    if (valid.length > MAX_IMPORT) {
-      toast.message(
-        `A importação aceita no máximo ${MAX_IMPORT} registros por vez. Os demais não foram enviados.`,
-      );
-    }
+    const payload = valid.map((r) => {
+      const prospeccao = compactProspeccao(r.prospeccao);
+      return {
+        nome: r.nome,
+        telefone: r.telefone,
+        email: emailDeImportacao(r.email),
+        origem: r.origem || origemOptions[0] || "Importação",
+        interesse: r.interesse,
+        cidade: r.cidade || undefined,
+        bairro: r.bairro || undefined,
+        prioridade: r.prioridade,
+        renda: r.renda,
+        tipoRenda: r.tipoRenda || undefined,
+        estadoCivil: r.estadoCivil || undefined,
+        ...(prospeccao ? { prospeccao } : {}),
+      };
+    });
+    const lotes = fatiarImportacao(payload);
     setImportSaving(true);
+    setImportProgresso({ enviados: 0, total: payload.length });
+    let created = 0;
+    let failed = 0;
+    const errors: Array<{ nome: string; message: string }> = [];
     try {
-      const result = await importLeads(
-        batch.map((r) => {
-          const prospeccao = compactProspeccao(r.prospeccao);
-          return {
-          nome: r.nome,
-          telefone: r.telefone,
-          email: r.email || undefined,
-          origem: r.origem || origemOptions[0] || "Importação",
-          interesse: r.interesse,
-          cidade: r.cidade || undefined,
-          bairro: r.bairro || undefined,
-          prioridade: r.prioridade,
-          renda: r.renda,
-            ...(prospeccao ? { prospeccao } : {}),
-          };
-        }),
-      );
+      for (const lote of lotes) {
+        let result;
+        try {
+          result = await importLeads(lote);
+        } catch (err) {
+          if (
+            err instanceof ApiError &&
+            /e-mail válido/i.test(err.message)
+          ) {
+            try {
+              result = await importLeads(
+                lote.map((item) => ({ ...item, email: undefined })),
+              );
+            } catch (retryErr) {
+              failed += lote.length;
+              errors.push({
+                nome: "Lote",
+                message:
+                  retryErr instanceof ApiError
+                    ? retryErr.message
+                    : "Não foi possível importar este lote.",
+              });
+              setImportProgresso((atual) => ({
+                enviados: (atual?.enviados ?? 0) + lote.length,
+                total: payload.length,
+              }));
+              continue;
+            }
+          } else {
+            failed += lote.length;
+            errors.push({
+              nome: "Lote",
+              message:
+                err instanceof ApiError
+                  ? err.message
+                  : "Não foi possível importar este lote.",
+            });
+            setImportProgresso((atual) => ({
+              enviados: (atual?.enviados ?? 0) + lote.length,
+              total: payload.length,
+            }));
+            continue;
+          }
+        }
+        created += result.created;
+        failed += result.failed;
+        errors.push(...result.errors);
+        setImportProgresso((atual) => ({
+          enviados: (atual?.enviados ?? 0) + lote.length,
+          total: payload.length,
+        }));
+      }
       setImportOpen(false);
       setImportRows([]);
       setImportEditingInvalids(false);
       await refresh({ silent: true });
       await refreshCatalog({ silent: true });
-      if (result.failed > 0) {
-        const sample = result.errors
+      if (failed > 0) {
+        const sample = errors
           .slice(0, 3)
           .map((e) => `${e.nome}: ${e.message}`)
           .join(" · ");
         toast.error(
-          `${result.created} importado(s), ${result.failed} com erro.${
+          `${created} importado(s), ${failed} com erro.${
             sample ? ` ${sample}` : ""
           }`,
         );
       } else {
-        toast.success(`${result.created} lead(s) importado(s).`);
+        toast.success(`${created} lead(s) importado(s).`);
       }
     } catch (err) {
+      if (created > 0) {
+        await refresh({ silent: true });
+      }
       toast.error(
         err instanceof ApiError
-          ? err.message
+          ? `${err.message} ${created} lead(s) já tinham sido importados.`
           : "Não foi possível importar os leads.",
       );
     } finally {
       setImportSaving(false);
+      setImportProgresso(null);
     }
   }
 
@@ -1782,15 +2176,15 @@ function LeadsPage() {
         description={
           loading
             ? "Carregando leads..."
-            : filteredLeads.length === leads.length && !filtersActive
+            : filteredLeads.length === distribuicaoCounts.todos && !filtersActive
               ? isCorretor
-                ? `${leads.length} leads atribuídos a você`
+                ? `${distribuicaoCounts.todos} leads atribuídos a você`
                 : isGerente
-                  ? `${leads.length} leads (equipe + pool do admin)`
+                  ? `${distribuicaoCounts.todos} leads (equipe + pool do admin)`
                   : isPlatformAdmin
-                    ? `${leads.length} empresas no funil`
-                    : `${leads.length} leads de toda a equipe no funil`
-              : `${filteredLeads.length} de ${leads.length} leads`
+                    ? `${distribuicaoCounts.todos} empresas no funil`
+                    : `${distribuicaoCounts.todos} leads de toda a equipe no funil`
+              : `${filteredLeads.length} de ${distribuicaoCounts.todos + distribuicaoCounts.baseFria} leads`
         }
         actions={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -1877,6 +2271,19 @@ function LeadsPage() {
               </DropdownMenu>
               ) : null}
             </div>
+            {isPlatformAdmin ? (
+              <Button
+                size="sm"
+                asChild
+                variant="outline"
+                className={cn(LEADS_SECONDARY_BTN, "shrink-0")}
+              >
+                <Link to="/tenants" search={{ novo: true }}>
+                  <Plus className="mr-1.5 size-3.5" />
+                  Novo cliente
+                </Link>
+              </Button>
+            ) : null}
             <Button
               size="sm"
               onClick={openCreate}
@@ -1884,7 +2291,7 @@ function LeadsPage() {
               data-guia="leads-novo"
             >
               <Plus className="mr-1.5 size-3.5" />
-              Novo lead
+              {isPlatformAdmin ? "Nova empresa" : "Novo lead"}
             </Button>
           </div>
         }
@@ -1906,6 +2313,22 @@ function LeadsPage() {
               Distribuir
             </Button>
           ) : null}
+          {friosAtivos ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={enviandoFrios}
+              onClick={() => void abrirEnvioFrios([...selectedIds])}
+              className={LEADS_SECONDARY_BTN}
+            >
+              {enviandoFrios ? (
+                <Loader2 className="mr-1 size-3.5 animate-spin" />
+              ) : (
+                <Snowflake className="mr-1.5 size-3.5 text-[#079ED4]" />
+              )}
+              Lead frio
+            </Button>
+          ) : null}
           {canDistribuir ? (
             <Button
               variant="outline"
@@ -1922,7 +2345,7 @@ function LeadsPage() {
               Desvincular
             </Button>
           ) : null}
-          {canDeleteLeads ? (
+          {isAdmin || isGerente || canDeleteLeads ? (
             <Button
               variant="outline"
               size="sm"
@@ -2087,7 +2510,7 @@ function LeadsPage() {
                         autoComplete="tel"
                         value={form.telefone}
                         onChange={(e) =>
-                          setField("telefone", formatPhone(e.target.value))
+                          setField("telefone", formatLeadPhone(e.target.value))
                         }
                         placeholder={PHONE_PLACEHOLDER}
                         className="h-10 bg-background"
@@ -2447,7 +2870,7 @@ function LeadsPage() {
                         <SelectTrigger className="h-10 bg-background">
                           <SelectValue placeholder="Selecione a origem" />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="z-80 max-h-72">
                           <SelectItem value="__none__">Sem origem</SelectItem>
                           {origemOptions.map((o) => (
                             <SelectItem key={o} value={o}>
@@ -2615,7 +3038,7 @@ function LeadsPage() {
                     autoComplete="tel"
                     value={form.telefone}
                     onChange={(e) =>
-                      setField("telefone", formatPhone(e.target.value))
+                      setField("telefone", formatLeadPhone(e.target.value))
                     }
                     placeholder={PHONE_PLACEHOLDER}
                     className="h-11 rounded-xl bg-background pl-10 pr-10"
@@ -2654,7 +3077,7 @@ function LeadsPage() {
                     <SelectTrigger className="h-10 bg-background">
                       <SelectValue placeholder="Selecione a origem" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="z-80 max-h-72">
                       <SelectItem value="__none__">Sem origem</SelectItem>
                       {origemOptions.map((o) => (
                         <SelectItem key={o} value={o}>
@@ -2756,7 +3179,7 @@ function LeadsPage() {
                   className="h-11 rounded-xl bg-background"
                 />
               </div>
-              <div className="flex items-start gap-2 rounded-xl border border-sky-100 bg-gradient-to-r from-sky-50 to-primary/5 px-3 py-2.5 text-sm text-sky-950 dark:border-[#2E90FA]/30 dark:from-[#13283a] dark:to-[#141a22] dark:text-[#BAE6FD]">
+              <div className="flex items-start gap-2 rounded-xl border border-sky-100 bg-linear-to-r from-sky-50 to-primary/5 px-3 py-2.5 text-sm text-sky-950 dark:border-[#2E90FA]/30 dark:from-[#13283a] dark:to-[#141a22] dark:text-[#BAE6FD]">
                 <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
                 <p>
                   Dica: você pode pular esta etapa e continuar depois. Mas quanto mais completo, melhor o atendimento!
@@ -2853,6 +3276,12 @@ function LeadsPage() {
                         {opt}
                       </SelectItem>
                     ))}
+                    {form.tipoRenda &&
+                    !TIPO_RENDA_OPTIONS.includes(
+                      form.tipoRenda as (typeof TIPO_RENDA_OPTIONS)[number],
+                    ) ? (
+                      <SelectItem value={form.tipoRenda}>{form.tipoRenda}</SelectItem>
+                    ) : null}
                   </SelectContent>
                 </Select>
               </div>
@@ -2879,6 +3308,18 @@ function LeadsPage() {
                     <SelectItem value="Divorciado">Divorciado</SelectItem>
                     <SelectItem value="Viúvo">Viúvo</SelectItem>
                     <SelectItem value="União estável">União estável</SelectItem>
+                    {form.estadoCivil &&
+                    ![
+                      "Solteiro",
+                      "Casado",
+                      "Divorciado",
+                      "Viúvo",
+                      "União estável",
+                    ].includes(form.estadoCivil) ? (
+                      <SelectItem value={form.estadoCivil}>
+                        {form.estadoCivil}
+                      </SelectItem>
+                    ) : null}
                   </SelectContent>
                 </Select>
               </div>
@@ -3192,6 +3633,16 @@ function LeadsPage() {
                     openEdit(lead);
                   },
                 },
+                {
+                  label: "Dar perda",
+                  icon: Trash2,
+                  destructive: true,
+                  onClick: () => {
+                    const lead = detailLead;
+                    setDetailLead(null);
+                    setDeleteLead(lead);
+                  },
+                },
               ]
             : undefined
         }
@@ -3279,6 +3730,95 @@ function LeadsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog
+        open={Boolean(frioConferencia)}
+        onOpenChange={(open) => {
+          if (!open && !enviandoFrios) setFrioConferencia(null);
+        }}
+      >
+        <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col">
+          <DialogHeader>
+            <DialogTitle>Confirmar envio para o bolsão</DialogTitle>
+            <DialogDescription>
+              {frioConferencia
+                ? `${frioConferencia.prontos.length} entram na base fria. ${frioConferencia.jaNoBolsao.length} já estão no bolsão e não serão copiados.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
+                <tr className="border-b text-left text-muted-foreground">
+                  <th className="p-2 font-medium">Nome</th>
+                  <th className="p-2 font-medium">Telefone</th>
+                  <th className="p-2 font-medium">Cidade</th>
+                  <th className="p-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {frioConferencia?.prontos.map((lead) => (
+                  <tr key={lead.id} className="border-b last:border-0">
+                    <td className="p-2">{lead.nome}</td>
+                    <td className="p-2 tabular-nums">{lead.telefone}</td>
+                    <td className="p-2">{lead.cidade || "—"}</td>
+                    <td className="p-2 text-[#05749E]">Entra no bolsão</td>
+                  </tr>
+                ))}
+                {frioConferencia?.jaNoBolsao.map((lead) => (
+                  <tr key={lead.id} className="border-b bg-amber-50/80 last:border-0">
+                    <td className="p-2">{lead.nome}</td>
+                    <td className="p-2 tabular-nums">{lead.telefone}</td>
+                    <td className="p-2">{lead.cidade || "—"}</td>
+                    <td className="p-2 text-amber-800">
+                      Já está no bolsão{lead.existente ? ` (${lead.existente})` : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setFrioConferencia(null)}
+              disabled={enviandoFrios}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={enviandoFrios || (frioConferencia?.prontos.length ?? 0) === 0}
+              onClick={() => void confirmarEnvioFrios()}
+            >
+              {enviandoFrios ? <Loader2 className="mr-1 size-4 animate-spin" /> : null}
+              Enviar {frioConferencia?.prontos.length ?? 0}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={selectScopeOpen} onOpenChange={setSelectScopeOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>O que deseja selecionar?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta página tem {allVisibleIds.length} leads. O filtro atual tem{" "}
+              {filteredLeads.length.toLocaleString("pt-BR")}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <Button type="button" variant="outline" onClick={selectOnlyPage}>
+              Só esta página
+            </Button>
+            <AlertDialogAction type="button" onClick={selectEveryFiltered}>
+              Todos os {filteredLeads.length.toLocaleString("pt-BR")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={!!deleteLead}
@@ -3475,16 +4015,101 @@ function LeadsPage() {
         </AlertDialogContent>
       </AlertDialog>
 
+      {showTeamColumns && periodoRecebimento ? (
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <LeadKpi
+            label="Leads recebidos"
+            value={indicadores.recebidos}
+            icon={Inbox}
+            tone="teal"
+            onClick={() => {}}
+          />
+          <LeadKpi
+            label="Leads distribuídos"
+            value={indicadores.distribuidos}
+            icon={UserCheck}
+            tone="emerald"
+            onClick={() => {}}
+          />
+          <LeadKpi
+            label="Leads em perda"
+            value={indicadores.perdas}
+            icon={UserX}
+            tone="rose"
+            onClick={() => {}}
+          />
+        </div>
+      ) : null}
+
       <div
         className={cn(
-          "mb-4 grid grid-cols-2 items-start gap-3",
-          isPlatformAdmin
-            ? "lg:grid-cols-2"
-            : isGerente
-              ? "xl:grid-cols-7"
-              : "xl:grid-cols-6",
+          "mb-4 grid grid-cols-2 gap-3",
+          corretorEspecifico
+            ? "sm:grid-cols-2 lg:grid-cols-4"
+            : isPlatformAdmin
+              ? "lg:grid-cols-2"
+              : "sm:grid-cols-4",
         )}
       >
+        {corretorEspecifico ? (
+          <>
+            <LeadKpi
+              label="Total de leads"
+              value={kpiCounts.total}
+              icon={Users}
+              tone="blue"
+              active
+              onClick={() => {
+                setDistribuicaoFilter("all");
+                setPrioridadeFilter("all");
+                setStageFilter("all");
+                setParadosFilter(false);
+              }}
+            />
+            <LeadKpi
+              label="Leads em perda"
+              value={kpiCounts.perdas}
+              icon={UserX}
+              tone="rose"
+              onClick={() => {}}
+            />
+            <LeadKpi
+              label="Reatribuídos"
+              value={kpiCounts.reatribuidos}
+              icon={UserRoundCog}
+              tone="blue-4"
+              active={distribuicaoFilter === "reatribuidos"}
+              onClick={() => {
+                setDistribuicaoFilter(
+                  distribuicaoFilter === "reatribuidos" ? "all" : "reatribuidos",
+                );
+                setPrioridadeFilter("all");
+                setStageFilter("all");
+                setParadosFilter(false);
+              }}
+            />
+            <LeadKpi
+              label="Aprovados no funil"
+              value={kpiCounts.aprovados}
+              icon={BadgeCheck}
+              tone="emerald"
+              active={
+                funnelStages.find((s) => s.id === stageFilter)?.papel === "aprovado"
+              }
+              onClick={() => {
+                const aprovado =
+                  funnelStages.find((s) => s.papel === "aprovado")?.id ?? null;
+                setDistribuicaoFilter("all");
+                setPrioridadeFilter("all");
+                setParadosFilter(false);
+                setStageFilter(
+                  aprovado && stageFilter === aprovado ? "all" : (aprovado ?? "all"),
+                );
+              }}
+            />
+          </>
+        ) : (
+        <>
         <LeadKpi
           label="Total de leads"
           value={kpiCounts.total}
@@ -3504,7 +4129,7 @@ function LeadsPage() {
             void navigate({ to: "/leads", search: {}, replace: true });
           }}
         />
-        {showTeamColumns ? (
+        {showTeamColumns || isCorretor ? (
           <>
             <LeadKpi
               label="Chegaram"
@@ -3524,6 +4149,8 @@ function LeadsPage() {
                 });
               }}
             />
+            {showTeamColumns ? (
+            <>
             <LeadKpi
               label="Retrabalho"
               value={kpiCounts.retrabalho}
@@ -3595,6 +4222,8 @@ function LeadsPage() {
                 }}
               />
             ) : null}
+            </>
+            ) : null}
           </>
         ) : (
           <LeadKpi
@@ -3614,6 +4243,26 @@ function LeadsPage() {
             }}
           />
         )}
+        {friosAtivos ? (
+          <LeadKpi
+            label="Base fria"
+            value={kpiCounts.baseFria}
+            icon={Snowflake}
+            tone="blue"
+            active={distribuicaoFilter === "baseFria"}
+            onClick={() => {
+              setDistribuicaoFilter("baseFria");
+              setPrioridadeFilter("all");
+              setStageFilter("all");
+              setParadosFilter(false);
+              void navigate({
+                to: "/leads",
+                search: { distribuicao: "baseFria" },
+                replace: true,
+              });
+            }}
+          />
+        ) : null}
         <LeadKpi
           label="Prioridade alta"
           value={kpiCounts.alta}
@@ -3624,23 +4273,12 @@ function LeadsPage() {
             setPrioridadeFilter(prioridadeFilter === "Alta" ? "all" : "Alta")
           }
         />
-        {isCorretor ? (
-          <LeadKpi
-            label="Em atendimento"
-            value={Math.max(0, kpiCounts.total - kpiCounts.novos)}
-            icon={UserCheck}
-            tone="orange"
-            onClick={() => {
-              setStageFilter("all");
-              setPrioridadeFilter("all");
-              setDistribuicaoFilter("all");
-            }}
-          />
-        ) : null}
+        </>
+        )}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
+        <div className="relative min-w-55 flex-1">
           <Search className={FILTER_SEARCH_ICON} />
           <Input
             placeholder="Buscar por nome, email, telefone..."
@@ -3663,6 +4301,7 @@ function LeadsPage() {
               prioridadeFilter !== "all",
               tipoRendaFilter !== "all",
               origemFilter !== "all",
+              Boolean(periodoRecebimento),
             ].filter(Boolean).length
           }
           onClear={() => {
@@ -3672,6 +4311,11 @@ function LeadsPage() {
             setPrioridadeFilter("all");
             setTipoRendaFilter("all");
             setOrigemFilter("all");
+            setPeriodoModo("");
+            setPeriodoDia("");
+            setPeriodoMes("");
+            setPeriodoInicio("");
+            setPeriodoFim("");
           }}
         >
               <div className="space-y-1.5">
@@ -3771,6 +4415,77 @@ function LeadsPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label className="flex items-center gap-1.5 text-xs font-medium text-[#5C6B76]">
+                  <CalendarDays className="size-3.5 text-[#079ED4]" />
+                  Recebidos no período
+                </Label>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      ["", "Qualquer data"],
+                      ["hoje", "Hoje"],
+                      ["dia", "Dia"],
+                      ["semana", "Semana"],
+                      ["mes", "Mês"],
+                      ["personalizado", "Personalizado"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id || "all"}
+                      type="button"
+                      onClick={() => setPeriodoModo(id)}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs",
+                        periodoModo === id
+                          ? "border-[#079ED4] bg-[#079ED4]/10 text-[#0678A8]"
+                          : "border-border text-muted-foreground",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {periodoModo === "dia" ? (
+                  <Input
+                    type="date"
+                    className={FILTRO_CAMPO}
+                    value={periodoDia}
+                    onChange={(e) => setPeriodoDia(e.target.value)}
+                  />
+                ) : null}
+                {periodoModo === "mes" ? (
+                  <Input
+                    type="month"
+                    className={FILTRO_CAMPO}
+                    value={periodoMes}
+                    onChange={(e) => setPeriodoMes(e.target.value)}
+                  />
+                ) : null}
+                {periodoModo === "personalizado" ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      type="date"
+                      className={FILTRO_CAMPO}
+                      value={periodoInicio}
+                      aria-label="Início do período"
+                      onChange={(e) => setPeriodoInicio(e.target.value)}
+                    />
+                    <Input
+                      type="date"
+                      className={FILTRO_CAMPO}
+                      value={periodoFim}
+                      aria-label="Fim do período"
+                      onChange={(e) => setPeriodoFim(e.target.value)}
+                    />
+                  </div>
+                ) : null}
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {periodoModo === "semana"
+                    ? "A semana vai de segunda a domingo a partir do dia escolhido. Inclui ativos e perdas."
+                    : "Leads que chegaram no período, inclusive os que já foram marcados como perda."}
+                </p>
+              </div>
               <div className="space-y-1.5">
                 <Label className="flex items-center gap-1.5 text-xs font-medium text-[#5C6B76]">
                   <Globe className="size-3.5 text-[#079ED4]" />
@@ -3782,7 +4497,7 @@ function LeadsPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Todas as origens</SelectItem>
-                    {origemOptions.map((o) => (
+                    {origensFiltro.map((o) => (
                       <SelectItem key={o} value={o}>{o}</SelectItem>
                     ))}
                   </SelectContent>
@@ -3826,6 +4541,16 @@ function LeadsPage() {
                   count: distribuicaoCounts.reatribuidos,
                   icon: UserRoundCog,
                 },
+                ...(friosAtivos
+                  ? [
+                      {
+                        id: "baseFria" as const,
+                        label: "Base fria",
+                        count: distribuicaoCounts.baseFria,
+                        icon: Snowflake,
+                      },
+                    ]
+                  : []),
                 ...(isGerente
                   ? [
                       {
@@ -3891,10 +4616,7 @@ function LeadsPage() {
       <Card className={cn("min-w-0", TABLE_SHELL)}>
         <Table
           containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
-          className={cn(
-            "w-full min-w-[52rem] table-fixed text-[11px] leading-tight [&_th]:h-8 [&_th]:py-1 [&_th]:text-left [&_th]:whitespace-nowrap [&_td]:py-1.5 [&_td]:text-left [&_td]:align-middle",
-            TABLE_LUX,
-          )}
+          className={cn("w-full min-w-208 table-fixed", TABLE_LUX)}
         >
           <TableHeader>
             <TableRow>
@@ -3922,6 +4644,7 @@ function LeadsPage() {
                   <TableHead className="w-[8%]">Município</TableHead>
                 </>
               ) : null}
+              <TableHead className="w-32">Origem</TableHead>
               <TableHead className="w-19">Prioridade</TableHead>
               <TableHead className="w-28">Atualizado</TableHead>
               <TableHead className="sticky right-0 z-20 w-16 text-right">
@@ -3958,10 +4681,6 @@ function LeadsPage() {
                   color: DEFAULT_CATALOG_COLOR,
                   papel: null,
                 };
-                const isNovoStage =
-                  stage.papel === "inicial" ||
-                  stage.id === "novo" ||
-                  l.stage === "novo";
                 return (
                   <TableRow
                     key={l.id}
@@ -4012,11 +4731,47 @@ function LeadsPage() {
                                 <MeuLeadBadge />
                               )}
                             <LeadOrigemLiberacaoBadge lead={l} />
+                            {l.origemBaseFria ? (
+                              <Badge className="h-5 rounded-full bg-sky-100 px-1.5 text-[10px] text-sky-800 hover:bg-sky-100">
+                                Base fria
+                              </Badge>
+                            ) : null}
+                            {lostLeads.some((lost) => lost.id === l.id) ? (
+                              <Badge className="h-5 rounded-full bg-rose-100 px-1.5 text-[10px] text-rose-700 hover:bg-rose-100">
+                                Perdido
+                              </Badge>
+                            ) : null}
                             {l.roletaRedistribuido ? <LeadRoletaBadge /> : null}
+                          </div>
+                          <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                            <LeadCadastroOrigemBadge origem={l.cadastroOrigem} compact />
                           </div>
                           <div className="truncate text-[10px] text-muted-foreground">
                             {l.telefone}
                           </div>
+                          {l.origemBaseFria && l.corretorId === user?.id ? (
+                            <button
+                              type="button"
+                              className="mt-1 text-[10px] font-medium text-sky-700 hover:underline"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void devolverLeadFrio(l.id)
+                                  .then(async () => {
+                                    toast.success("Lead devolvido à base fria, com os dados atuais.");
+                                    await refresh();
+                                  })
+                                  .catch((err: unknown) => {
+                                    toast.error(
+                                      err instanceof ApiError
+                                        ? err.message
+                                        : "Não foi possível devolver o lead.",
+                                    );
+                                  });
+                              }}
+                            >
+                              Devolver à base fria
+                            </button>
+                          ) : null}
                         </div>
                       </div>
                     </TableCell>
@@ -4030,15 +4785,10 @@ function LeadsPage() {
                     <TableCell>
                       <Badge
                         className={cn(
-                          catalogColorBadgeClass(stage.color),
-                          "!h-6 !w-auto max-w-[9rem] justify-center rounded-full px-2.5",
-                          isNovoStage && "badge-novo-glow",
+                          funnelStageHeaderClass(stage.color),
+                          "h-6! w-auto! max-w-36 justify-center rounded-full border-transparent px-2.5 text-white shadow-none hover:brightness-110",
                         )}
-                        style={
-                          isNovoStage
-                            ? undefined
-                            : catalogColorBadgeStyle(stage.color)
-                        }
+                        style={funnelStageHeaderStyle(stage.color)}
                         title={stage.name}
                       >
                         {stage.name}
@@ -4069,11 +4819,25 @@ function LeadsPage() {
                         </TableCell>
                       </>
                     ) : null}
+                    <TableCell className="truncate" title={l.origem || undefined}>
+                      {l.origem ? (
+                        <span
+                          className={cn(
+                            "inline-flex max-w-36 items-center rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                            origemChipClass(l.origem),
+                          )}
+                        >
+                          <span className="truncate">{l.origem}</span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell className="truncate">
                       <Badge
                         className={cn(
                           prioridadeBadgeClass(l.prioridade),
-                          "!h-6 !w-auto max-w-[9rem] justify-center rounded-full px-2.5",
+                          "h-6! w-auto! max-w-36 justify-center rounded-full px-2.5",
                         )}
                       >
                         {l.prioridade}
@@ -4157,6 +4921,15 @@ function LeadsPage() {
                               >
                                 <UserRoundPlus className="mr-2 h-4 w-4" />
                                 Tornar cliente
+                              </DropdownMenuItem>
+                            ) : null}
+                            {friosAtivos && l.tipo === "lead" && !isPlatformAdmin ? (
+                              <DropdownMenuItem
+                                disabled={enviandoFrios}
+                                onClick={() => void abrirEnvioFrios([l.id])}
+                              >
+                                <Snowflake className="mr-2 h-4 w-4 text-[#079ED4]" />
+                                Enviar para lead frio
                               </DropdownMenuItem>
                             ) : null}
                             <DropdownMenuItem
@@ -4285,8 +5058,11 @@ function LeadsPage() {
                         <th className="px-3 py-2 font-medium">Nome</th>
                         <th className="px-3 py-2 font-medium">Telefone</th>
                         <th className="px-3 py-2 font-medium">Email</th>
-                        <th className="px-3 py-2 font-medium">Localidade</th>
                         <th className="px-3 py-2 font-medium">Origem</th>
+                        <th className="px-3 py-2 font-medium">Região</th>
+                        <th className="px-3 py-2 font-medium">Regime de Trabalho</th>
+                        <th className="px-3 py-2 font-medium">Estado Civil</th>
+                        <th className="px-3 py-2 font-medium">Renda Bruta</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -4294,8 +5070,11 @@ function LeadsPage() {
                         <td className="px-3 py-2.5">Maria Silva</td>
                         <td className="px-3 py-2.5 tabular-nums">(81) 98888-7777</td>
                         <td className="px-3 py-2.5">maria@email.com</td>
-                        <td className="px-3 py-2.5">Recife</td>
                         <td className="px-3 py-2.5">WhatsApp</td>
+                        <td className="px-3 py-2.5">Recife</td>
+                        <td className="px-3 py-2.5">CLT</td>
+                        <td className="px-3 py-2.5">Casado</td>
+                        <td className="px-3 py-2.5 tabular-nums">5000</td>
                       </tr>
                     </tbody>
                   </table>
@@ -4327,7 +5106,7 @@ function LeadsPage() {
                   <span>
                     {isPlatformAdmin
                       ? "Endereço, redes, fit, produto e fonte são opcionais e entram na ficha de prospecção."
-                      : "Email, localidade de interesse e origem são opcionais."}
+                      : "Email, origem, região, regime de trabalho, estado civil e renda bruta são opcionais."}
                   </span>
                 </li>
                 <li className="flex gap-2">
@@ -4398,7 +5177,7 @@ function LeadsPage() {
               {importFileName ? `Arquivo: ${importFileName}. ` : ""}
               {isPlatformAdmin
                 ? "Lê a aba de leads da planilha de prospecção (Empresa, telefone, município, produto, fit e demais campos)."
-                : "Formato: Nome, Telefone, Email, Localidade de interesse e Origem."}
+                : "Formato: Nome, Telefone, Email, Origem, Região, Regime de Trabalho, Estado Civil e Renda Bruta."}
             </DialogDescription>
           </DialogHeader>
           {(() => {
@@ -4446,7 +5225,7 @@ function LeadsPage() {
                 )}
                 <div className="min-h-0 flex-1 overflow-auto rounded-md border">
                   <table className="w-full text-sm">
-                    <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+                    <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
                       <tr className="border-b text-left text-muted-foreground">
                         <th className="p-2 font-medium">#</th>
                         <th className="p-2 font-medium">
@@ -4457,7 +5236,7 @@ function LeadsPage() {
                           <th className="p-2 font-medium">Email</th>
                         )}
                         <th className="p-2 font-medium">
-                          {isPlatformAdmin ? "Município" : "Localidade"}
+                          {isPlatformAdmin ? "Município" : "Região"}
                         </th>
                         {isPlatformAdmin ? (
                           <>
@@ -4466,6 +5245,13 @@ function LeadsPage() {
                           </>
                         ) : (
                           <th className="p-2 font-medium">Origem</th>
+                        )}
+                        {isPlatformAdmin ? null : (
+                          <>
+                            <th className="p-2 font-medium">Regime</th>
+                            <th className="p-2 font-medium">Estado civil</th>
+                            <th className="p-2 font-medium">Renda bruta</th>
+                          </>
                         )}
                         <th className="p-2 font-medium">Status</th>
                       </tr>
@@ -4574,6 +5360,15 @@ function LeadsPage() {
                                 )}
                               </td>
                             )}
+                            {isPlatformAdmin ? null : (
+                              <>
+                                <td className="p-2">{row.tipoRenda || "—"}</td>
+                                <td className="p-2">{row.estadoCivil || "—"}</td>
+                                <td className="p-2 tabular-nums">
+                                  {row.renda != null ? row.renda : "—"}
+                                </td>
+                              </>
+                            )}
                             <td className="p-2">
                               {row.error ? (
                                 <span className="text-xs text-destructive">
@@ -4626,9 +5421,11 @@ function LeadsPage() {
                     {importSaving && (
                       <Loader2 className="mr-1 h-4 w-4 animate-spin" />
                     )}
-                    {invalidRows.length > 0
-                      ? `Ignorar inválidos e importar ${validCount}`
-                      : `Importar ${validCount}`}
+                    {importSaving && importProgresso
+                      ? `Importando ${importProgresso.enviados} de ${importProgresso.total}`
+                      : invalidRows.length > 0
+                        ? `Ignorar inválidos e importar ${validCount}`
+                        : `Importar ${validCount}`}
                   </Button>
                 </DialogFooter>
               </>

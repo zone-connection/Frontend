@@ -8,6 +8,7 @@ import {
 } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -18,6 +19,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
   FormDialogActions,
   FormDialogBody,
   FormDialogShell,
@@ -27,9 +33,9 @@ import {
   MetaDeleteDialog,
   MetasGestorBoard,
   MetasPorOrigem,
-  MetasResumo,
   MetaTipoPicker,
 } from "@/components/metas-board";
+import { MetasDesempenho } from "@/components/metas-desempenho";
 import { getSession } from "@/lib/auth";
 import { isCorretorLike } from "@/lib/permissions";
 import { ApiError } from "@/lib/api";
@@ -60,18 +66,13 @@ import {
 import { cn } from "@/lib/utils";
 import { SOFT_BTN } from "@/lib/soft-btn";
 import {
-  FILTER_BAR_SURFACE,
   FILTER_CONTROL,
-  FILTER_VISTA_BTN,
-  FILTER_VISTA_BTN_ACTIVE,
-  FILTER_VISTA_WRAP,
 } from "@/lib/filter-bar";
 import { useMetasVista } from "@/lib/metas-nav-prefs";
 import {
   CalendarDays,
-  LayoutGrid,
-  LayoutList,
   Loader2,
+  SlidersHorizontal,
   Plus,
   Target,
   UserRound,
@@ -116,9 +117,14 @@ function Page() {
     tipo: "vendas" as MetaTipo,
     periodo: "mensal" as MetaPeriodo,
     valor: "",
+    recorrente: false,
+    aplicar: "proximos" as "proximos" | "gerados",
   });
   const [tab, setTab] = useState<MetasTab>("todas");
   const [filterTipo, setFilterTipo] = useState("__all__");
+  const [filterEscopo, setFilterEscopo] = useState("__all__");
+  const [filterUsuario, setFilterUsuario] = useState("__all__");
+  const [filterEquipe, setFilterEquipe] = useState("__all__");
   const [filterPeriodo, setFilterPeriodo] = useState("__all__");
   const [filterCiclo, setFilterCiclo] = useState("atual");
   const [vista, setVista] = useMetasVista();
@@ -248,6 +254,15 @@ function Page() {
   const filteredMetas = useMemo(() => {
     return metas.filter((meta) => {
       if (filterTipo !== "__all__" && meta.tipo !== filterTipo) return false;
+      if (filterEscopo !== "__all__" && meta.escopo !== filterEscopo) return false;
+      if (filterUsuario !== "__all__") {
+        const pessoa = meta.corretorId ?? meta.gerenteId;
+        if (pessoa !== filterUsuario) return false;
+      }
+      if (filterEquipe !== "__all__") {
+        const equipeId = meta.corretor?.equipe?.id ?? meta.gerente?.equipeGerenciada?.id;
+        if (equipeId !== filterEquipe) return false;
+      }
       if (filterPeriodo !== "__all__" && meta.periodo !== filterPeriodo) {
         return false;
       }
@@ -265,7 +280,7 @@ function Page() {
       if (tab === "corretor") return meta.escopo === "corretor";
       return true;
     });
-  }, [filterCiclo, filterPeriodo, filterTipo, isGestor, metas, tab]);
+  }, [filterCiclo, filterEquipe, filterEscopo, filterPeriodo, filterTipo, filterUsuario, isGestor, metas, tab]);
 
   const filteredImobiliaria = useMemo(
     () => filteredMetas.filter((meta) => meta.escopo === "imobiliaria"),
@@ -344,6 +359,8 @@ function Page() {
       tipo: "vendas",
       periodo: "mensal",
       valor: "",
+      recorrente: false,
+      aplicar: "proximos",
     });
     setOpen(true);
   }
@@ -357,6 +374,8 @@ function Page() {
       titulo: meta.titulo?.trim() || META_TIPO_LABEL[meta.tipo],
       tipo: meta.tipo,
       periodo: meta.periodo,
+      recorrente: Boolean(meta.recorrente),
+      aplicar: "proximos",
       valor:
         meta.tipo === "vgv"
           ? formatMoneyInput(meta.valor)
@@ -376,7 +395,11 @@ function Page() {
       form.tipo === "vgv"
         ? parseOptionalMoneyInput(form.valor)
         : Number(form.valor.replace(/\D/g, ""));
-    if (valor == null || !Number.isFinite(valor) || valor < 1) {
+    if (
+      valor == null ||
+      !Number.isFinite(valor) ||
+      (form.tipo === "vgv" ? valor <= 0 : valor < 1)
+    ) {
       toast.error(
         form.tipo === "vgv"
           ? "Informe um valor de meta maior que zero."
@@ -411,6 +434,8 @@ function Page() {
           titulo,
           tipo: form.tipo,
           periodo: form.periodo,
+          recorrente: form.recorrente,
+          ...(form.recorrente ? { aplicar: form.aplicar } : {}),
         });
         toast.success("Meta atualizada.");
       } else {
@@ -433,6 +458,7 @@ function Page() {
           periodo: form.periodo,
           titulo,
           valor,
+          recorrente: form.recorrente,
         });
         toast.success("Meta salva.");
       }
@@ -527,7 +553,7 @@ function Page() {
       (tab === "todas" && filteredGruposCorretores.length > 0));
 
   return (
-    <div>
+    <div className="font-sans">
       <PageHeader
         title="Metas"
         description={
@@ -560,25 +586,120 @@ function Page() {
         }
       />
 
-      {tabs.length > 0 ? (
-      <div className="mb-4 inline-flex rounded-full border bg-muted/40 p-1">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={cn(
-              "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-              tab === item.id
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        {tabs.length > 0 ? (
+          <div className="inline-flex rounded-full border bg-muted/40 p-1">
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={cn(
+                  "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                  tab === item.id
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span />
+        )}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="sm" className="gap-2 bg-white">
+              <SlidersHorizontal className="h-4 w-4" />
+              Filtros
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-72 space-y-3">
+            <Select
+              value={filterEscopo}
+              onValueChange={(value) => {
+                setFilterEscopo(value);
+                setFilterUsuario("__all__");
+              }}
+            >
+              <SelectTrigger className={cn("h-9 w-full", FILTER_CONTROL)}>
+                <SelectValue placeholder="Escopo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Todos os escopos</SelectItem>
+                <SelectItem value="imobiliaria">{META_ESCOPO_LABEL.imobiliaria}</SelectItem>
+                <SelectItem value="gerente">{META_ESCOPO_LABEL.gerente}</SelectItem>
+                <SelectItem value="corretor">{META_ESCOPO_LABEL.corretor}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={filterEquipe} onValueChange={setFilterEquipe}>
+              <SelectTrigger className={cn("h-9 w-full", FILTER_CONTROL)}>
+                <SelectValue placeholder="Equipe" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Todas as equipes</SelectItem>
+                {equipes.map((equipe) => (
+                  <SelectItem key={equipe.id} value={equipe.id}>
+                    {equipe.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {filterEscopo === "corretor" || filterEscopo === "gerente" ? (
+              <Select value={filterUsuario} onValueChange={setFilterUsuario}>
+                <SelectTrigger className={cn("h-9 w-full", FILTER_CONTROL)}>
+                  <SelectValue placeholder="Usuário" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todos os usuários</SelectItem>
+                  {(filterEscopo === "gerente" ? gerentes : corretores).map((pessoa) => (
+                    <SelectItem key={pessoa.id} value={pessoa.id}>
+                      {pessoa.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
+            <Select value={filterTipo} onValueChange={setFilterTipo}>
+              <SelectTrigger className={cn("h-9 w-full", FILTER_CONTROL)}>
+                <SelectValue placeholder="Tipo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Todos os tipos</SelectItem>
+                {tiposMeta.map((tipo) => (
+                  <SelectItem key={tipo} value={tipo}>
+                    {META_TIPO_LABEL[tipo]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={filterPeriodo} onValueChange={setFilterPeriodo}>
+              <SelectTrigger className={cn("h-9 w-full", FILTER_CONTROL)}>
+                <SelectValue placeholder="Período" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Todos os períodos</SelectItem>
+                {META_PERIODOS.map((periodo) => (
+                  <SelectItem key={periodo} value={periodo}>
+                    {META_PERIODO_LABEL[periodo]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={filterCiclo} onValueChange={setFilterCiclo}>
+              <SelectTrigger className={cn("h-9 w-full", FILTER_CONTROL)}>
+                <SelectValue placeholder="Ciclo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="atual">Período atual</SelectItem>
+                <SelectItem value="anterior">Período anterior</SelectItem>
+                <SelectItem value="comparar">Comparar com o atual</SelectItem>
+              </SelectContent>
+            </Select>
+          </PopoverContent>
+        </Popover>
       </div>
-      ) : null}
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
@@ -587,88 +708,6 @@ function Page() {
         </div>
       ) : (
         <>
-          <div
-            className={cn(
-              "mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between",
-              FILTER_BAR_SURFACE,
-            )}
-          >
-            <MetasResumo
-              metas={filteredMetas}
-              comparar={filterCiclo === "comparar"}
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <div className={FILTER_VISTA_WRAP}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className={cn(
-                    FILTER_VISTA_BTN,
-                    vista === "cards" && FILTER_VISTA_BTN_ACTIVE,
-                  )}
-                  title="Ver cards"
-                  onClick={() => setVista("cards")}
-                >
-                  <LayoutGrid className="h-4 w-4" />
-                  <span className="ml-1.5">Cards</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className={cn(
-                    FILTER_VISTA_BTN,
-                    vista === "tabela" && FILTER_VISTA_BTN_ACTIVE,
-                  )}
-                  title="Ver tabela"
-                  onClick={() => setVista("tabela")}
-                >
-                  <LayoutList className="h-4 w-4" />
-                  <span className="ml-1.5">Tabela</span>
-                </Button>
-              </div>
-              <Select value={filterTipo} onValueChange={setFilterTipo}>
-                <SelectTrigger className={cn("h-9 w-[10.5rem]", FILTER_CONTROL)}>
-                  <SelectValue placeholder="Tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">Todos os tipos</SelectItem>
-                  {tiposMeta.map((tipo) => (
-                    <SelectItem key={tipo} value={tipo}>
-                      {META_TIPO_LABEL[tipo]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={filterPeriodo} onValueChange={setFilterPeriodo}>
-                <SelectTrigger className={cn("h-9 w-[10.5rem]", FILTER_CONTROL)}>
-                  <SelectValue placeholder="Período" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">Todos os períodos</SelectItem>
-                  {META_PERIODOS.map((periodo) => (
-                    <SelectItem key={periodo} value={periodo}>
-                      {META_PERIODO_LABEL[periodo]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={filterCiclo} onValueChange={setFilterCiclo}>
-                <SelectTrigger className={cn("h-9 w-[13.5rem]", FILTER_CONTROL)}>
-                  <SelectValue placeholder="Ciclo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="atual">Período atual</SelectItem>
-                  <SelectItem value="anterior">Período anterior</SelectItem>
-                  <SelectItem value="comparar">
-                    Comparar com o atual
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
           {isSolo || isPlatformAdmin ? (
             <MetasPorOrigem
               metas={filteredMetas}
@@ -686,6 +725,13 @@ function Page() {
               canEdit={canEditMeta}
               onEdit={openEdit}
               onRemove={remove}
+            />
+          ) : isAdmin || isGerente ? (
+            <MetasDesempenho
+              metas={filteredMetas}
+              vista={vista}
+              onVista={setVista}
+              onEdit={openEdit}
             />
           ) : (
             <MetasGestorBoard
@@ -765,7 +811,7 @@ function Page() {
           <FormDialogBody>
             <FormSection
               title="Título"
-              icon={<Target className="w-4 h-4 text-primary" />}
+              icon={<Target className="w-4 h-4" />}
             >
               <div className="space-y-2">
                 <Label htmlFor="meta-titulo">Nome da meta</Label>
@@ -786,7 +832,7 @@ function Page() {
             {isAdmin && !isSolo && !editing ? (
               <FormSection
                 title="Responsável"
-                icon={<Users className="w-4 h-4 text-primary" />}
+                icon={<Users className="w-4 h-4" />}
               >
                 <div className="space-y-3">
                   <div className="space-y-2">
@@ -869,7 +915,7 @@ function Page() {
             {isGerente && !editing ? (
               <FormSection
                 title="Corretor"
-                icon={<UserRound className="w-4 h-4 text-primary" />}
+                icon={<UserRound className="w-4 h-4" />}
               >
                 <Select
                   value={form.corretorId || undefined}
@@ -893,7 +939,7 @@ function Page() {
 
             <FormSection
               title="Tipo e período"
-              icon={<CalendarDays className="w-4 h-4 text-primary" />}
+              icon={<CalendarDays className="w-4 h-4" />}
             >
               <div className="space-y-4">
                 <div className="space-y-2">
@@ -938,10 +984,10 @@ function Page() {
 
             <FormSection
               title={form.tipo === "vgv" ? "Valor em R$" : "Quantidade"}
-              icon={<Target className="w-4 h-4 text-primary" />}
+              icon={<Target className="w-4 h-4" />}
             >
               <Input
-                inputMode="numeric"
+                inputMode={form.tipo === "vgv" ? "decimal" : "numeric"}
                 value={form.valor}
                 onChange={(event) =>
                   setForm((atual) => ({
@@ -954,6 +1000,55 @@ function Page() {
                 }
                 placeholder={form.tipo === "vgv" ? "0,00" : "Ex.: 5"}
               />
+              <label className="flex items-start gap-3 rounded-xl border bg-muted/30 p-3 text-sm">
+                <Checkbox
+                  checked={form.recorrente}
+                  onCheckedChange={(checked) =>
+                    setForm((atual) => ({
+                      ...atual,
+                      recorrente: checked === true,
+                    }))
+                  }
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="font-medium">Repetir nos próximos períodos</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Quando este {META_PERIODO_LABEL[form.periodo].toLowerCase()} terminar,
+                    a mesma meta, o mesmo valor e o mesmo responsável são criados de novo.
+                    O histórico anterior permanece.
+                  </span>
+                </span>
+              </label>
+              {editing && form.recorrente ? (
+                <div className="space-y-2 text-sm">
+                  <p className="text-xs text-muted-foreground">
+                    Esta alteração de valor vale para:
+                  </p>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="meta-aplicar"
+                      checked={form.aplicar === "proximos"}
+                      onChange={() =>
+                        setForm((atual) => ({ ...atual, aplicar: "proximos" }))
+                      }
+                    />
+                    Somente os próximos períodos
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="meta-aplicar"
+                      checked={form.aplicar === "gerados"}
+                      onChange={() =>
+                        setForm((atual) => ({ ...atual, aplicar: "gerados" }))
+                      }
+                    />
+                    Também os períodos já gerados
+                  </label>
+                </div>
+              ) : null}
             </FormSection>
           </FormDialogBody>
         </form>

@@ -49,6 +49,16 @@ export type DashboardCorretor = {
       categoria: "pessoal" | "compartilhada";
     }[];
   };
+  metas: Array<{
+    id: string;
+    titulo: string | null;
+    tipo: string;
+    periodo: string;
+    escopo: string;
+    valor: number;
+    atual: number;
+    percentual: number;
+  }>;
 };
 
 export type DashboardAdmin = {
@@ -71,6 +81,11 @@ export type DashboardAdmin = {
     semana: number;
     mes: DashboardMetric;
   };
+  leadsFrios: {
+    total: number;
+    entraramMes: number;
+    sairam: number;
+  } | null;
   funil: { etapa: string; total: number }[];
   conversao: {
     /** Leads que entraram no mês. */
@@ -178,11 +193,13 @@ export type DashboardAdmin = {
       meta: number;
       atual: number;
       percentual: number;
+      tipo?: string | null;
     }>;
     imobiliaria: {
       meta: number;
       atual: number;
       percentual: number;
+      tipo?: string | null;
     };
   };
 };
@@ -224,6 +241,8 @@ export type DashboardFiltros = {
   de?: string;
   ate?: string;
   categoria?: RankingCategoria;
+  /** Vazio ou omitido = todas as equipes. */
+  equipeIds?: string[];
 };
 
 function dashboardQuery(params?: DashboardFiltros): string {
@@ -237,6 +256,9 @@ function dashboardQuery(params?: DashboardFiltros): string {
   if (params?.de) qs.set("de", params.de);
   if (params?.ate) qs.set("ate", params.ate);
   if (params?.categoria) qs.set("categoria", params.categoria);
+  for (const id of params?.equipeIds ?? []) {
+    if (id) qs.append("equipeIds", id);
+  }
   const query = qs.toString();
   return query ? `?${query}` : "";
 }
@@ -302,9 +324,12 @@ export type DashboardRankingCorretor = {
   visitas: number;
   documentacoes: number;
   aprovacoes: number;
+  reprovacoes?: number;
   vendas: DashboardMetric;
   vgv: DashboardMetric;
   taxaConversao: DashboardMetric;
+  taxaDocumentacao?: DashboardMetric;
+  taxaReprovacao?: DashboardMetric;
   taxaAprovacao: DashboardMetric;
   perdidos: number;
   meta: DashboardRankingMeta | null;
@@ -338,11 +363,14 @@ export type DashboardRanking = {
     entradas: number;
     documentacoes: number;
     aprovacoes: number;
+    reprovacoes?: number;
     vendas: number;
     vgv: number;
     visitas: number;
     perdidos: number;
     taxaConversao: number;
+    taxaDocumentacao?: number;
+    taxaReprovacao?: number;
     taxaAprovacao: number;
     corretores: number;
     gerentes: number;

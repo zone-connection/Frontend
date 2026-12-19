@@ -101,6 +101,8 @@ export type ApiUser = {
   dataNascimento: string | null;
   cargo: string | null;
   creci: string | null;
+  comissaoPercentual?: number | string | null;
+  codigo?: string | null;
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;
@@ -135,6 +137,7 @@ export type CreateUserInput = {
   dataNascimento?: string | null;
   cargo?: string;
   creci?: string | null;
+  comissaoPercentual?: number | null;
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;
@@ -159,6 +162,7 @@ export type UpdateUserInput = {
   dataNascimento?: string | null;
   cargo?: string | null;
   creci?: string | null;
+  comissaoPercentual?: number | null;
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;
@@ -283,6 +287,13 @@ export async function updateUserStatus(
     method: "PATCH",
     body: { status },
   });
+}
+
+export async function popularDemonstracaoCorretor(id: string) {
+  return apiFetch<{ ok: boolean; corretor: string; leads: number; vendas: number }>(
+    `/users/${id}/demonstracao`,
+    { method: "POST" },
+  );
 }
 
 export async function resetUserPassword(

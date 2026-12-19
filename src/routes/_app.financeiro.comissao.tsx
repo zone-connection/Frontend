@@ -5,11 +5,12 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Banknote, CalendarDays, CheckCircle2, Clock3, Eye, FileText, LayoutList, Loader2, Pencil, Percent, Plus, Trash2 } from "lucide-react";
+import { Banknote, Building2, CalendarDays, CheckCircle2, Clock3, Eye, FileText, LayoutList, Loader2, Pencil, Percent, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import { HideFinanceValuesButton } from "@/components/hide-finance-values-button";
 import { useHideFinanceiroValues } from "@/lib/financeiro-prefs";
+import { useMostrarDatasPrevisao } from "@/lib/previsao-visibilidade";
 import { TablePager } from "@/components/table-pager";
 import { useTablePager } from "@/lib/use-table-pager";
 import { PagePanel } from "@/components/page-panel";
@@ -126,14 +127,20 @@ function Page() {
   const session = getSession();
   const isSolo = session?.tenant?.plano === "solo";
   const role = session?.role;
+  const veVendasGerais =
+    isCorretorLike(role) && session?.permissions?.modules?.financeiro === true;
   const isFinanceTeam =
-    role === "admin" || role === "super_admin" || role === "financeiro";
-  const isCorretorViewer = isCorretorLike(role);
+    role === "admin" ||
+    role === "super_admin" ||
+    role === "financeiro" ||
+    veVendasGerais;
+  const isCorretorViewer = isCorretorLike(role) && !veVendasGerais;
   const preferCalendar = isCorretorViewer || role === "gerente";
   const [vista, setVista] = useState<ComissaoVista>(
     preferCalendar ? "calendario" : "tabela",
   );
   const [hideValues] = useHideFinanceiroValues();
+  const mostrarPrevisao = useMostrarDatasPrevisao();
   const canCreateFin = isFinanceTeam && canFinanceiroAction(session, "create");
   const canEditFin = isFinanceTeam && canFinanceiroAction(session, "edit");
   const canDeleteFin = isFinanceTeam && canFinanceiroAction(session, "delete");
@@ -273,11 +280,16 @@ function Page() {
       source
         .filter((item) => !state || item.status === state)
         .reduce((total, item) => total + numberValue(commissionValue(item)), 0);
+    const caixaDe = (item: Comissao) => numberValue(item.valorCaixa);
     return {
       total: sum(),
       pending: sum("pendente"),
       released: sum("liberada"),
       paid: sum("paga"),
+      caixa: source.reduce((total, item) => total + caixaDe(item), 0),
+      caixaPago: source
+        .filter((item) => item.status === "paga")
+        .reduce((total, item) => total + caixaDe(item), 0),
       vgv: source.reduce((total, item) => total + numberValue(item.vgv), 0),
     };
   }, [rows, calendarRows, vista, commissionValue]);
@@ -478,7 +490,7 @@ function Page() {
         title="Pipeline de comissões"
         description="Valores no recorte filtrado."
       >
-      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <section className={cn("grid grid-cols-2 gap-3", isFinanceTeam ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
         <FinanceKpiCard
           label={
             recebimento === "nao_recebidas"
@@ -487,7 +499,13 @@ function Page() {
                 ? "Recebidas"
                 : commissionValueLabel
           }
-          value={kpis.total}
+          value={
+            recebimento === "recebidas"
+              ? kpis.paid
+              : recebimento === "nao_recebidas" || !isFinanceTeam
+                ? kpis.pending + kpis.released
+                : kpis.total
+          }
           icon={Percent}
           variant="dash"
           tone="emerald"
@@ -517,6 +535,17 @@ function Page() {
           tone="teal"
           blurValue={hideValues}
         />
+        {isFinanceTeam ? (
+          <FinanceKpiCard
+            label="Caixa da imobiliária"
+            value={kpis.caixa}
+            icon={Building2}
+            variant="dash"
+            tone="orange"
+            blurValue={hideValues}
+            suffix={hideValues ? undefined : `${brl(kpis.caixaPago)} já recebido`}
+          />
+        ) : null}
       </section>
       </PagePanel>
       ) : null}
@@ -555,7 +584,7 @@ function Page() {
         }}
       />
 
-      {vista === "calendario" && lista === "lancadas" ? (
+      {vista === "calendario" && lista === "lancadas" && mostrarPrevisao ? (
         loading ? (
           <div className="flex justify-center py-16">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
@@ -579,7 +608,9 @@ function Page() {
                 <TableHead className="h-9">Empreendimento</TableHead>
                 <TableHead className="h-9">Cliente</TableHead>
                 <TableHead className="h-9">Venda</TableHead>
-                <TableHead className="h-9">Prev. receb.</TableHead>
+                {mostrarPrevisao ? (
+                  <TableHead className="h-9">Prev. receb.</TableHead>
+                ) : null}
                 <TableHead className="h-9 text-right">VGV</TableHead>
                 <TableHead className="h-9 text-right">
                   {commissionColumnLabel}
@@ -648,11 +679,13 @@ function Page() {
                     <TableCell className="py-2 whitespace-nowrap tabular-nums">
                       {formatDate(item.dataVenda)}
                     </TableCell>
+                    {mostrarPrevisao ? (
                     <TableCell className="py-2 whitespace-nowrap tabular-nums">
                       {item.dataPrevistaRecebimento
                         ? formatDate(item.dataPrevistaRecebimento)
                         : "—"}
                     </TableCell>
+                    ) : null}
                     <TableCell className="py-2 text-right tabular-nums">
                       {brl(numberValue(item.vgv))}
                     </TableCell>
@@ -752,8 +785,9 @@ function Page() {
       </p>
       ) : (
         <p className="mt-3 mb-4 text-xs text-muted-foreground">
-          {calendarRows.filter((item) => item.dataPrevistaRecebimento).length}{" "}
-          comissão(ões) com data prevista · clique no dia para ver o detalhe.
+          {mostrarPrevisao
+            ? `${calendarRows.filter((item) => item.dataPrevistaRecebimento).length} comissão(ões) com data prevista · clique no dia para ver o detalhe.`
+            : "As datas de previsão estão ocultas para o seu perfil."}
         </p>
       )}
 
@@ -846,6 +880,7 @@ function Page() {
                   label="Data da venda"
                   value={formatDate(detail.dataVenda)}
                 />
+                {mostrarPrevisao ? (
                 <DetailField
                   label="Previsto recebimento"
                   value={
@@ -854,6 +889,7 @@ function Page() {
                       : "—"
                   }
                 />
+                ) : null}
                 <DetailField
                   label="VGV"
                   value={brl(numberValue(detail.vgv))}
@@ -923,6 +959,10 @@ function Page() {
                       value={`${numberValue(detail.percentualImobiliaria).toLocaleString("pt-BR")}%`}
                     />
                     <DetailField
+                      label="ISS"
+                      value={`${numberValue(detail.percentualIss).toLocaleString("pt-BR")}%`}
+                    />
+                    <DetailField
                       label="Tributos"
                       value={`${numberValue(detail.percentualTributos).toLocaleString("pt-BR")}%`}
                     />
@@ -951,9 +991,35 @@ function Page() {
 
                 <FormSection title="Valores calculados" className="bg-muted/20">
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {detail.notaFiscal ? (
+                      <DetailField
+                        label="Nota fiscal"
+                        value={
+                          <span className="space-y-1">
+                            <span className="block">NF {detail.notaFiscal.numero}</span>
+                            {detail.notaFiscal.cliente ? <span className="block">Cliente: {detail.notaFiscal.cliente}</span> : null}
+                            {detail.notaFiscal.vgv != null ? <span className="block">VGV: {brl(detail.notaFiscal.vgv)}</span> : null}
+                            {detail.notaFiscal.corretor ? <span className="block">Corretor: {detail.notaFiscal.corretor}</span> : null}
+                            {detail.notaFiscal.construtora ? <span className="block">Construtora: {detail.notaFiscal.construtora}</span> : null}
+                            {detail.notaFiscal.empreendimento ? <span className="block">Empreendimento: {detail.notaFiscal.empreendimento}</span> : null}
+                            {detail.notaFiscal.torreBloco ? <span className="block">Torre/bloco: {detail.notaFiscal.torreBloco}</span> : null}
+                            {detail.notaFiscal.dataEmissao ? <span className="block">Emissão: {formatDate(detail.notaFiscal.dataEmissao)}</span> : null}
+                            {detail.notaFiscal.arquivoUrl ? (
+                              <a className="block text-primary underline" href={detail.notaFiscal.arquivoUrl} target="_blank" rel="noreferrer">
+                                {detail.notaFiscal.arquivoNome || "Abrir arquivo"}
+                              </a>
+                            ) : null}
+                          </span>
+                        }
+                      />
+                    ) : null}
                     <DetailField
                       label="Comissão bruta"
                       value={brl(numberValue(detail.comissaoBruta))}
+                    />
+                    <DetailField
+                      label="ISS"
+                      value={brl(numberValue(detail.valorIss))}
                     />
                     <DetailField
                       label="Tributos"

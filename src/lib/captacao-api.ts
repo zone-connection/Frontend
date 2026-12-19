@@ -3,7 +3,7 @@ import type { LeadMonitoramento } from "@/lib/lead-monitoramento";
 
 export type PessoaTipo = "fisica" | "juridica";
 
-export const IMOVEL_MAX_FOTOS = 15;
+export const IMOVEL_MAX_FOTOS = 30;
 
 export type CaptacaoImovelTipo =
   | "apartamento"
@@ -157,6 +157,7 @@ export type Imovel = {
   observacoes: string;
   titulo: string;
   valor: number | null;
+  valorM2?: number | null;
   empreendimentoId?: string | null;
   captacao: { id: string; etapa: string | null } | null;
   proprietario?: { id: string; nome: string; telefone?: string; email?: string };

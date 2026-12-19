@@ -6,11 +6,13 @@ import {
   isTenantOperationEnabled,
   isTenantOperationKey,
   modulesFromTenantJson,
+  normalizeModulesForPlano,
   type TenantPlano,
 } from "@/lib/tenant-modules";
 import {
   actionForFinancePath,
   canUserAction,
+  defaultsFromRole,
   effectivePermissions,
   hasUserModule,
   moduleForPath,
@@ -32,6 +34,8 @@ const ROLE_ROUTES: Record<Role, readonly string[]> = {
     "/tenants",
     "/integracoes",
     "/prospeccao",
+    "/crm-comercial",
+    "/billing",
     "/financeiro/visao-geral",
     "/financeiro/clientes-fornecedores",
     "/financeiro/contas-a-receber",
@@ -40,12 +44,14 @@ const ROLE_ROUTES: Record<Role, readonly string[]> = {
     "/financeiro/fluxo-caixa",
     "/financeiro/movimentacao",
     "/financeiro/comissao",
+    "/financeiro/gestao-nf",
     "/financeiro/funcionarios",
   ],
   admin: [
     "/dashboard",
     "/vendas",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -73,6 +79,7 @@ const ROLE_ROUTES: Record<Role, readonly string[]> = {
     "/propostas",
     "/contratos",
     "/financeiro",
+    "/rh",
     "/parcerias",
     "/configuracoes",
     "/perfil",
@@ -81,6 +88,7 @@ const ROLE_ROUTES: Record<Role, readonly string[]> = {
     "/dashboard",
     "/vendas",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -106,12 +114,14 @@ const ROLE_ROUTES: Record<Role, readonly string[]> = {
     "/parcerias",
     "/taxa-conversao",
     "/financeiro/comissao",
+    "/financeiro/gestao-nf",
     "/configuracoes",
     "/perfil",
   ],
   corretor: [
     "/dashboard",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -164,14 +174,17 @@ const ROLE_ROUTES: Record<Role, readonly string[]> = {
     "/financeiro/contas-a-pagar",
     "/financeiro/despesas",
     "/financeiro/comissao",
+    "/financeiro/gestao-nf",
     "/financeiro/funcionarios",
     "/presenca",
     "/mural-chaves",
     "/perfil",
   ],
+  rh: ["/rh", "/perfil"],
   treinee: [
     "/dashboard",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -204,6 +217,7 @@ const ROLE_ROUTES: Record<Role, readonly string[]> = {
 const GERENTE_BRONZE_ROUTES: readonly string[] = [
   "/dashboard",
   "/leads",
+  "/leads-frios",
   "/whatsapp",
   "/caca-lead",
   "/funil",
@@ -220,6 +234,7 @@ const GERENTE_BRONZE_ROUTES: readonly string[] = [
   "/mural-chaves",
   "/contratos",
     "/financeiro/comissao",
+    "/financeiro/gestao-nf",
     "/configuracoes",
     "/perfil",
   ];
@@ -237,11 +252,24 @@ export function canAccessRoute(
   options?: { hasOzapConnection?: boolean | null },
 ): boolean {
   const path = pathname.split("?")[0].replace(/\/$/, "") || "/";
+  if (userPermissions?.actions?.["conexoes.somente"] === true) {
+    return (
+      path === "/conexoes" ||
+      path === "/perfil" ||
+      path.startsWith("/perfil/") ||
+      path === "/novidades"
+    );
+  }
+  if (role === "rh") {
+    return path === "/perfil" || path.startsWith("/perfil/") || path === "/rh" || path.startsWith("/rh/") || path === "/novidades";
+  }
   if (role === "super_admin") {
     if (path === "/perfil" || path.startsWith("/perfil/")) return true;
     if (path === "/tenants" || path.startsWith("/tenants/")) return true;
     if (path === "/integracoes" || path.startsWith("/integracoes/")) return true;
     if (path === "/prospeccao" || path.startsWith("/prospeccao/")) return true;
+    if (path === "/crm-comercial" || path.startsWith("/crm-comercial/")) return true;
+    if (path === "/billing" || path.startsWith("/billing/")) return true;
     if (path === "/financeiro" || path.startsWith("/financeiro/")) return true;
     return false;
   }
@@ -264,6 +292,12 @@ export function canAccessRoute(
   if (path === "/tarefas") {
     return canAccessRoute(role, "/agenda", modules, plano, userPermissions);
   }
+  if (
+    (role === "corretor" || role === "treinee") &&
+    (path === "/financeiro/gestao-nf" || path.startsWith("/financeiro/gestao-nf/"))
+  ) {
+    return false;
+  }
   if (path === "/novidades") return true;
   if (path === "/lembretes") return true;
   if (path === "/caca-lead") return true;
@@ -277,12 +311,18 @@ export function canAccessRoute(
       return false;
     }
   }
+  if (path === "/leads-frios" || path.startsWith("/leads-frios/")) {
+    if (modules?.leadsFrios !== true) return false;
+  }
   if (path === "/orulo-oauth-callback") return true;
 
   if (!isFinanceiroPathAllowed(path, plano ?? null)) return false;
   if (!isSoloPathAllowed(path, plano ?? null)) return false;
 
-  const resolvedModules = modulesFromTenantJson(modules ?? undefined);
+  const rawModules = modulesFromTenantJson(modules ?? undefined);
+  const resolvedModules = plano
+    ? normalizeModulesForPlano(plano, rawModules)
+    : rawModules;
   const tenantKey = Object.entries(ROUTE_MODULE_KEY)
     .sort((a, b) => b[0].length - a[0].length)
     .find(([route]) => path === route || path.startsWith(`${route}/`))?.[1];
@@ -318,13 +358,21 @@ export function canAccessRoute(
       if (!allowed) return false;
       return effective.actions["financeiro.comissao"] !== false;
     }
-    if (effective.modules[permKey] !== true) return false;
+    if (effective.modules[permKey] !== true) {
+      const soloLost =
+        plano === "solo" &&
+        permKey === "leadsPerdidos" &&
+        (role === "admin" || role === "corretor") &&
+        resolvedModules.leadsPerdidos === true;
+      if (!soloLost) return false;
+    }
     if (permKey === "leads" && effective.actions["leads.view"] === false) {
       return false;
     }
     if (
       permKey === "leadsPerdidos" &&
-      effective.actions["leads.viewLost"] === false
+      effective.actions["leads.viewLost"] === false &&
+      !(plano === "solo" && (role === "admin" || role === "corretor"))
     ) {
       return false;
     }
@@ -364,10 +412,14 @@ export function defaultRouteForRole(
 ): string {
   if (role === "super_admin") return "/tenants";
   if (role === "analista") return "/documentacao";
+  if (role === "rh") return "/rh";
   if (role === "financeiro") {
     return user?.tenant?.plano === "solo"
       ? "/financeiro/fluxo-caixa"
       : "/financeiro/visao-geral";
+  }
+  if (user?.permissions?.actions?.["conexoes.somente"] === true) {
+    return "/conexoes";
   }
 
   const home = user?.tenant?.homePath?.trim();
@@ -503,10 +555,18 @@ export function isCorretorLike(role: string | null | undefined): boolean {
   return role === "corretor" || role === "treinee";
 }
 
-/** Corretor/treinee só vê comissões depois de ter venda vinculada. */
+/** Corretor/treinee só vê comissões depois de ter venda vinculada, salvo permissão extra. */
 export function canSeeComissao(user: AuthUser | null | undefined): boolean {
   if (!user) return false;
   if (!isCorretorLike(user.role)) return true;
+  const defaults = defaultsFromRole(user.role, user.tenant?.plano);
+  const financeiroExtra =
+    user.permissions?.modules?.financeiro === true &&
+    defaults.modules.financeiro !== true;
+  const comissaoExtra =
+    user.permissions?.modules?.comissao === true &&
+    defaults.modules.comissao !== true;
+  if (financeiroExtra || comissaoExtra) return true;
   return user.temVendaVinculada !== false;
 }
 

@@ -18,7 +18,6 @@ import { signIn, type LoginResult } from "@/lib/auth";
 import { MfaLoginPanel } from "@/components/mfa-login-panel";
 import { TurnstileWidget, turnstileSiteKey } from "@/components/turnstile-widget";
 import { signInPortal } from "@/lib/portal-auth";
-import { signInParceiro } from "@/lib/parceiros-auth";
 import {
   Dialog,
   DialogContent,
@@ -29,9 +28,11 @@ import {
 import { defaultRouteForRole } from "@/lib/permissions";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { LoginPageSkeleton } from "@/components/skeletons";
 
 export const Route = createFileRoute("/login")({
   ssr: false,
+  pendingComponent: LoginPageSkeleton,
   // SSR ativo: evita mismatch Suspense (servidor) vs página (cliente) no React 19.
   head: () => ({
     meta: [
@@ -245,23 +246,16 @@ function LoginPage() {
           navigate({ to: "/portal" });
           return;
         } catch (portalError) {
-          try {
-            const me = await signInParceiro(email, password);
-            toast.success(`Olá, ${me.nome.split(" ")[0]}`);
-            navigate({ to: "/parceiros" });
+          if (
+            portalError instanceof ApiError &&
+            (portalError.status === 400 || portalError.status === 403)
+          ) {
+            toast.message("Esta conta é do portal do proprietário.");
+            navigate({
+              to: "/portal/login",
+              search: { email: email.trim() },
+            });
             return;
-          } catch {
-            if (
-              portalError instanceof ApiError &&
-              (portalError.status === 400 || portalError.status === 403)
-            ) {
-              toast.message("Esta conta é do portal do proprietário.");
-              navigate({
-                to: "/portal/login",
-                search: { email: email.trim() },
-              });
-              return;
-            }
           }
         }
       }
@@ -460,16 +454,6 @@ function LoginPage() {
                 Proprietário de imóvel?{" "}
                 <Link
                   to="/portal/login"
-                  search={email.trim() ? { email: email.trim() } : undefined}
-                  className="font-semibold text-[#079ED4] hover:text-[#05749E]"
-                >
-                  Acessar o portal
-                </Link>
-              </p>
-              <p className="px-4 py-3 text-[#5C6B76]">
-                Corretor parceiro?{" "}
-                <Link
-                  to="/parceiros/login"
                   search={email.trim() ? { email: email.trim() } : undefined}
                   className="font-semibold text-[#079ED4] hover:text-[#05749E]"
                 >

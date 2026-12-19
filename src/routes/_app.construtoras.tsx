@@ -62,7 +62,12 @@ import {
   assertImageFile,
   ImageUploadField,
 } from "@/components/image-upload-field";
-import { FinanceKpiCard } from "@/components/finance-kpi-card";
+import {
+  dashCardTone,
+  FinanceKpiCard,
+  type FinanceKpiTone,
+} from "@/components/finance-kpi-card";
+import type { LucideIcon } from "lucide-react";
 import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
 import { ConstrutoraVendasTable } from "@/components/vendas-resumo-dialog";
 import { useCatalog } from "@/lib/catalog-store";
@@ -104,13 +109,18 @@ import {
   Palette,
   User,
   FolderOpen,
+  FileText,
   Check,
   X,
   Wallet,
   UsersRound,
+  Upload,
+  Download,
 } from "lucide-react";
+import { ConstrutorasImportDialog } from "@/components/construtoras-import-dialog";
+import { exportarConstrutoras } from "@/lib/construtoras-planilha";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { cn, formatCep } from "@/lib/utils";
 import {
   FILTER_BAR_SURFACE,
   FILTER_CONTROL,
@@ -126,6 +136,55 @@ import {
   PHONE_INVALID_MESSAGE,
   PHONE_PLACEHOLDER,
 } from "@/lib/phone";
+
+function ConstrutoraKpi({
+  label,
+  value,
+  icon: Icon,
+  tone,
+  active = false,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  icon: LucideIcon;
+  tone: FinanceKpiTone;
+  active?: boolean;
+  onClick: () => void;
+}) {
+  const paint = dashCardTone(tone);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex min-w-0 cursor-pointer flex-col rounded-xl border px-3.5 py-3 text-left",
+        paint.card,
+        active && "ring-2 ring-[#079ED4]/45",
+      )}
+    >
+      <span className="flex items-center gap-2">
+        <span
+          className={cn(
+            "grid size-9 shrink-0 place-items-center rounded-full",
+            paint.disc,
+          )}
+        >
+          <Icon className="size-4" />
+        </span>
+        <span className={cn("text-[13px]", paint.label)}>{label}</span>
+      </span>
+      <span
+        className={cn(
+          "mt-2 text-[22px] font-semibold leading-none tracking-tight tabular-nums",
+          paint.ink,
+        )}
+      >
+        {value.toLocaleString("pt-BR")}
+      </span>
+    </button>
+  );
+}
 
 type ConstrutorasTab = "books" | "lista" | "vendas" | "visibilidade";
 type ConstrutorasSearch = {
@@ -166,6 +225,7 @@ type FormState = {
   cor: string;
   contato: string;
   endereco: string;
+  cep: string;
   viabilizadorNome: string;
   viabilizadorContato: string;
   cca: string;
@@ -177,6 +237,7 @@ const emptyForm = (): FormState => ({
   cor: "",
   contato: "",
   endereco: "",
+  cep: "",
   viabilizadorNome: "",
   viabilizadorContato: "",
   cca: "",
@@ -286,6 +347,7 @@ function ConstrutorasPage() {
   );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
+  const [codigoVisivel, setCodigoVisivel] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
@@ -321,6 +383,7 @@ function ConstrutorasPage() {
   );
   const [logoBusy, setLogoBusy] = useState(false);
   const [search, setSearch] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   const [vendasConstrutoraId, setVendasConstrutoraId] = useState(
     routeSearch.id ?? "",
   );
@@ -472,11 +535,18 @@ function ConstrutorasPage() {
       (sum, item) => sum + (item._count?.empreendimentos ?? 0),
       0,
     );
+    const vendas = items.reduce((sum, item) => sum + (item.vendas ?? 0), 0);
+    const documentos = items.reduce(
+      (sum, item) => sum + (item._count?.documentacoes ?? 0),
+      0,
+    );
     return {
       total: items.length,
       books,
       cidades,
       empreendimentos,
+      vendas,
+      documentos,
     };
   }, [items]);
 
@@ -532,6 +602,7 @@ function ConstrutorasPage() {
     setFormMode("create");
     setEditingId(null);
     setForm(emptyForm());
+    setCodigoVisivel("");
     resetLogoState();
     setEmpreendimentos([]);
     setSelectedEmpreendimentos([]);
@@ -552,6 +623,7 @@ function ConstrutorasPage() {
       cor: item.cor ?? "",
       contato: item.contato ? formatPhone(item.contato) : "",
       endereco: item.endereco ?? "",
+      cep: item.cep ? formatCep(item.cep) : "",
       viabilizadorNome: item.viabilizadorNome ?? "",
       viabilizadorContato: item.viabilizadorContato
         ? formatPhone(item.viabilizadorContato)
@@ -559,6 +631,7 @@ function ConstrutorasPage() {
       cca: item.cca ?? "",
       driveFolderUrl: item.driveFolderUrl ?? "",
     });
+    setCodigoVisivel(item.codigo ?? "");
     resetLogoState(item.logoUrl);
     setNewLocalidadeNome("");
     setEditingLocalidadeId(null);
@@ -623,12 +696,18 @@ function ConstrutorasPage() {
       toast.error("A pasta do Drive deve ser uma URL https válida.");
       return;
     }
+    if (form.cep.trim() && form.cep.replace(/\D/g, "").length !== 8) {
+      setFormTab("contato");
+      toast.error("Informe um CEP com 8 dígitos.");
+      return;
+    }
 
     const payload = {
       nome: form.nome.trim(),
       cor: form.cor.trim() || null,
       contato: form.contato.trim() || null,
       endereco: form.endereco.trim() || null,
+      cep: form.cep.trim() || null,
       viabilizadorNome: form.viabilizadorNome.trim() || null,
       ...(canSeeViabilizadorContato
         ? { viabilizadorContato: form.viabilizadorContato.trim() || null }
@@ -646,6 +725,7 @@ function ConstrutorasPage() {
           cor: payload.cor,
           contato: payload.contato ?? undefined,
           endereco: payload.endereco ?? undefined,
+          cep: payload.cep,
           viabilizadorNome: payload.viabilizadorNome ?? undefined,
           ...(canSeeViabilizadorContato
             ? {
@@ -1012,47 +1092,105 @@ function ConstrutorasPage() {
             : "Cadastro, books e visibilidade por construtora."
         }
         actions={
-          canCreate ? (
-            <Button onClick={openCreate}>
-              <Plus className="w-4 h-4 mr-1" />
-              Nova construtora
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreate ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setImportOpen(true)}
+              >
+                <Upload className="mr-1 h-4 w-4" />
+                Importar
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={items.length === 0}
+              onClick={() => exportarConstrutoras(items)}
+            >
+              <Download className="mr-1 h-4 w-4" />
+              Exportar
             </Button>
-          ) : undefined
+            {canCreate ? (
+              <Button onClick={openCreate}>
+                <Plus className="w-4 h-4 mr-1" />
+                Nova construtora
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <FinanceKpiCard
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <ConstrutoraKpi
           label="Construtoras"
           value={kpiConstrutoras.total}
           icon={Building2}
           tone="blue"
-          format="number"
-          variant="dash"
+          active={tab === "lista"}
+          onClick={() => {
+            setTab("lista");
+            void navigate({ search: { tab: "lista" }, replace: true });
+          }}
         />
-        <FinanceKpiCard
+        <ConstrutoraKpi
           label="Books no Drive"
           value={kpiConstrutoras.books}
           icon={FolderOpen}
           tone="teal"
-          format="number"
-          variant="dash"
+          active={tab === "books"}
+          onClick={() => {
+            setTab("books");
+            void navigate({ search: { tab: "books" }, replace: true });
+          }}
         />
-        <FinanceKpiCard
+        <ConstrutoraKpi
           label="Cidades"
           value={kpiConstrutoras.cidades}
           icon={MapPin}
           tone="violet"
-          format="number"
-          variant="dash"
+          active={tab === "visibilidade"}
+          onClick={() => {
+            setTab("visibilidade");
+            void navigate({ search: { tab: "visibilidade" }, replace: true });
+          }}
         />
-        <FinanceKpiCard
+        <ConstrutoraKpi
           label="Empreendimentos"
           value={kpiConstrutoras.empreendimentos}
           icon={Building}
           tone="orange"
-          format="number"
-          variant="dash"
+          onClick={() => {
+            setTab("lista");
+            void navigate({ search: { tab: "lista" }, replace: true });
+          }}
+        />
+        {canViewVendas ? (
+          <ConstrutoraKpi
+            label="Vendas"
+            value={kpiConstrutoras.vendas}
+            icon={Wallet}
+            tone="emerald"
+            active={tab === "vendas"}
+            onClick={() => {
+              setTab("vendas");
+              void navigate({
+                search: { tab: "vendas", id: vendasConstrutoraId || undefined },
+                replace: true,
+              });
+            }}
+          />
+        ) : null}
+        <ConstrutoraKpi
+          label="Documentos"
+          value={kpiConstrutoras.documentos}
+          icon={FileText}
+          tone="blue-4"
+          onClick={() => {
+            setTab("lista");
+            void navigate({ search: { tab: "lista" }, replace: true });
+          }}
         />
       </div>
 
@@ -1208,6 +1346,11 @@ function ConstrutorasPage() {
                         <span className="line-clamp-2 text-sm font-medium text-foreground">
                           {item.nome}
                         </span>
+                        {item.codigo ? (
+                          <span className="text-[11px] font-medium tracking-wide text-[#079ed4]">
+                            {item.codigo}
+                          </span>
+                        ) : null}
                         {item.localidades && item.localidades.length > 0 ? (
                           <span className="line-clamp-1 text-[11px] text-muted-foreground">
                             {item.localidades.map((loc) => loc.nome).join(", ")}
@@ -1223,14 +1366,8 @@ function ConstrutorasPage() {
         </TabsContent>
 
         <TabsContent value="lista" className="mt-0">
-          <Card className={TABLE_SHELL}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Lista de construtoras</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Cadastro, contato, localidades e documentos de cada parceira.
-              </p>
-            </CardHeader>
-            <CardContent className="p-0">
+          <Card className={cn("min-w-0", TABLE_SHELL)}>
+            <CardContent className="p-0 sm:p-0">
               {loading ? (
                 <div className="flex items-center justify-center py-16 text-muted-foreground">
                   <Loader2 className="mr-2 h-5 w-5 animate-spin" />
@@ -1248,22 +1385,26 @@ function ConstrutorasPage() {
                 </div>
               ) : (
                 <>
-                <Table className={TABLE_LUX}>
+                <Table
+                  containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
+                  className={cn("w-full min-w-208 table-fixed", TABLE_LUX)}
+                >
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Nome</TableHead>
-                      <TableHead>CCA</TableHead>
-                      <TableHead>Contato</TableHead>
-                      <TableHead>Viabilizador</TableHead>
-                      <TableHead className="text-center">Empreend.</TableHead>
+                      <TableHead className="w-[26%]">Nome</TableHead>
+                      <TableHead className="w-[14%]">Identificador</TableHead>
+                      <TableHead className="w-[16%]">CCA</TableHead>
+                      <TableHead className="w-[10%]">Empreend.</TableHead>
                       {canViewVendas ? (
-                        <TableHead className="text-center">Vendas</TableHead>
+                        <TableHead className="w-[10%]">Vendas</TableHead>
                       ) : null}
                       {showVgvTotal ? (
-                        <TableHead className="text-right">VGV</TableHead>
+                        <TableHead className="w-[12%]">VGV</TableHead>
                       ) : null}
-                      <TableHead className="text-center">Docs</TableHead>
-                      <TableHead className="w-30" />
+                      <TableHead className="w-[8%]">Docs</TableHead>
+                      <TableHead className="sticky right-0 z-20 w-16 text-right">
+                        Ações
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1295,6 +1436,9 @@ function ConstrutorasPage() {
                             )}
                           </div>
                         </TableCell>
+                        <TableCell className="font-medium tabular-nums tracking-wide text-[#079ed4]">
+                          {item.codigo || "—"}
+                        </TableCell>
                         <TableCell>
                           {item.cca ? (
                             <Badge
@@ -1315,23 +1459,7 @@ function ConstrutorasPage() {
                             "—"
                           )}
                         </TableCell>
-                        <TableCell>{item.contato || "—"}</TableCell>
                         <TableCell>
-                          {item.viabilizadorNome ? (
-                            <div className="space-y-0.5">
-                              <div>{item.viabilizadorNome}</div>
-                              {canSeeViabilizadorContato &&
-                                item.viabilizadorContato && (
-                                  <div className="text-xs text-muted-foreground">
-                                    {item.viabilizadorContato}
-                                  </div>
-                                )}
-                            </div>
-                          ) : (
-                            "—"
-                          )}
-                        </TableCell>
-                        <TableCell className="text-center">
                           <Badge
                             variant="secondary"
                             className="h-6 rounded-full px-2.5"
@@ -1340,7 +1468,7 @@ function ConstrutorasPage() {
                           </Badge>
                         </TableCell>
                         {canViewVendas ? (
-                            <TableCell className="text-center">
+                            <TableCell>
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -1355,16 +1483,16 @@ function ConstrutorasPage() {
                             </TableCell>
                         ) : null}
                         {showVgvTotal ? (
-                            <TableCell className="text-right tabular-nums">
+                            <TableCell className="tabular-nums">
                               {money(item.vgv ?? 0)}
                             </TableCell>
                         ) : null}
-                        <TableCell className="text-center">
+                        <TableCell>
                           <Badge variant="secondary">
                             {item._count?.documentacoes ?? 0}
                           </Badge>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="sticky right-0 z-10 bg-card text-right">
                           <div className="flex justify-end gap-1">
                             <Button
                               variant="ghost"
@@ -1507,7 +1635,7 @@ function ConstrutorasPage() {
           </Card>
 
           <Card className={TABLE_SHELL}>
-            <CardContent className="p-0">
+            <CardContent className="p-0 sm:p-0">
               {!vendasConstrutoraId ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-16 text-muted-foreground">
                   <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
@@ -1590,7 +1718,7 @@ function ConstrutorasPage() {
                 ) : null}
               </div>
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent className="p-0 sm:p-0">
               {loading ? (
                 <div className="flex items-center justify-center py-16 text-muted-foreground">
                   <Loader2 className="mr-2 h-5 w-5 animate-spin" />
@@ -1694,6 +1822,14 @@ function ConstrutorasPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <ConstrutorasImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        existentes={items}
+        ccas={ccas.map((item) => item.label)}
+        onImported={() => void loadItems()}
+      />
 
       <FormDialogShell
         open={open}
@@ -1813,6 +1949,15 @@ function ConstrutorasPage() {
                       onRemove={() => void handleRemoveLogo()}
                     />
                   ) : null}
+                  {codigoVisivel ? (
+                    <div className="space-y-2">
+                      <Label>Identificador</Label>
+                      <Input value={codigoVisivel} readOnly />
+                      <p className="text-[11px] text-muted-foreground">
+                        Use este código na coluna Construtora da planilha de imóveis. Não pode ser alterado.
+                      </p>
+                    </div>
+                  ) : null}
                   <div className="space-y-2">
                     <Label htmlFor="nome">Nome *</Label>
                     <Input
@@ -1901,6 +2046,8 @@ function ConstrutorasPage() {
                 <CampoCep
                   id="construtora-cep"
                   disabled={readOnly}
+                  value={form.cep}
+                  onChange={(cep) => setField("cep", cep)}
                   onEncontrado={(endereco) =>
                     setField("endereco", linhaDeEndereco(endereco))
                   }

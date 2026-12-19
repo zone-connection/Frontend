@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,7 @@ import {
   deleteOzapConnection,
   deleteTenant,
   deleteTenantLogo,
+  purgeTenantData,
   fetchTenant,
   fetchTenants,
   populateTenantDemoData,
@@ -103,6 +104,7 @@ import {
   Check,
   Copy,
   DatabaseZap,
+  Eraser,
   KeyRound,
   LayoutGrid,
   LayoutList,
@@ -111,8 +113,10 @@ import {
   MessageCircle,
   Pencil,
   Plus,
+  Search,
   Share2,
   Shield,
+  ShieldCheck,
   Sparkles,
   Trash2,
   UserPlus,
@@ -120,8 +124,26 @@ import {
 import { toast } from "sonner";
 import { PROSPECCAO_CADASTRO_KEY } from "@/lib/prospeccao";
 
+function formatHa(iso: string) {
+  const diff = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diff) || diff < 0) return "agora";
+  const min = Math.max(1, Math.round(diff / 60000));
+  if (min < 60) return `há ${min} min`;
+  const hours = Math.round(min / 60);
+  if (hours < 24) return `há ${hours} h`;
+  const days = Math.round(hours / 24);
+  return `há ${days} d`;
+}
+
+type TenantsSearch = { novo?: boolean };
+
 export const Route = createFileRoute("/_app/tenants")({
   head: () => ({ meta: [{ title: "Clientes — Zone Connection" }] }),
+  validateSearch: (search: Record<string, unknown>): TenantsSearch => {
+    const raw = search.novo;
+    if (raw === true || raw === "true" || raw === "1") return { novo: true };
+    return {};
+  },
   component: TenantsPage,
 });
 
@@ -135,6 +157,8 @@ type TenantForm = {
   usuariosExtras: number;
   iaBotEnabled: boolean;
   isTest: boolean;
+  mensalidadeVencimento: string;
+  mensalidadeResponsavelEmail: string;
   modules: Record<TenantModuleKey, boolean>;
 };
 
@@ -150,6 +174,8 @@ const emptyTenantForm = (): TenantForm => ({
   usuariosExtras: 0,
   iaBotEnabled: false,
   isTest: false,
+  mensalidadeVencimento: "",
+  mensalidadeResponsavelEmail: "",
   modules: modulesPresetForPlano("bronze"),
 });
 
@@ -189,6 +215,8 @@ function formatDate(value: string) {
 }
 
 function TenantsPage() {
+  const { novo } = Route.useSearch();
+  const navigate = useNavigate();
   const [items, setItems] = useState<Tenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [listFilter, setListFilter] = useState<TenantListFilter>("reais");
@@ -217,6 +245,10 @@ function TenantsPage() {
   const [ozapApiKeyDrafts, setOzapApiKeyDrafts] = useState<
     Record<string, string>
   >({});
+  const [ozapBusca, setOzapBusca] = useState("");
+  const [ozapFocusId, setOzapFocusId] = useState<string | null>(null);
+  const [oruloBusca, setOruloBusca] = useState("");
+  const [oruloFocusId, setOruloFocusId] = useState<string | null>(null);
   const [oruloClientId, setOruloClientId] = useState("");
   const [oruloClientSecret, setOruloClientSecret] = useState("");
   const [savingConnection, setSavingConnection] = useState(false);
@@ -236,6 +268,8 @@ function TenantsPage() {
     null,
   );
   const [deletingTenant, setDeletingTenant] = useState(false);
+  const [purgeTarget, setPurgeTarget] = useState<Tenant | null>(null);
+  const [purgingTenant, setPurgingTenant] = useState(false);
   const [demoTarget, setDemoTarget] = useState<Tenant | null>(null);
   const [demoLimparAntes, setDemoLimparAntes] = useState(false);
   const [demoVolumeExtra, setDemoVolumeExtra] = useState(true);
@@ -346,10 +380,18 @@ function TenantsPage() {
 
   useEffect(() => {
     const nome = sessionStorage.getItem(PROSPECCAO_CADASTRO_KEY);
-    if (!nome) return;
-    sessionStorage.removeItem(PROSPECCAO_CADASTRO_KEY);
-    openCreate(nome);
-  }, []);
+    if (nome) {
+      sessionStorage.removeItem(PROSPECCAO_CADASTRO_KEY);
+      openCreate(nome);
+    } else if (novo) {
+      openCreate();
+    } else {
+      return;
+    }
+    if (novo) {
+      void navigate({ to: "/tenants", search: {}, replace: true });
+    }
+  }, [novo, navigate]);
 
   async function openEdit(item: Tenant) {
     setFormMode("edit");
@@ -370,6 +412,8 @@ function TenantsPage() {
       usuariosExtras: item.usuariosExtras ?? 0,
       iaBotEnabled: Boolean(item.iaBotEnabled),
       isTest: Boolean(item.isTest),
+      mensalidadeVencimento: (item.mensalidadeVencimento ?? "").slice(0, 10),
+      mensalidadeResponsavelEmail: item.mensalidadeResponsavelEmail ?? "",
       modules: modulesFromTenantJson(item.modules),
     });
     setSlugTouched(true);
@@ -391,6 +435,8 @@ function TenantsPage() {
         usuariosExtras: detail.usuariosExtras ?? 0,
         iaBotEnabled: Boolean(detail.iaBotEnabled),
         isTest: Boolean(detail.isTest),
+        mensalidadeVencimento: (detail.mensalidadeVencimento ?? "").slice(0, 10),
+        mensalidadeResponsavelEmail: detail.mensalidadeResponsavelEmail ?? "",
         modules: modulesFromTenantJson(detail.modules),
       });
     } catch (err) {
@@ -618,6 +664,8 @@ function TenantsPage() {
         usuariosExtras: form.usuariosExtras,
         iaBotEnabled: form.iaBotEnabled,
         isTest: form.isTest,
+        mensalidadeVencimento: form.mensalidadeVencimento || null,
+        mensalidadeResponsavelEmail: form.mensalidadeResponsavelEmail.trim(),
         modules,
       });
       if (
@@ -694,6 +742,26 @@ function TenantsPage() {
       );
     } finally {
       setDeletingTenant(false);
+    }
+  }
+
+  async function confirmPurgeTenant() {
+    if (!purgeTarget) return;
+    setPurgingTenant(true);
+    try {
+      await purgeTenantData(purgeTarget.id);
+      toast.success(`Dados de "${purgeTarget.name}" apagados.`);
+      setPurgeTarget(null);
+      if (detail?.id === purgeTarget.id) {
+        await reloadDetail(purgeTarget.id);
+      }
+      await loadItems();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Falha ao limpar os dados.",
+      );
+    } finally {
+      setPurgingTenant(false);
     }
   }
 
@@ -966,7 +1034,7 @@ function TenantsPage() {
         title="Clientes"
         description="Separe clientes reais dos ambientes de teste. Plano, documento e conexões."
         actions={
-          <Button onClick={openCreate}>
+          <Button onClick={() => openCreate()}>
             <Plus className="h-4 w-4" />
             Novo cliente
           </Button>
@@ -1030,7 +1098,7 @@ function TenantsPage() {
       </div>
 
       <Card>
-        <CardContent className="p-0">
+        <CardContent className="p-0 sm:p-0">
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -1040,7 +1108,7 @@ function TenantsPage() {
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-muted-foreground">
               <Building2 className="h-10 w-10 opacity-40" />
               <p>Nenhum cliente cadastrado.</p>
-              <Button variant="outline" size="sm" onClick={openCreate}>
+              <Button variant="outline" size="sm" onClick={() => openCreate()}>
                 <Plus className="h-4 w-4" />
                 Criar primeiro cliente
               </Button>
@@ -1126,6 +1194,9 @@ function TenantsPage() {
                         </Button>
                         <Button type="button" variant="ghost" size="icon" title="Popular com dados de demonstração" disabled={populatingDemo} onClick={() => { setDemoLimparAntes(false); setDemoTarget(item); }}>
                           <DatabaseZap className="h-4 w-4" />
+                        </Button>
+                        <Button type="button" variant="ghost" size="icon" title="Limpar dados" className="text-destructive hover:text-destructive" disabled={purgingTenant} onClick={() => setPurgeTarget(item)}>
+                          <Eraser className="h-4 w-4" />
                         </Button>
                         <Button type="button" variant="ghost" size="icon" title="Excluir" className="text-destructive hover:text-destructive" onClick={() => setDeleteTenantTarget(item)}>
                           <Trash2 className="h-4 w-4" />
@@ -1256,6 +1327,17 @@ function TenantsPage() {
                           }}
                         >
                           <DatabaseZap className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          title="Limpar dados"
+                          className="text-destructive hover:text-destructive"
+                          disabled={purgingTenant}
+                          onClick={() => setPurgeTarget(item)}
+                        >
+                          <Eraser className="h-4 w-4" />
                         </Button>
                         <Button
                           type="button"
@@ -1498,6 +1580,43 @@ function TenantsPage() {
                         />
                         Conexão com bot de IA liberada
                       </label>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="tenant-mensalidade">
+                        Vencimento da mensalidade
+                      </Label>
+                      <Input
+                        id="tenant-mensalidade"
+                        type="date"
+                        value={form.mensalidadeVencimento}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            mensalidadeVencimento: e.target.value,
+                          }))
+                        }
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Um e-mail sai quando faltarem 3 dias. Atualize a data
+                        depois de cada pagamento.
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="tenant-mensalidade-email">
+                        E-mail do responsável
+                      </Label>
+                      <Input
+                        id="tenant-mensalidade-email"
+                        type="email"
+                        value={form.mensalidadeResponsavelEmail}
+                        placeholder="financeiro@imobiliaria.com"
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            mensalidadeResponsavelEmail: e.target.value,
+                          }))
+                        }
+                      />
                     </div>
                   </div>
                 </FormSection>
@@ -1792,9 +1911,36 @@ function TenantsPage() {
                         </div>
                       </div>
                     ) : (
-                      <p className="text-sm text-muted-foreground">
-                        Nenhum administrador encontrado para este cliente.
-                      </p>
+                      <div className="space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          Nenhum administrador encontrado para este cliente.
+                          Gere um para liberar o login em /login (slug:{" "}
+                          <code className="rounded bg-muted px-1">
+                            {form.slug}
+                          </code>
+                          ).
+                        </p>
+                        <Button
+                          type="button"
+                          disabled={savingAdmin || !editingId}
+                          onClick={() => {
+                            if (!editingId) return;
+                            void handleCreateInitialAdmin(editingId, form.slug);
+                          }}
+                        >
+                          {savingAdmin ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Gerando…
+                            </>
+                          ) : (
+                            <>
+                              <UserPlus className="h-4 w-4" />
+                              Gerar administrador
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     )}
                   </FormSection>
                 ) : (
@@ -1845,7 +1991,7 @@ function TenantsPage() {
         onOpenChange={setDetailOpen}
         icon={<Link2 className="w-5 h-5" />}
         title={detail ? `Conexões — ${detail.name}` : "Conexões"}
-        description="Vincule Meta Lead Ads, OZap e o catálogo da Órulo a este tenant."
+        description="Gerencie as conexões de WhatsApp e do catálogo da Órulo deste cliente."
       >
         <FormDialogBody>
           {detailLoading || !detail ? (
@@ -1855,7 +2001,7 @@ function TenantsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              {detail.userCount === 0 && (
+              {!detail.admin && (
                 <FormSection title="Administrador">
                   <p className="text-xs text-muted-foreground -mt-1">
                     Este tenant ainda não tem usuários. Gere o admin para
@@ -1885,349 +2031,661 @@ function TenantsPage() {
                 </FormSection>
               )}
 
-              <FormSection title="Meta Lead Ads">
-                <form
-                  className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
-                  onSubmit={(e) => void handleAddMeta(e)}
+              <form
+                className="flex flex-col gap-4 rounded-2xl border border-primary/15 bg-gradient-to-r from-primary/10 via-white to-primary/5 p-4 shadow-sm sm:flex-row sm:items-center sm:p-5"
+                onSubmit={(e) => void handleAddOzap(e)}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#079ED4] text-white shadow-sm">
+                    <MessageCircle className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-base font-semibold text-slate-800">
+                      Nova Conexão WhatsApp
+                    </p>
+                    <p className="text-sm text-slate-500">
+                      A chave da API OZap lê e envia as conversas desta
+                      instância. Sem ela, o CRM usa a chave geral do servidor.
+                      A chave OpenAI só transcreve áudios.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid w-full gap-2 sm:max-w-xl sm:grid-cols-3">
+                  <Input
+                    id="ozap-instance"
+                    value={ozapInstanceId}
+                    onChange={(e) => setOzapInstanceId(e.target.value)}
+                    placeholder="Instance ID"
+                    inputMode="numeric"
+                    className="bg-white"
+                    aria-label="Instance ID"
+                  />
+                  <Input
+                    id="ozap-api"
+                    type="password"
+                    autoComplete="off"
+                    value={ozapApiKey}
+                    onChange={(e) => setOzapApiKey(e.target.value)}
+                    placeholder="Chave da API OZap"
+                    className="bg-white"
+                    aria-label="Chave da API OZap"
+                  />
+                  <Input
+                    id="ozap-openai"
+                    type="password"
+                    autoComplete="off"
+                    value={ozapOpenaiKey}
+                    onChange={(e) => setOzapOpenaiKey(e.target.value)}
+                    placeholder="Chave OpenAI"
+                    className="bg-white"
+                    aria-label="Chave OpenAI do agente"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={savingConnection}
+                  className="shrink-0 rounded-full px-4"
                 >
-                  <div className="space-y-1.5">
-                    <Label htmlFor="meta-page">Page ID</Label>
-                    <Input
-                      id="meta-page"
-                      value={metaPageId}
-                      onChange={(e) => setMetaPageId(e.target.value)}
-                      placeholder="1234567890"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="meta-token">Page Access Token</Label>
-                    <Input
-                      id="meta-token"
-                      type="password"
-                      value={metaToken}
-                      onChange={(e) => setMetaToken(e.target.value)}
-                      placeholder="EAA..."
-                    />
-                  </div>
-                  <div className="flex items-end">
-                    <Button type="submit" disabled={savingConnection}>
-                      <Plus className="h-4 w-4" />
-                      Add
-                    </Button>
-                  </div>
-                </form>
+                  <Plus className="h-4 w-4" />
+                  Nova Conexão
+                </Button>
+              </form>
 
-                {(detail.metaConnections ?? []).length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    Nenhuma página Meta vinculada.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {(detail.metaConnections ?? []).map((connection) => (
-                      <li
-                        key={connection.id}
-                        className="flex items-center justify-between gap-3 rounded-md border px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Share2 className="h-4 w-4 shrink-0 text-blue-600" />
-                            <span className="truncate font-medium">
-                              {connection.pageName ?? connection.pageId}
-                            </span>
-                            <Badge
-                              variant={
-                                connection.ativo ? "default" : "secondary"
-                              }
-                              className={STATUS_CHIP_CLASS}
-                            >
-                              {connection.ativo ? "Ativa" : "Inativa"}
-                            </Badge>
+              {(() => {
+                const list = detail.ozapConnections ?? [];
+                const q = ozapBusca.trim().toLowerCase();
+                const filtered = list.filter(
+                  (c) =>
+                    !q ||
+                    String(c.instanceId).includes(q) ||
+                    `instancia ${c.instanceId}`.includes(q),
+                );
+                const featured =
+                  list.find((c) => c.id === ozapFocusId) ??
+                  list.find((c) => c.ativo) ??
+                  list[0] ??
+                  null;
+                const algumaAtiva = list.some((c) => c.ativo);
+                const atividade = featured
+                  ? formatHa(featured.updatedAt)
+                  : null;
+                const mask = (present: boolean) =>
+                  present ? "••••••••••••" : "Não cadastrada";
+                return (
+                  <>
+                    <div className="grid gap-4 lg:grid-cols-2">
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                          <Shield className="h-4 w-4 text-[#079ED4]" />
+                          Informações da Instância
+                        </div>
+                        {featured ? (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5 sm:col-span-1">
+                              <Label className="text-xs text-slate-500">
+                                Instância ID
+                              </Label>
+                              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                                {featured.instanceId}
+                              </div>
+                            </div>
+                            <div className="space-y-1.5">
+                              <Label className="text-xs text-slate-500">
+                                Chave da API OZap
+                              </Label>
+                              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm tracking-widest text-slate-600">
+                                {mask(Boolean(featured.hasOzapApiKey))}
+                              </div>
+                            </div>
+                            <div className="space-y-1.5 sm:col-span-2">
+                              <Label className="text-xs text-slate-500">
+                                Chave OpenAI do agente
+                              </Label>
+                              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm tracking-widest text-slate-600">
+                                {mask(Boolean(featured.hasOpenaiApiKey))}
+                              </div>
+                            </div>
                           </div>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {connection.pageName ? `${connection.pageId} · ` : ""}
-                            Token {connection.pageAccessToken}
-                            {connection.adAccountName
-                              ? ` · ${connection.adAccountName}`
-                              : ""}
+                        ) : (
+                          <p className="text-sm text-slate-500">
+                            Nenhuma instância OZap vinculada.
                           </p>
+                        )}
+                      </div>
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                          <ShieldCheck className="h-4 w-4 text-[#079ED4]" />
+                          Status da Conexão
                         </div>
-                        <div className="flex shrink-0 gap-1">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void toggleMeta(connection)}
-                          >
-                            {connection.ativo ? "Desativar" : "Ativar"}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setDeleteMeta(connection)}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </FormSection>
-
-              <FormSection title="OZap / WhatsApp">
-                <p className="text-sm text-muted-foreground">
-                  A chave da API OZap lê e envia as conversas desta instância.
-                  Sem ela, o CRM usa a chave geral do servidor. A chave OpenAI
-                  só transcreve áudios.
-                </p>
-                <form
-                  className="grid gap-3 sm:grid-cols-2"
-                  onSubmit={(e) => void handleAddOzap(e)}
-                >
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ozap-instance">Instance ID</Label>
-                    <Input
-                      id="ozap-instance"
-                      value={ozapInstanceId}
-                      onChange={(e) => setOzapInstanceId(e.target.value)}
-                      placeholder="1143"
-                      inputMode="numeric"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ozap-api">Chave da API OZap</Label>
-                    <Input
-                      id="ozap-api"
-                      type="password"
-                      autoComplete="off"
-                      value={ozapApiKey}
-                      onChange={(e) => setOzapApiKey(e.target.value)}
-                      placeholder="Chave desta conta da OZap"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ozap-openai">Chave OpenAI do agente</Label>
-                    <Input
-                      id="ozap-openai"
-                      type="password"
-                      autoComplete="off"
-                      value={ozapOpenaiKey}
-                      onChange={(e) => setOzapOpenaiKey(e.target.value)}
-                      placeholder="sk-..."
-                    />
-                  </div>
-                  <div className="flex items-end">
-                    <Button type="submit" disabled={savingConnection}>
-                      <Plus className="h-4 w-4" />
-                      Add
-                    </Button>
-                  </div>
-                </form>
-
-                {(detail.ozapConnections ?? []).length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    Nenhuma instância OZap vinculada.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {(detail.ozapConnections ?? []).map((connection) => (
-                      <li
-                        key={connection.id}
-                        className="space-y-2 rounded-md border px-3 py-2"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <MessageCircle className="h-4 w-4 text-emerald-600" />
-                            <span className="font-medium">
-                              Instância {connection.instanceId}
-                            </span>
-                            <Badge
-                              variant={
-                                connection.ativo ? "default" : "secondary"
-                              }
-                              className={STATUS_CHIP_CLASS}
-                            >
-                              {connection.ativo ? "Ativa" : "Inativa"}
-                            </Badge>
-                            <span className="text-xs text-muted-foreground">
-                              {connection.hasOzapApiKey
-                                ? "API OZap desta imobiliária"
-                                : "API OZap do servidor"}
-                              {" · "}
-                              {connection.hasOpenaiApiKey
-                                ? "OpenAI cadastrada"
-                                : "Sem chave OpenAI"}
-                            </span>
-                          </div>
-                          <div className="flex shrink-0 gap-1">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void toggleOzap(connection)}
-                            >
-                              {connection.ativo ? "Desativar" : "Ativar"}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => setDeleteOzap(connection)}
-                            >
-                              <Trash2 className="h-4 w-4 text-destructive" />
-                            </Button>
-                          </div>
-                        </div>
-                        <div className="flex flex-col gap-2 sm:flex-row">
-                          <Input
-                            type="password"
-                            autoComplete="off"
-                            placeholder={
-                              connection.hasOzapApiKey
-                                ? "Nova chave da API OZap"
-                                : "Chave da API OZap"
-                            }
-                            value={ozapApiKeyDrafts[connection.id] ?? ""}
-                            onChange={(e) =>
-                              setOzapApiKeyDrafts((prev) => ({
-                                ...prev,
-                                [connection.id]: e.target.value,
-                              }))
-                            }
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={savingConnection}
-                            onClick={() => void saveOzapApiKey(connection)}
-                          >
-                            Salvar API
-                          </Button>
-                        </div>
-                        <div className="flex flex-col gap-2 sm:flex-row">
-                          <Input
-                            type="password"
-                            autoComplete="off"
-                            placeholder={
-                              connection.hasOpenaiApiKey
-                                ? "Nova chave OpenAI"
-                                : "sk-... do agente"
-                            }
-                            value={ozapKeyDrafts[connection.id] ?? ""}
-                            onChange={(e) =>
-                              setOzapKeyDrafts((prev) => ({
-                                ...prev,
-                                [connection.id]: e.target.value,
-                              }))
-                            }
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={savingConnection}
-                            onClick={() => void saveOzapOpenaiKey(connection)}
-                          >
-                            Salvar chave
-                          </Button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </FormSection>
-
-              <FormSection title="Órulo">
-                <form
-                  className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
-                  onSubmit={(e) => void handleAddOrulo(e)}
-                >
-                  <div className="space-y-1.5">
-                    <Label htmlFor="orulo-client">Client ID</Label>
-                    <Input
-                      id="orulo-client"
-                      value={oruloClientId}
-                      onChange={(e) => setOruloClientId(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="orulo-secret">Client Secret</Label>
-                    <Input
-                      id="orulo-secret"
-                      type="password"
-                      value={oruloClientSecret}
-                      onChange={(e) => setOruloClientSecret(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex items-end">
-                    <Button type="submit" disabled={savingConnection}>
-                      <Plus className="h-4 w-4" />
-                      Add
-                    </Button>
-                  </div>
-                </form>
-
-                {(detail.oruloConnections ?? []).length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    Nenhuma credencial Órulo vinculada.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {detail.oruloConnections.map((connection) => (
-                      <li
-                        key={connection.id}
-                        className="flex items-center justify-between gap-3 rounded-md border px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Building2 className="h-4 w-4 shrink-0 text-amber-700" />
-                            <span className="truncate font-medium">
-                              {connection.clientId}
-                            </span>
-                            <Badge
-                              variant={
-                                connection.ativo ? "default" : "secondary"
-                              }
-                              className={STATUS_CHIP_CLASS}
-                            >
-                              {connection.ativo ? "Ativa" : "Inativa"}
-                            </Badge>
-                          </div>
-                          {connection.lastError ? (
-                            <p className="truncate text-xs text-destructive">
-                              {connection.lastError}
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                              <span
+                                className={cn(
+                                  "size-2.5 rounded-full",
+                                  algumaAtiva ? "bg-emerald-500" : "bg-slate-300",
+                                )}
+                              />
+                              {algumaAtiva ? "Ativa" : "Inativa"}
                             </p>
-                          ) : connection.syncing ? (
-                            <p className="text-xs text-muted-foreground">
-                              Sincronizando catálogo…
+                            <p className="mt-1 text-sm text-slate-500">
+                              {algumaAtiva
+                                ? "Sua conexão está funcionando normalmente."
+                                : featured
+                                  ? "Nenhuma instância está ativa neste cliente."
+                                  : "Cadastre uma instância para conectar o WhatsApp."}
                             </p>
+                          </div>
+                          {atividade ? (
+                            <div className="text-right">
+                              <p className="text-xs text-slate-400">
+                                Última atividade
+                              </p>
+                              <p className="text-sm font-medium text-slate-700">
+                                {atividade}
+                              </p>
+                            </div>
                           ) : null}
                         </div>
-                        <div className="flex shrink-0 gap-1">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void toggleOrulo(connection)}
-                          >
-                            {connection.ativo ? "Desativar" : "Ativar"}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setDeleteOrulo(connection)}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-800">
+                            Instâncias Cadastradas
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Selecione uma instância para ver os dados e trocar
+                            as chaves.
+                          </p>
                         </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </FormSection>
+                        <div className="relative w-full sm:w-64">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#079ED4]" />
+                          <Input
+                            value={ozapBusca}
+                            onChange={(e) => setOzapBusca(e.target.value)}
+                            placeholder="Buscar instância..."
+                            className="bg-slate-50 pl-9"
+                          />
+                        </div>
+                      </div>
+                      {filtered.length === 0 ? (
+                        <p className="px-5 py-8 text-sm text-slate-500">
+                          {list.length === 0
+                            ? "Nenhuma instância OZap vinculada."
+                            : "Nenhuma instância encontrada."}
+                        </p>
+                      ) : (
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead>Instância</TableHead>
+                              <TableHead>Chaves</TableHead>
+                              <TableHead className="text-right">Ações</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {filtered.map((connection) => {
+                              const selected = featured?.id === connection.id;
+                              const chaves = [
+                                connection.hasOzapApiKey ? "OZap" : null,
+                                connection.hasOpenaiApiKey ? "OpenAI" : null,
+                              ].filter(Boolean);
+                              return (
+                                <TableRow
+                                  key={connection.id}
+                                  data-state={selected ? "selected" : undefined}
+                                  className="cursor-pointer"
+                                  onClick={() => setOzapFocusId(connection.id)}
+                                >
+                                  <TableCell>
+                                    <div className="flex items-center gap-3">
+                                      <span
+                                        className={cn(
+                                          "size-2 shrink-0 rounded-full",
+                                          connection.ativo
+                                            ? "bg-emerald-500"
+                                            : "bg-slate-300",
+                                        )}
+                                      />
+                                      <span className="flex size-8 items-center justify-center rounded-full bg-[#079ED4]/10 text-[#079ED4]">
+                                        <MessageCircle className="h-4 w-4" />
+                                      </span>
+                                      <span>
+                                        <span className="block font-medium text-slate-800">
+                                          Instância {connection.instanceId}
+                                        </span>
+                                        <span className="block text-xs text-slate-500">
+                                          {connection.hasOzapApiKey
+                                            ? "Nova chave da API OZap"
+                                            : "API OZap do servidor"}
+                                          {" · "}
+                                          {connection.hasOpenaiApiKey
+                                            ? "Nova chave OpenAI"
+                                            : "Sem chave OpenAI"}
+                                        </span>
+                                      </span>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell>
+                                    <span className="inline-flex rounded-full bg-[#E7F6FC] px-2.5 py-1 text-xs font-medium text-[#079ED4]">
+                                      {chaves.length > 0
+                                        ? chaves.join(" + ")
+                                        : "Servidor"}
+                                    </span>
+                                  </TableCell>
+                                  <TableCell>
+                                    <div
+                                      className="flex flex-wrap justify-end gap-2"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-full"
+                                        onClick={() => {
+                                          void navigator.clipboard.writeText(
+                                            String(connection.instanceId),
+                                          );
+                                          toast.success("Instance ID copiado.");
+                                        }}
+                                      >
+                                        <Copy className="h-3.5 w-3.5" />
+                                        Copiar
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-full"
+                                        onClick={() => void toggleOzap(connection)}
+                                      >
+                                        {connection.ativo ? "Desativar" : "Ativar"}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="destructive"
+                                        size="sm"
+                                        className="rounded-full"
+                                        onClick={() => setDeleteOzap(connection)}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Excluir
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        className="rounded-full"
+                                        onClick={() =>
+                                          setOzapFocusId(
+                                            selected ? null : connection.id,
+                                          )
+                                        }
+                                      >
+                                        Salvar chave
+                                      </Button>
+                                    </div>
+                                    {selected ? (
+                                      <div
+                                        className="mt-3 space-y-2 text-left"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <div className="flex flex-col gap-2 sm:flex-row">
+                                          <Input
+                                            type="password"
+                                            autoComplete="off"
+                                            placeholder={
+                                              connection.hasOzapApiKey
+                                                ? "Nova chave da API OZap"
+                                                : "Chave da API OZap"
+                                            }
+                                            value={
+                                              ozapApiKeyDrafts[connection.id] ??
+                                              ""
+                                            }
+                                            onChange={(e) =>
+                                              setOzapApiKeyDrafts((prev) => ({
+                                                ...prev,
+                                                [connection.id]: e.target.value,
+                                              }))
+                                            }
+                                          />
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={savingConnection}
+                                            onClick={() =>
+                                              void saveOzapApiKey(connection)
+                                            }
+                                          >
+                                            Salvar API
+                                          </Button>
+                                        </div>
+                                        <div className="flex flex-col gap-2 sm:flex-row">
+                                          <Input
+                                            type="password"
+                                            autoComplete="off"
+                                            placeholder={
+                                              connection.hasOpenaiApiKey
+                                                ? "Nova chave OpenAI"
+                                                : "sk-... do agente"
+                                            }
+                                            value={
+                                              ozapKeyDrafts[connection.id] ?? ""
+                                            }
+                                            onChange={(e) =>
+                                              setOzapKeyDrafts((prev) => ({
+                                                ...prev,
+                                                [connection.id]: e.target.value,
+                                              }))
+                                            }
+                                          />
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            disabled={savingConnection}
+                                            onClick={() =>
+                                              void saveOzapOpenaiKey(connection)
+                                            }
+                                          >
+                                            Salvar chave
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ) : null}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+
+              <form
+                className="flex flex-col gap-4 rounded-2xl border border-primary/15 bg-gradient-to-r from-primary/10 via-white to-primary/5 p-4 shadow-sm sm:flex-row sm:items-center sm:p-5"
+                onSubmit={(e) => void handleAddOrulo(e)}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#079ED4] text-white shadow-sm">
+                    <Building2 className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-base font-semibold text-slate-800">
+                      Nova Conexão Órulo
+                    </p>
+                    <p className="text-sm text-slate-500">
+                      O Client ID e o Client Secret vinculam o catálogo da
+                      Órulo a este cliente. A sincronização começa ao salvar.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid w-full gap-2 sm:max-w-md sm:grid-cols-2">
+                  <Input
+                    id="orulo-client"
+                    value={oruloClientId}
+                    onChange={(e) => setOruloClientId(e.target.value)}
+                    placeholder="Client ID"
+                    className="bg-white"
+                    aria-label="Client ID"
+                  />
+                  <Input
+                    id="orulo-secret"
+                    type="password"
+                    value={oruloClientSecret}
+                    onChange={(e) => setOruloClientSecret(e.target.value)}
+                    placeholder="Client Secret"
+                    className="bg-white"
+                    aria-label="Client Secret"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={savingConnection}
+                  className="shrink-0 rounded-full px-4"
+                >
+                  <Plus className="h-4 w-4" />
+                  Nova Conexão
+                </Button>
+              </form>
+
+              {(() => {
+                const list = detail.oruloConnections ?? [];
+                const q = oruloBusca.trim().toLowerCase();
+                const filtered = list.filter(
+                  (c) => !q || c.clientId.toLowerCase().includes(q),
+                );
+                const featured =
+                  list.find((c) => c.id === oruloFocusId) ??
+                  list.find((c) => c.ativo) ??
+                  list[0] ??
+                  null;
+                const algumaAtiva = list.some((c) => c.ativo);
+                const atividade = featured
+                  ? formatHa(featured.updatedAt)
+                  : null;
+                return (
+                  <>
+                    <div className="grid gap-4 lg:grid-cols-2">
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                          <Shield className="h-4 w-4 text-[#079ED4]" />
+                          Informações da Órulo
+                        </div>
+                        {featured ? (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <Label className="text-xs text-slate-500">
+                                Client ID
+                              </Label>
+                              <div className="truncate rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                                {featured.clientId}
+                              </div>
+                            </div>
+                            <div className="space-y-1.5">
+                              <Label className="text-xs text-slate-500">
+                                Client Secret
+                              </Label>
+                              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm tracking-widest text-slate-600">
+                                ••••••••••••
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-sm text-slate-500">
+                            Nenhuma credencial Órulo vinculada.
+                          </p>
+                        )}
+                      </div>
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                          <ShieldCheck className="h-4 w-4 text-[#079ED4]" />
+                          Status da Conexão
+                        </div>
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                              <span
+                                className={cn(
+                                  "size-2.5 rounded-full",
+                                  algumaAtiva
+                                    ? "bg-emerald-500"
+                                    : "bg-slate-300",
+                                )}
+                              />
+                              {featured?.syncing
+                                ? "Sincronizando"
+                                : algumaAtiva
+                                  ? "Ativa"
+                                  : "Inativa"}
+                            </p>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {featured?.lastError
+                                ? featured.lastError
+                                : featured?.syncing
+                                  ? "O catálogo está sendo sincronizado."
+                                  : algumaAtiva
+                                    ? "Sua conexão está funcionando normalmente."
+                                    : featured
+                                      ? "A credencial Órulo está inativa."
+                                      : "Cadastre o Client ID para conectar o catálogo."}
+                            </p>
+                          </div>
+                          {atividade ? (
+                            <div className="text-right">
+                              <p className="text-xs text-slate-400">
+                                Última atividade
+                              </p>
+                              <p className="text-sm font-medium text-slate-700">
+                                {atividade}
+                              </p>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-800">
+                            Credenciais Cadastradas
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Selecione uma credencial para ver os dados.
+                          </p>
+                        </div>
+                        <div className="relative w-full sm:w-64">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#079ED4]" />
+                          <Input
+                            value={oruloBusca}
+                            onChange={(e) => setOruloBusca(e.target.value)}
+                            placeholder="Buscar credencial..."
+                            className="bg-slate-50 pl-9"
+                          />
+                        </div>
+                      </div>
+                      {filtered.length === 0 ? (
+                        <p className="px-5 py-8 text-sm text-slate-500">
+                          {list.length === 0
+                            ? "Nenhuma credencial Órulo vinculada."
+                            : "Nenhuma credencial encontrada."}
+                        </p>
+                      ) : (
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead>Credencial</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead className="text-right">Ações</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {filtered.map((connection) => {
+                              const selected = featured?.id === connection.id;
+                              return (
+                                <TableRow
+                                  key={connection.id}
+                                  data-state={selected ? "selected" : undefined}
+                                  className="cursor-pointer"
+                                  onClick={() => setOruloFocusId(connection.id)}
+                                >
+                                  <TableCell>
+                                    <div className="flex items-center gap-3">
+                                      <span
+                                        className={cn(
+                                          "size-2 shrink-0 rounded-full",
+                                          connection.ativo
+                                            ? "bg-emerald-500"
+                                            : "bg-slate-300",
+                                        )}
+                                      />
+                                      <span className="flex size-8 items-center justify-center rounded-full bg-[#079ED4]/10 text-[#079ED4]">
+                                        <Building2 className="h-4 w-4" />
+                                      </span>
+                                      <span className="min-w-0">
+                                        <span className="block truncate font-medium text-slate-800">
+                                          {connection.clientId}
+                                        </span>
+                                        <span className="block text-xs text-slate-500">
+                                          {connection.syncing
+                                            ? "Sincronizando catálogo"
+                                            : connection.lastError
+                                              ? connection.lastError
+                                              : "Catálogo da Órulo"}
+                                        </span>
+                                      </span>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell>
+                                    <span className="inline-flex rounded-full bg-[#E7F6FC] px-2.5 py-1 text-xs font-medium text-[#079ED4]">
+                                      {connection.ativo ? "Ativa" : "Inativa"}
+                                    </span>
+                                  </TableCell>
+                                  <TableCell>
+                                    <div
+                                      className="flex flex-wrap justify-end gap-2"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-full"
+                                        onClick={() => {
+                                          void navigator.clipboard.writeText(
+                                            connection.clientId,
+                                          );
+                                          toast.success("Client ID copiado.");
+                                        }}
+                                      >
+                                        <Copy className="h-3.5 w-3.5" />
+                                        Copiar
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-full"
+                                        onClick={() =>
+                                          void toggleOrulo(connection)
+                                        }
+                                      >
+                                        {connection.ativo
+                                          ? "Desativar"
+                                          : "Ativar"}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="destructive"
+                                        size="sm"
+                                        className="rounded-full"
+                                        onClick={() =>
+                                          setDeleteOrulo(connection)
+                                        }
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Excluir
+                                      </Button>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           )}
         </FormDialogBody>
@@ -2367,6 +2825,40 @@ function TenantsPage() {
       </AlertDialog>
 
       <AlertDialog
+        open={Boolean(purgeTarget)}
+        onOpenChange={(open) => !open && !purgingTenant && setPurgeTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Limpar todos os dados?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Apaga leads, imóveis, financeiro, funis e qualquer outro dado de{" "}
+              <strong>{purgeTarget?.name}</strong> (
+              <code>{purgeTarget?.slug}</code>), menos o administrador. O
+              cadastro da imobiliária e as integrações conectadas permanecem:
+              Meta, OZap, Órulo, Grupo ZAP e a API. Esta ação não pode ser
+              desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={purgingTenant}>
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={purgingTenant}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmPurgeTenant();
+              }}
+            >
+              {purgingTenant ? "Limpando…" : "Limpar dados"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
         open={Boolean(demoTarget)}
         onOpenChange={(open) => !open && !populatingDemo && setDemoTarget(null)}
       >
@@ -2495,11 +2987,6 @@ function TenantsPage() {
                         "Vínculos proposta × imóvel",
                         demoResult.counts.vinculosProposta ?? 0,
                       ],
-                      [
-                        "Corretores parceiros",
-                        demoResult.counts.corretoresParceiros ?? 0,
-                      ],
-                      ["Parcerias", demoResult.counts.parcerias ?? 0],
                       ["Pós-vendas", demoResult.counts.posVendas ?? 0],
                       ["Funcionários", demoResult.counts.funcionarios ?? 0],
                       ["Lembretes", demoResult.counts.lembretes ?? 0],
@@ -2539,19 +3026,6 @@ function TenantsPage() {
                         e-mail cadastrado e a mesma senha. Há sugestões e
                         cancelamentos pelo portal, visitas, propostas e
                         checklist de documentos nos usados.
-                      </p>
-                    ) : null}
-                    {(demoResult.counts.parcerias ?? 0) > 0 ? (
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Portal do corretor parceiro:{" "}
-                        <code>
-                          parceiro.renata.{demoResult.slug}@example.com
-                        </code>{" "}
-                        (parceria ativa) e{" "}
-                        <code>
-                          parceiro.marcos.{demoResult.slug}@example.com
-                        </code>{" "}
-                        (convite), com a mesma senha.
                       </p>
                     ) : null}
                   </div>

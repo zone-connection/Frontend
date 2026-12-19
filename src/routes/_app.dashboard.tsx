@@ -6,11 +6,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AnimatedNumber } from "@/components/animated-number";
 import { PageHeader } from "@/components/app-shell";
+import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { InlineSpinner } from "@/components/inline-spinner";
 import { PagePanel } from "@/components/page-panel";
 import { EvolucaoBadge, FinanceKpiCard } from "@/components/finance-kpi-card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -56,12 +59,16 @@ import {
   Kanban,
   KeyRound,
   Percent,
+  Phone,
   SlidersHorizontal,
+  Target,
   TrendingUp,
+  UserPlus,
   UserRound,
   Building2,
   Plus,
   UserX,
+  Snowflake,
   UsersRound,
   Wallet,
 } from "lucide-react";
@@ -78,6 +85,7 @@ import { SOFT_BTN } from "@/lib/soft-btn";
 import { cn } from "@/lib/utils";
 import { FILTER_CONTROL, FILTER_LABEL } from "@/lib/filter-bar";
 import { brl } from "@/lib/crm-types";
+import { fetchEquipes, type Equipe } from "@/lib/equipes-api";
 import {
   fetchDashboardPlataforma,
   type PlataformaDashboard,
@@ -123,6 +131,9 @@ const META_TIPO_LABEL: Record<string, string> = {
   vendas: "Vendas",
   documentacoes: "Documentações",
   vgv: "VGV",
+  leads: "Leads criados",
+  ligacoes: "Ligações",
+  agendamentos: "Agendamentos",
 };
 
 const MESES_PT = [
@@ -142,6 +153,95 @@ const MESES_PT = [
 
 function money(n: number) {
   return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function formatMetaValor(tipo: string | null | undefined, valor: number) {
+  if (tipo === "vgv") return money(valor);
+  return valor.toLocaleString("pt-BR");
+}
+
+function tipoAgregado(
+  informado: string | null | undefined,
+  tipos: string[],
+) {
+  if (informado) return informado;
+  if (informado === null) return null;
+  const unicos = [...new Set(tipos)];
+  if (unicos.length === 1) return unicos[0];
+  if (unicos.length > 1) return null;
+  return undefined;
+}
+
+function metaTipoLabel(tipo: string | null | undefined) {
+  if (!tipo) return tipo === null ? "Tipos mistos" : null;
+  return META_TIPO_LABEL[tipo] ?? tipo;
+}
+
+const META_PERIODO_CURTO: Record<string, string> = {
+  diaria: "Hoje",
+  semanal: "Esta semana",
+  mensal: "Este mês",
+  trimestral: "Trimestre",
+  semestral: "Semestre",
+  anual: "Este ano",
+};
+
+const META_CARD_STYLE: Record<string, { bar: string; chip: string; icon: typeof Target }> = {
+  vendas: { bar: "bg-[#079ED4]", chip: "bg-[#E7F4FA] text-[#0B6E96]", icon: Target },
+  documentacoes: { bar: "bg-[#057aa8]", chip: "bg-[#E7F4FA] text-[#04648a]", icon: FileText },
+  vgv: { bar: "bg-[#053647]", chip: "bg-[#EEF3F6] text-[#053647]", icon: Wallet },
+  leads: { bar: "bg-[#0e8f6e]", chip: "bg-[#E7F6F1] text-[#0b6b53]", icon: UserPlus },
+  ligacoes: { bar: "bg-[#3B6FD8]", chip: "bg-[#E7F0FF] text-[#2a4f9e]", icon: Phone },
+  agendamentos: { bar: "bg-[#7C3AED]", chip: "bg-[#F3EEFF] text-[#5B21B6]", icon: CalendarDays },
+};
+
+function MetaProgressoCard({
+  meta,
+}: {
+  meta: DashboardCorretor["metas"][number];
+}) {
+  const estilo = META_CARD_STYLE[meta.tipo] ?? META_CARD_STYLE.vendas;
+  const Icon = estilo.icon;
+  const nome = meta.titulo?.trim() || META_TIPO_LABEL[meta.tipo] || meta.tipo;
+  const valor =
+    meta.tipo === "vgv"
+      ? `${money(meta.atual)} de ${money(meta.valor)}`
+      : `${meta.atual.toLocaleString("pt-BR")} de ${meta.valor.toLocaleString("pt-BR")}`;
+  const falta = Math.max(0, meta.valor - meta.atual);
+  const restante =
+    meta.percentual >= 100
+      ? "Meta batida"
+      : meta.tipo === "vgv"
+        ? `Faltam ${money(falta)}`
+        : `Faltam ${falta.toLocaleString("pt-BR")}`;
+
+  return (
+    <article className="flex min-w-0 flex-col rounded-2xl border border-[#E6EEF3] bg-white p-4 shadow-[0_8px_24px_rgba(11,49,72,0.04)]">
+      <div className="flex items-start justify-between gap-3">
+        <span className={cn("inline-flex size-10 items-center justify-center rounded-xl", estilo.chip)}>
+          <Icon className="size-4" />
+        </span>
+        <span className="rounded-full bg-[#F4F7F8] px-2.5 py-1 text-[11px] font-semibold text-[#5C6B76]">
+          {META_PERIODO_CURTO[meta.periodo] ?? meta.periodo}
+        </span>
+      </div>
+      <p className="mt-3 truncate text-sm font-semibold text-[#0B3148]">{nome}</p>
+      <p className="mt-0.5 text-xs text-[#8B98A3]">{META_TIPO_LABEL[meta.tipo] ?? meta.tipo}</p>
+      <div className="mt-4 flex items-end justify-between gap-3">
+        <p className="text-2xl font-semibold tracking-tight text-[#0B3148]">
+          <AnimatedNumber value={meta.percentual} format="percent" />
+        </p>
+        <p className="pb-0.5 text-right text-xs text-[#5C6B76]">{valor}</p>
+      </div>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#EEF3F6]">
+        <div
+          className={cn("h-full rounded-full", estilo.bar)}
+          style={{ width: `${Math.min(100, meta.percentual)}%` }}
+        />
+      </div>
+      <p className="mt-2 text-xs font-medium text-[#5C6B76]">{restante}</p>
+    </article>
+  );
 }
 
 const DASHBOARD_PAGE_SIZE = 5;
@@ -509,7 +609,7 @@ function DashboardPlataformaView() {
               </SelectContent>
             </Select>
             <Button asChild size="sm" className="gap-2">
-              <Link to="/tenants">
+              <Link to="/tenants" search={{ novo: true }}>
                 <Plus className="h-4 w-4" />
                 Novo cliente
               </Link>
@@ -671,7 +771,11 @@ function DashboardAdminView() {
   const [mes, setMes] = useState(agora.mes);
   const [ano, setAno] = useState(agora.ano);
   const [origemFilter, setOrigemFilter] = useState("all");
-  const [operacaoFilter, setOperacaoFilter] = useState("all");
+  const [operacaoFilter, setOperacaoFilter] = useState<
+    "all" | "lancamento" | "usado" | "captacao"
+  >("all");
+  const [equipeIds, setEquipeIds] = useState<string[]>([]);
+  const [equipes, setEquipes] = useState<Equipe[]>([]);
   const [summary, setSummary] = useState<DashboardAdmin | null>(null);
   const [loading, setLoading] = useState(true);
   const awaitingFirst = loading && !summary;
@@ -718,13 +822,28 @@ function DashboardAdminView() {
         operacaoFilter === "captacao"
           ? operacaoFilter
           : undefined,
+      equipeIds: equipeIds.length > 0 ? equipeIds : undefined,
     }),
-    [mes, ano, origemFilter, operacaoFilter],
+    [mes, ano, origemFilter, operacaoFilter, equipeIds],
   );
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setSummary(null);
+  useEffect(() => {
+    if (isSolo) return;
+    let ativo = true;
+    void fetchEquipes()
+      .then((lista) => {
+        if (ativo) setEquipes(lista.filter((equipe) => equipe.status === "ativo"));
+      })
+      .catch(() => {
+        if (ativo) setEquipes([]);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [isSolo]);
+
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       setSummary(await fetchDashboardAdmin(filtrosEntrada));
     } catch (err) {
@@ -734,13 +853,25 @@ function DashboardAdminView() {
           : "Não foi possível carregar o dashboard.",
       );
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [filtrosEntrada]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void load(true);
+    };
+    window.addEventListener("crm-leads-changed", refresh);
+    return () => window.removeEventListener("crm-leads-changed", refresh);
+  }, [load]);
+
+  useVisiblePoll(() => {
+    void load(true);
+  });
 
   const funnelData = useMemo(() => {
     if (!summary) return [];
@@ -838,6 +969,52 @@ function DashboardAdminView() {
             </SelectContent>
           </Select>
         </div>
+        {equipes.length > 0 ? (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <Label className={FILTER_LABEL}>Equipes</Label>
+              {equipeIds.length > 0 ? (
+                <button
+                  type="button"
+                  className="text-xs font-medium text-[#079ED4] hover:underline"
+                  onClick={() => setEquipeIds([])}
+                >
+                  Todas
+                </button>
+              ) : null}
+            </div>
+            <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-black/10 p-2">
+              {equipes.map((equipe) => {
+                const marcada = equipeIds.includes(equipe.id);
+                return (
+                  <label
+                    key={equipe.id}
+                    className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-secondary"
+                  >
+                    <Checkbox
+                      checked={marcada}
+                      onCheckedChange={(checked) => {
+                        setEquipeIds((atual) =>
+                          checked === true
+                            ? [...atual, equipe.id]
+                            : atual.filter((id) => id !== equipe.id),
+                        );
+                      }}
+                    />
+                    <span className="truncate">{equipe.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {equipeIds.length === 0
+                ? "Visão geral da imobiliária."
+                : equipeIds.length === 1
+                  ? "1 equipe selecionada."
+                  : `${equipeIds.length} equipes selecionadas.`}
+            </p>
+          </div>
+        ) : null}
         <div className="space-y-1">
           <Label className={FILTER_LABEL}>Origem</Label>
           <Select value={origemFilter} onValueChange={setOrigemFilter}>
@@ -1087,6 +1264,45 @@ function DashboardAdminView() {
         </div>
       </PagePanel>
 
+      {modules?.leadsFrios === true && summary.leadsFrios ? (
+        <PagePanel
+          inset="muted"
+          title="Leads frios"
+          description={`Fora da entrada de ${mesLabel}. Quem entrou na base neste mês, o estoque atual e quem já saiu.`}
+          action={<PanelLink to="/leads-frios">Ver base fria</PanelLink>}
+        >
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+            <FinanceKpiCard
+              label="Entraram no mês"
+              value={summary.leadsFrios.entraramMes}
+              icon={Snowflake}
+              tone="blue"
+              format="number"
+              variant="dash"
+              onClick={() => void navigate({ to: "/leads-frios" })}
+            />
+            <FinanceKpiCard
+              label="Na base agora"
+              value={summary.leadsFrios.total}
+              icon={Snowflake}
+              tone="violet"
+              format="number"
+              variant="dash"
+              onClick={() => void navigate({ to: "/leads-frios" })}
+            />
+            <FinanceKpiCard
+              label="Saíram da base"
+              value={summary.leadsFrios.sairam}
+              icon={Snowflake}
+              tone="emerald"
+              format="number"
+              variant="dash"
+              onClick={() => void navigate({ to: "/leads", search: { distribuicao: "baseFria" } })}
+            />
+          </div>
+        </PagePanel>
+      ) : null}
+
       <PagePanel
         inset="muted"
         title="Precisa de atenção"
@@ -1201,8 +1417,8 @@ function DashboardAdminView() {
             summary.comissao.papel === "admin"
               ? `Comissão líquida lançada nas vendas de ${mesLabel}.`
               : summary.comissao.papel === "gerente"
-                ? `Valor a receber nas vendas de ${mesLabel} (sua fatia de gerente).`
-                : `Quanto você recebe nas vendas de ${mesLabel}.`
+                ? `O que falta receber e o que já foi pago em ${mesLabel} (sua fatia de gerente).`
+                : `O que falta receber e o que já foi pago em ${mesLabel}.`
           }
           action={<PanelLink to="/financeiro/comissao">Ver comissões</PanelLink>}
         >
@@ -1233,12 +1449,12 @@ function DashboardAdminView() {
               variant="dash"
             />
             <FinanceKpiCard
-              label="Pendentes"
-              value={summary.comissao.pendente.valor}
-              evolucaoPct={summary.comissao.pendente.evolucaoPct}
-              valorMesAnterior={summary.comissao.pendente.valorMesAnterior}
-              icon={Clock3}
-              tone="orange"
+              label="Pagas"
+              value={summary.comissao.paga.valor}
+              evolucaoPct={summary.comissao.paga.evolucaoPct}
+              valorMesAnterior={summary.comissao.paga.valorMesAnterior}
+              icon={CheckCircle2}
+              tone="emerald"
               variant="dash"
             />
           </div>
@@ -1741,12 +1957,39 @@ function DashboardAdminView() {
                   {isPlatformAdmin ? "Empresa" : "Imobiliária"}
                 </h3>
                 <div>
-                  <div className="mb-1.5 flex justify-between gap-3 text-sm">
-                    <span className="font-medium">Meta do mês</span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {summary.metas.imobiliaria.atual.toLocaleString("pt-BR")} /{" "}
-                      {summary.metas.imobiliaria.meta.toLocaleString("pt-BR")} (
-                      {summary.metas.imobiliaria.percentual}%)
+                  <div className="mb-1 flex items-start justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <span className="font-medium">Meta do mês</span>
+                      <p className="text-xs text-muted-foreground">
+                        {metaTipoLabel(
+                          tipoAgregado(
+                            summary.metas.imobiliaria.tipo,
+                            metasCorretores.map((m) => m.tipo),
+                          ),
+                        )}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-right tabular-nums text-muted-foreground">
+                      <span className="block">
+                        {formatMetaValor(
+                          tipoAgregado(
+                            summary.metas.imobiliaria.tipo,
+                            metasCorretores.map((m) => m.tipo),
+                          ),
+                          summary.metas.imobiliaria.atual,
+                        )}{" "}
+                        /{" "}
+                        {formatMetaValor(
+                          tipoAgregado(
+                            summary.metas.imobiliaria.tipo,
+                            metasCorretores.map((m) => m.tipo),
+                          ),
+                          summary.metas.imobiliaria.meta,
+                        )}
+                      </span>
+                      <span className="block text-xs">
+                        {summary.metas.imobiliaria.percentual}%
+                      </span>
                     </span>
                   </div>
                   <Progress value={summary.metas.imobiliaria.percentual} />
@@ -1766,10 +2009,57 @@ function DashboardAdminView() {
                     <>
                       {metasEquipesPage.pageItems.map((eq) => (
                         <div key={eq.equipeId}>
-                          <div className="mb-1 flex justify-between text-sm">
-                            <span>{eq.nome}</span>
-                            <span className="tabular-nums text-muted-foreground">
-                              {eq.percentual}%
+                          <div className="mb-1 flex items-start justify-between gap-2 text-sm">
+                            <div className="min-w-0">
+                              <div className="truncate">{eq.nome}</div>
+                              <div className="truncate text-xs text-muted-foreground">
+                                {metaTipoLabel(
+                                  tipoAgregado(
+                                    eq.tipo,
+                                    metasCorretores
+                                      .filter(
+                                        (m) =>
+                                          (m.equipeId ?? "sem-equipe") ===
+                                          eq.equipeId,
+                                      )
+                                      .map((m) => m.tipo),
+                                  ),
+                                )}
+                              </div>
+                            </div>
+                            <span className="shrink-0 text-right tabular-nums text-muted-foreground">
+                              <span className="block">
+                                {formatMetaValor(
+                                  tipoAgregado(
+                                    eq.tipo,
+                                    metasCorretores
+                                      .filter(
+                                        (m) =>
+                                          (m.equipeId ?? "sem-equipe") ===
+                                          eq.equipeId,
+                                      )
+                                      .map((m) => m.tipo),
+                                  ),
+                                  eq.atual,
+                                )}{" "}
+                                /{" "}
+                                {formatMetaValor(
+                                  tipoAgregado(
+                                    eq.tipo,
+                                    metasCorretores
+                                      .filter(
+                                        (m) =>
+                                          (m.equipeId ?? "sem-equipe") ===
+                                          eq.equipeId,
+                                      )
+                                      .map((m) => m.tipo),
+                                  ),
+                                  eq.meta,
+                                )}
+                              </span>
+                              <span className="block text-xs">
+                                {eq.percentual}%
+                              </span>
                             </span>
                           </div>
                           <Progress value={eq.percentual} />
@@ -1809,8 +2099,14 @@ function DashboardAdminView() {
                                 {m.equipeNome ? ` · ${m.equipeNome}` : ""}
                               </div>
                             </div>
-                            <span className="shrink-0 tabular-nums text-muted-foreground">
-                              {m.percentual}%
+                            <span className="shrink-0 text-right tabular-nums text-muted-foreground">
+                              <span className="block">
+                                {formatMetaValor(m.tipo, m.atual)} /{" "}
+                                {formatMetaValor(m.tipo, m.valor)}
+                              </span>
+                              <span className="block text-xs">
+                                {m.percentual}%
+                              </span>
                             </span>
                           </div>
                           <Progress value={m.percentual} className="h-1.5" />
@@ -1860,8 +2156,8 @@ function DashboardCorretorView() {
   const [loading, setLoading] = useState(true);
   const awaitingFirst = loading && !summary;
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       setSummary(await fetchDashboardCorretor());
     } catch (err) {
@@ -1871,13 +2167,25 @@ function DashboardCorretorView() {
           : "Não foi possível carregar os indicadores.",
       );
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void load(true);
+    };
+    window.addEventListener("crm-leads-changed", refresh);
+    return () => window.removeEventListener("crm-leads-changed", refresh);
+  }, [load]);
+
+  useVisiblePoll(() => {
+    void load(true);
+  });
 
   const funnelData = useMemo(() => {
     if (!summary) return [];
@@ -1946,6 +2254,38 @@ function DashboardCorretorView() {
         title="Dashboard"
         description={`Visão da sua carteira em ${mesLabel}.`}
       />
+
+      <section className="rounded-2xl border border-[#E2E8EC] bg-gradient-to-br from-[#F7FBFD] via-white to-[#F4F7FF] p-4 shadow-[0_8px_24px_rgba(11,49,72,0.05)] sm:p-5">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#079ED4]">
+              Suas metas
+            </p>
+            <h2 className="mt-1 text-lg font-semibold text-[#0B3148]">
+              O que falta para bater o período
+            </h2>
+          </div>
+          <Link
+            to="/metas"
+            className="text-sm font-medium text-[#079ED4] hover:text-[#057aa8]"
+          >
+            Ver metas
+          </Link>
+        </div>
+        {(summary.metas ?? []).filter((meta) => meta.escopo !== "imobiliaria").length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[#D5E2EA] bg-white/70 px-4 py-6 text-sm text-[#5C6B76]">
+            Nenhuma meta ativa agora. Quando houver uma meta para você, o progresso aparece aqui.
+          </p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {(summary.metas ?? [])
+              .filter((meta) => meta.escopo !== "imobiliaria")
+              .map((meta) => (
+              <MetaProgressoCard key={meta.id} meta={meta} />
+            ))}
+          </div>
+        )}
+      </section>
 
       <PagePanel
         inset="muted"
@@ -2038,6 +2378,14 @@ function DashboardCorretorView() {
               icon={FileCheck2}
               tone="emerald"
               format="number"
+              variant="dash"
+            />
+            <FinanceKpiCard
+              label="VGV do mês"
+              value={summary.documentacao.vgvVendidoMes}
+              icon={Banknote}
+              tone="teal"
+              format="money"
               variant="dash"
             />
           </div>

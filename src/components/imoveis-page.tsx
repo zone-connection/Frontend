@@ -65,7 +65,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -87,7 +86,9 @@ import {
   type TableSort,
 } from "@/lib/table-sort";
 import {
+  createCategoriaSite,
   createEmpreendimento,
+  deleteCategoriaSite,
   deleteEmpreendimento,
   deleteEmpreendimentoImagem,
   EMPREENDIMENTO_MAX_IMAGES,
@@ -97,17 +98,22 @@ import {
   empreendimentoLocalidadeNome,
   empreendimentoStatusLabel,
   empreendimentoTipoLabel,
+  fetchCategoriasSite,
   fetchEmpreendimentoMatches,
   fetchEmpreendimentos,
+  updateCategoriaSite,
   updateEmpreendimento,
+  uploadCapaCategoriaSite,
   uploadEmpreendimentoBook,
   uploadEmpreendimentoImagem,
   uploadEmpreendimentoPlanta,
+  type CategoriaSite,
   type Empreendimento,
   type EmpreendimentoMatchesResult,
   type EmpreendimentoTipologia,
 } from "@/lib/empreendimentos-api";
 import { tipologiasVisiveis } from "@/lib/empreendimento-tipologias";
+import { calcularValorM2 } from "@/lib/valor-m2";
 import { brl } from "@/lib/crm-types";
 import {
   formatMoneyInput,
@@ -119,6 +125,7 @@ import { useCatalog } from "@/lib/catalog-store";
 import { nextCatalogColor, STATUS_CHIP_CLASS } from "@/lib/catalog-colors";
 import { FinanceKpiCard } from "@/components/finance-kpi-card";
 import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
+import { useMostrarDatasPrevisao } from "@/lib/previsao-visibilidade";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import type { CatalogItem } from "@/lib/catalog-api";
 import { cn, formatCep } from "@/lib/utils";
@@ -144,6 +151,9 @@ import {
   assertImageFile,
   ImageUploadField,
 } from "@/components/image-upload-field";
+import { CatalogUnidadeImoveis } from "@/components/catalog-unidade-imoveis";
+import { ImoveisImportDialog } from "@/components/imoveis-import-dialog";
+import { ImovelFotoThumb } from "@/components/imovel-foto-thumb";
 import {
   IMOVEL_CARACTERISTICAS_DIFERENCIAIS,
   IMOVEL_DETALHES_IMOVEL,
@@ -166,15 +176,18 @@ import {
   Ruler,
   Trash2,
   MapPin,
-  Tag,
   Layers,
   Home,
-  CircleDot,
+  TrendingUp,
+  Gavel,
+  KeyRound,
+  Sun,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
   Eye,
   FileText,
+  Upload,
   StickyNote,
   Palette,
   Search,
@@ -272,19 +285,6 @@ const EMPREENDIMENTO_CATALOG_SINGULAR: Record<EmpCatalogType, string> = {
   empreendimento_tag: "tag",
 };
 
-function withExtraLabel(labels: string[], extra: string) {
-  const value = extra.trim();
-  if (!value) return labels;
-  if (labels.some((label) => label === value)) return labels;
-  return [...labels, value];
-}
-
-function withExtraLabels(labels: string[], extras: string[]) {
-  let next = labels;
-  for (const extra of extras) next = withExtraLabel(next, extra);
-  return next;
-}
-
 type EmpreendimentoFormTab =
   | "identidade"
   | "localidade"
@@ -301,7 +301,7 @@ const EMPREENDIMENTO_FORM_STEPS: Array<{
 }> = [
   { id: "identidade", label: "Identidade" },
   { id: "localidade", label: "Local" },
-  { id: "classificacao", label: "Tipo" },
+  { id: "classificacao", label: "Categoria" },
   { id: "unidade", label: "Tipologia" },
   { id: "prazos", label: "Prazos" },
   { id: "caracteristicas", label: "Itens" },
@@ -356,17 +356,31 @@ function tipologiaFromApi(row: EmpreendimentoTipologia): TipologiaFormRow {
     ...row,
     key: newTipologiaKey(),
     valor: row.valor != null ? maskReaisInput(String(Math.round(row.valor))) : "",
-    valorM2:
-      row.valorM2 != null ? maskReaisInput(String(Math.round(row.valorM2))) : "",
+    valorM2: (() => {
+      const calculado = calcularValorM2(row.valor, row.areaM2);
+      return calculado != null ? formatMoneyInput(calculado) : "";
+    })(),
     plantaUrl: row.plantaUrl ?? null,
     plantaFile: null,
     plantaPreview: null,
   };
 }
 
-function tipologiaToApi(row: TipologiaFormRow): EmpreendimentoTipologia {
+function valorM2DaTipologia(
+  row: TipologiaFormRow,
+  valorImovel: string,
+): number | null {
+  const valorTipologia = parseOptionalMoneyInput(row.valor);
+  const valor =
+    valorTipologia ?? parseOptionalMoneyInput(valorImovel);
+  return calcularValorM2(valor, row.areaM2);
+}
+
+function tipologiaToApi(
+  row: TipologiaFormRow,
+  valorImovel = "",
+): EmpreendimentoTipologia {
   const parsed = parseOptionalMoneyInput(row.valor);
-  const parsedM2 = parseOptionalMoneyInput(row.valorM2);
   return {
     nome: row.nome,
     areaM2: row.areaM2,
@@ -375,7 +389,7 @@ function tipologiaToApi(row: TipologiaFormRow): EmpreendimentoTipologia {
     banheiros: row.banheiros,
     vagas: row.vagas,
     valor: parsed != null ? Math.round(parsed) : null,
-    valorM2: parsedM2 != null ? Math.round(parsedM2) : null,
+    valorM2: valorM2DaTipologia(row, valorImovel),
     pavimento: row.pavimento,
     plantaUrl:
       row.plantaUrl && /^https?:\/\//i.test(row.plantaUrl)
@@ -424,6 +438,7 @@ type EmpreendimentoForm = {
   endereco: string;
   cor: string;
   tipo: string;
+  categoriaSiteId: string;
   status: string;
   tags: string[];
   previsaoEntrega: string;
@@ -431,6 +446,8 @@ type EmpreendimentoForm = {
   quartos: string;
   vagas: string;
   valorReferencia: string;
+  iptu: string;
+  valorCondominio: string;
   rendaAPartirDe: string;
   observacao: string;
   vitrineHeadline: string;
@@ -476,6 +493,7 @@ function emptyEmpreendimentoForm(): EmpreendimentoForm {
     endereco: "",
     cor: "",
     tipo: "",
+    categoriaSiteId: "",
     status: "",
     tags: [],
     previsaoEntrega: "",
@@ -483,6 +501,8 @@ function emptyEmpreendimentoForm(): EmpreendimentoForm {
     quartos: "",
     vagas: "",
     valorReferencia: "",
+    iptu: "",
+    valorCondominio: "",
     rendaAPartirDe: "",
     observacao: "",
     vitrineHeadline: "",
@@ -529,6 +549,7 @@ function formFromEmpreendimento(item: Empreendimento): EmpreendimentoForm {
     endereco: item.endereco ?? "",
     cor: item.cor ?? "",
     tipo: item.tipo ?? "",
+    categoriaSiteId: item.categoriaSiteId ?? "",
     status: item.status ?? "",
     tags: item.tags ?? [],
     previsaoEntrega: item.previsaoEntrega
@@ -543,6 +564,9 @@ function formFromEmpreendimento(item: Empreendimento): EmpreendimentoForm {
       item.valorReferencia != null
         ? formatMoneyInput(item.valorReferencia)
         : "",
+    iptu: item.iptu != null ? formatMoneyInput(item.iptu) : "",
+    valorCondominio:
+      item.valorCondominio != null ? formatMoneyInput(item.valorCondominio) : "",
     rendaAPartirDe:
       item.rendaAPartirDe != null
         ? formatMoneyInput(item.rendaAPartirDe)
@@ -581,7 +605,7 @@ function formFromEmpreendimento(item: Empreendimento): EmpreendimentoForm {
         ? formatMoneyInput(item.vitrine.valorMax)
         : "",
     vitrineValorM2:
-      item.vitrine?.valorM2 != null ? String(Math.round(item.vitrine.valorM2)) : "",
+      item.vitrine?.valorM2 != null ? formatMoneyInput(item.vitrine.valorM2) : "",
     vitrinePlantas: item.vitrine?.plantas ?? [],
     vitrineTipologias: (() => {
       const rows = tipologiasVisiveis(item).map(tipologiaFromApi);
@@ -614,11 +638,80 @@ function formatPrevisao(iso: string | null | undefined) {
   return `${month}/${year}`;
 }
 
-function veioDaCaptacao(item: { tags?: string[] | null }) {
-  return (item.tags ?? []).some((tag) => {
-    const nome = tag.trim().toLocaleLowerCase("pt-BR");
-    return nome === "captação" || nome === "captacao";
-  });
+const CATEGORIA_ICONE: Record<string, typeof Home> = {
+  home: Home,
+  trending: TrendingUp,
+  gavel: Gavel,
+  building: Building2,
+  key: KeyRound,
+  map: MapPin,
+  bed: BedDouble,
+  sun: Sun,
+};
+
+function CapaCategoriaUpload({
+  file,
+  capaUrl,
+  onFile,
+}: {
+  file: File | null;
+  capaUrl?: string | null;
+  onFile: (file: File | null) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const preview = useMemo(
+    () => (file ? URL.createObjectURL(file) : null),
+    [file],
+  );
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
+  const src = preview ?? capaUrl ?? null;
+
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-medium text-muted-foreground">Foto de capa</p>
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className="flex w-full items-center gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-2 text-left transition-colors hover:bg-muted/50"
+      >
+        <span className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background">
+          {src ? (
+            <img src={src} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <Upload className="h-5 w-5 text-muted-foreground" />
+          )}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">
+            {file ? file.name : src ? "Trocar foto" : "Enviar foto de capa"}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            JPG, PNG ou WebP
+          </span>
+        </span>
+      </button>
+      {file ? (
+        <button
+          type="button"
+          className="text-xs text-muted-foreground hover:text-foreground"
+          onClick={() => onFile(null)}
+        >
+          Remover arquivo
+        </button>
+      ) : null}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        onChange={(event) => onFile(event.target.files?.[0] ?? null)}
+      />
+    </div>
+  );
 }
 
 export function ImoveisPage({
@@ -638,6 +731,8 @@ export function ImoveisPage({
   onDialogoFechado?: () => void;
 } = {}) {
   const user = getSession();
+  const mostrarPrevisao = useMostrarDatasPrevisao();
+  const esconderPrazo = ocultarPrazoEntrega || !mostrarPrevisao;
   const isAdmin = user?.role === "admin";
   const isAnalista = user?.role === "analista";
   const isTreinee = user?.role === "treinee";
@@ -681,6 +776,14 @@ export function ImoveisPage({
     "todos" | "lancamentos" | "captacoes" | "orulo"
   >("todos");
   const [vista, setVista] = useImoveisVista();
+  const [unidadeEditRequest, setUnidadeEditRequest] = useState<{
+    id: string;
+    tick: number;
+  } | null>(null);
+  const [unidadeDeleteRequest, setUnidadeDeleteRequest] = useState<{
+    id: string;
+    tick: number;
+  } | null>(null);
   const { show: showCampo } = useImoveisCamposVisiveis();
   function aplicarEnderecoDoCep(endereco: EnderecoCep, cep: string) {
     const cidade = endereco.cidade.trim().toLocaleLowerCase("pt-BR");
@@ -704,7 +807,17 @@ export function ImoveisPage({
   const [catalogoLocalidades, setCatalogoLocalidades] = useState<Localidade[]>(
     [],
   );
+  const [categoriasSite, setCategoriasSite] = useState<CategoriaSite[]>([]);
+  const [categoriaDraft, setCategoriaDraft] = useState<{
+    id?: string;
+    nome: string;
+    descricao: string;
+    icone: string;
+    file: File | null;
+    capaUrl?: string | null;
+  } | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [imovelCaptacaoTick, setImovelCaptacaoTick] = useState(0);
   const [formTab, setFormTab] = useState<EmpreendimentoFormTab>("identidade");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -739,6 +852,7 @@ export function ImoveisPage({
   >([]);
   const openedMatchRef = useRef("");
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [pdfOrdem, setPdfOrdem] = useState<PdfOrdemImoveis>("alfabetica");
   const [pdfConstrutoraId, setPdfConstrutoraId] = useState("");
   const [pdfLocalidade, setPdfLocalidade] = useState("");
@@ -837,12 +951,14 @@ export function ImoveisPage({
 
   async function loadCatalogos() {
     try {
-      const [listaConstrutoras, listaLocalidades] = await Promise.all([
+      const [listaConstrutoras, listaLocalidades, listaCategorias] = await Promise.all([
         fetchConstrutoras(),
         fetchLocalidades(),
+        fetchCategoriasSite().catch(() => [] as CategoriaSite[]),
       ]);
       setConstrutoras(listaConstrutoras);
       setCatalogoLocalidades(listaLocalidades);
+      setCategoriasSite(listaCategorias);
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -924,7 +1040,7 @@ export function ImoveisPage({
       return;
     }
 
-    let construtoraId = form.construtoraId;
+    let construtoraId = form.construtoraId || null;
     if (form.novaConstrutora) {
       if (form.construtoraNome.trim().length < 2) {
         setFormTab("identidade");
@@ -933,7 +1049,7 @@ export function ImoveisPage({
       }
     } else if (!construtoraId) {
       setFormTab("identidade");
-      toast.error("Selecione a construtora ou crie uma nova.");
+      toast.error("No lançamento, selecione a construtora ou crie uma nova.");
       return;
     }
 
@@ -980,7 +1096,9 @@ export function ImoveisPage({
           row.plantaUrl ||
           row.plantaFile,
       );
-      let tipologias = rawTipologias.map(tipologiaToApi);
+      let tipologias = rawTipologias.map((row) =>
+        tipologiaToApi(row, form.valorReferencia),
+      );
       const areas = tipologias
         .map((row) => row.areaM2)
         .filter((value): value is number => value != null);
@@ -995,6 +1113,11 @@ export function ImoveisPage({
       const valorParsed = parseOptionalMoneyInput(form.valorReferencia);
       const valorReferencia =
         valorParsed != null ? Math.round(valorParsed) : null;
+      const iptuParsed = parseOptionalMoneyInput(form.iptu);
+      const iptu = iptuParsed != null ? Math.round(iptuParsed) : null;
+      const condominioParsed = parseOptionalMoneyInput(form.valorCondominio);
+      const valorCondominio =
+        condominioParsed != null ? Math.round(condominioParsed) : null;
       const rendaParsed = parseOptionalMoneyInput(form.rendaAPartirDe);
       const rendaAPartirDe =
         rendaParsed != null ? Math.round(rendaParsed) : null;
@@ -1005,6 +1128,7 @@ export function ImoveisPage({
         localidadeId,
         endereco: form.endereco.trim() || null,
         tipo: form.tipo || null,
+        categoriaSiteId: form.categoriaSiteId || null,
         status: form.status || null,
         previsaoEntrega: form.previsaoEntrega || null,
         tags: form.tags,
@@ -1013,6 +1137,8 @@ export function ImoveisPage({
         quartos: Number.isFinite(quartos) ? quartos : null,
         vagas: Number.isFinite(vagas) ? vagas : null,
         valorReferencia,
+        iptu,
+        valorCondominio,
         rendaAPartirDe,
         vitrine: {
           headline: form.vitrineHeadline.trim() || null,
@@ -1052,7 +1178,7 @@ export function ImoveisPage({
               .map((row) => row.valorM2)
               .filter((value): value is number => value != null);
             if (fromTip.length) return Math.min(...fromTip);
-            return parseAreaM2(form.vitrineValorM2);
+            return calcularValorM2(valorReferencia, areaM2);
           })(),
           latitude: parseAreaM2(form.vitrineLatitude),
           longitude: parseAreaM2(form.vitrineLongitude),
@@ -1585,7 +1711,77 @@ export function ImoveisPage({
     [items],
   );
 
-  const catalogEmpty = sorted.length === 0;
+  const captacaoFiltered = useMemo(() => {
+    if (embedded || origemCatalogo === "lancamentos" || origemCatalogo === "orulo") return [];
+    const q = search.trim().toLocaleLowerCase("pt-BR");
+    return captacaoImoveis.filter((item) => {
+      if (proprietarioId && item.proprietarioId !== proprietarioId) return false;
+      if (quartos && item.quartos !== Number(quartos)) return false;
+      if (!q) return true;
+      const hay = [
+        item.titulo,
+        item.cidade,
+        item.bairro,
+        item.logradouro,
+        item.proprietario?.nome,
+        CAPTACAO_IMOVEL_TIPO_LABEL[item.tipo],
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("pt-BR");
+      return hay.includes(q);
+    });
+  }, [
+    embedded,
+    origemCatalogo,
+    captacaoImoveis,
+    proprietarioId,
+    quartos,
+    search,
+  ]);
+
+  const misturados = useMemo(() => {
+    const linhas = [
+      ...sorted.map((item) => ({
+        kind: "empreendimento" as const,
+        nome: item.nome,
+        item,
+      })),
+      ...captacaoFiltered.map((item) => ({
+        kind: "captacao" as const,
+        nome: item.titulo,
+        item,
+      })),
+    ];
+    linhas.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return linhas;
+  }, [sorted, captacaoFiltered]);
+
+  const estoqueFiltered = useMemo(() => {
+    if (embedded || origemCatalogo === "lancamentos" || origemCatalogo === "orulo" || origemCatalogo === "captacoes") {
+      return [];
+    }
+    const q = search.trim().toLocaleLowerCase("pt-BR");
+    return estoqueUsados.filter((item) => {
+      if (!q) return true;
+      const hay = [
+        item.imovel.titulo,
+        item.imovel.cidade,
+        item.imovel.bairro,
+        item.imovel.logradouro,
+        item.responsavel?.name,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("pt-BR");
+      return hay.includes(q);
+    });
+  }, [embedded, origemCatalogo, estoqueUsados, search]);
+
+  const catalogEmpty =
+    sorted.length === 0 &&
+    captacaoFiltered.length === 0 &&
+    estoqueFiltered.length === 0;
 
   function openPdfDialog() {
     if (sorted.length === 0) {
@@ -1653,6 +1849,32 @@ export function ImoveisPage({
     </Button>
   );
 
+  function NovoImovelMenu({ className }: { className?: string }) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            className={cn(IMOVEIS_GRADIENT_BTN, className)}
+            style={IMOVEIS_GRADIENT_STYLE}
+          >
+            <Plus className="w-4 h-4 mr-1" />
+            Novo imóvel
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => void openQuickCreate()}>
+            Lançamento
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => setImovelCaptacaoTick((tick) => tick + 1)}
+          >
+            Imóvel pronto
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
   return (
     <div className={somenteDialogo ? "hidden" : undefined}>
       {embedded ? (
@@ -1667,14 +1889,16 @@ export function ImoveisPage({
             {gerarPdfButton}
             {canCreate ? (
               <Button
-                onClick={() => void openQuickCreate()}
-                className={IMOVEIS_GRADIENT_BTN}
-                style={IMOVEIS_GRADIENT_STYLE}
+                type="button"
+                variant="outline"
+                className={SOFT_BTN}
+                onClick={() => setImportOpen(true)}
               >
-                <Plus className="w-4 h-4 mr-1" />
-                Novo imóvel
+                <Upload className="w-4 h-4 mr-1" />
+                Importar
               </Button>
             ) : null}
+            {canCreate ? <NovoImovelMenu /> : null}
           </div>
         </div>
       ) : (
@@ -1686,14 +1910,16 @@ export function ImoveisPage({
               {gerarPdfButton}
               {canCreate ? (
                 <Button
-                  onClick={() => void openQuickCreate()}
-                  className={IMOVEIS_GRADIENT_BTN}
-                  style={IMOVEIS_GRADIENT_STYLE}
+                  type="button"
+                  variant="outline"
+                  className={SOFT_BTN}
+                  onClick={() => setImportOpen(true)}
                 >
-                  <Plus className="w-4 h-4 mr-1" />
-                  Novo imóvel
+                  <Upload className="w-4 h-4 mr-1" />
+                  Importar
                 </Button>
               ) : null}
+              {canCreate ? <NovoImovelMenu /> : null}
             </div>
           }
         />
@@ -2044,15 +2270,8 @@ export function ImoveisPage({
                   ? "Nenhum imóvel encontrado para os filtros selecionados."
                   : "Nenhum resultado para a busca."}
             </p>
-            {items.length === 0 && canCreate && (
-              <Button
-                className={`mt-2 ${IMOVEIS_GRADIENT_BTN}`}
-                style={IMOVEIS_GRADIENT_STYLE}
-                onClick={() => void openQuickCreate()}
-              >
-                <Plus className="w-4 h-4 mr-1" />
-                Novo imóvel
-              </Button>
+            {items.length === 0 && captacaoImoveis.length === 0 && estoqueUsados.length === 0 && canCreate && (
+              <NovoImovelMenu className="mt-2" />
             )}
           </CardContent>
         </Card>
@@ -2098,14 +2317,11 @@ export function ImoveisPage({
                     </p>
                     <div>
                       <h2 className="text-xl font-semibold tracking-tight text-[#0B3148] dark:text-[#f8fafc]">
-                        {tipo || item.nome}
+                        {item.nome}
                       </h2>
                       <p className="mt-1 flex items-start gap-1.5 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
                         <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#079ED4]" />
-                        <span>
-                          {item.nome}
-                          {item.construtora?.nome ? ` · ${item.construtora.nome}` : ""}
-                        </span>
+                        <span>{item.endereco || local || "Sem localidade"}</span>
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -2120,25 +2336,12 @@ export function ImoveisPage({
                         </span>
                       ) : null}
                     </div>
-                    <p className="flex items-center gap-1.5 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
-                      <MapPin className="size-3.5 shrink-0 text-[#079ED4]" />
-                      {item.endereco || local || "Sem localidade"}
-                    </p>
-                    <div className="mt-auto flex flex-wrap items-center gap-3 pt-1">
+                    <div className="mt-auto pt-1">
                       <Button size="sm" variant="outline" className="rounded-full" asChild>
                         <Link to="/imoveis/$id" params={{ id: item.id }}>
-                          <Images className="mr-1.5 size-3.5" />
-                          Fotos e ficha
+                          Ver detalhes
                         </Link>
                       </Button>
-                      <Link
-                        to="/imoveis/$id"
-                        params={{ id: item.id }}
-                        className="inline-flex items-center gap-1 text-sm font-semibold text-[#079ED4] hover:underline"
-                      >
-                        Ver detalhes
-                        <ArrowRight className="size-3.5" />
-                      </Link>
                     </div>
                   </div>
                   <div className="relative flex flex-col gap-3 p-4 sm:p-5">
@@ -2220,11 +2423,103 @@ export function ImoveisPage({
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {imoveisPager.pageItems.map((item) => {
+          {misturados.map((linha) => {
+            if (linha.kind === "captacao") {
+              const item = linha.item;
+              return (
+                <article
+                  key={`cap-${item.id}`}
+                  className="flex flex-col overflow-hidden rounded-2xl border border-black/5 bg-card shadow-sm dark:border-white/10"
+                >
+                  <div className="relative h-44 bg-[#E7F4FA] dark:bg-[#102838]">
+                    {imovelCapaUrl(item) ? (
+                      <img src={imovelCapaUrl(item) ?? ""} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full items-center justify-center">
+                        <Building2 className="h-10 w-10 text-[#05749E]/40" />
+                      </div>
+                    )}
+                    <span className="absolute left-3 top-3 rounded-full bg-[#7c3aed] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                      Captação{item.captacoes?.[0]?.funilEtapa?.label ? ` · ${item.captacoes[0].funilEtapa.label}` : ""}
+                    </span>
+                  </div>
+                  <div className="flex flex-1 flex-col gap-2.5 p-4">
+                    <div>
+                      <h3 className="text-base font-semibold text-[#0B3148] dark:text-[#f8fafc]">
+                        {CAPTACAO_IMOVEL_TIPO_LABEL[item.tipo]}
+                      </h3>
+                      <p className="mt-1 flex items-start gap-1.5 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
+                        <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#079ED4]" />
+                        <span>
+                          {[item.logradouro, item.numero].filter(Boolean).join(", ") ||
+                            "Endereço não informado"}
+                          {[item.bairro, item.cidade].filter(Boolean).length
+                            ? ` · ${[item.bairro, item.cidade].filter(Boolean).join(" · ")}`
+                            : ""}
+                        </span>
+                      </p>
+                      <p className="mt-1 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
+                        Proprietário: {item.proprietario?.nome ?? "Não informado"}
+                      </p>
+                      <p className="text-sm text-[#5C6B76] dark:text-[#94a3b8]">
+                        Responsável: {item.captacoes?.[0]?.responsavel?.name ?? "Não informado"}
+                      </p>
+                    </div>
+                    <p className="text-lg font-bold tabular-nums text-[#0B3148] dark:text-[#f8fafc]">
+                      {item.valor != null ? formatBrl(item.valor) : "—"}
+                    </p>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-[#5C6B76] dark:text-[#94a3b8]">
+                      {item.quartos != null ? (
+                        <span className="inline-flex items-center gap-1"><BedDouble className="size-3.5 text-[#079ED4]" />{item.quartos} quartos</span>
+                      ) : null}
+                      {item.vagas != null ? (
+                        <span className="inline-flex items-center gap-1"><Car className="size-3.5 text-[#079ED4]" />{item.vagas} vagas</span>
+                      ) : null}
+                      {item.area != null ? (
+                        <span className="inline-flex items-center gap-1"><Ruler className="size-3.5 text-[#079ED4]" />{item.area} m²</span>
+                      ) : null}
+                    </div>
+                    <p className="mt-auto flex items-center gap-2 rounded-xl bg-[#F3FAFD] px-3 py-2 text-xs font-medium text-[#05749E] dark:bg-[#102838] dark:text-[#7DD3FC]">
+                      <CalendarClock className="size-3.5 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{item.titulo}</span>
+                      <ArrowRight className="size-3.5 shrink-0" />
+                    </p>
+                    <div className="flex items-center gap-2 pt-1">
+                      <Button type="button" variant="outline" size="sm" className="flex-1 rounded-full" asChild>
+                        <Link to="/captacao/imoveis/$id" params={{ id: item.id }}>
+                          Ver detalhes
+                        </Link>
+                      </Button>
+                      {canManage || canDelete ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button type="button" variant="outline" size="icon" className="h-8 w-8 rounded-full" title="Ações">
+                              <MoreVertical className="size-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {canManage ? (
+                              <DropdownMenuItem onClick={() => setUnidadeEditRequest({ id: item.id, tick: Date.now() })}>
+                                Editar
+                              </DropdownMenuItem>
+                            ) : null}
+                            {canDelete ? (
+                              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setUnidadeDeleteRequest({ id: item.id, tick: Date.now() })}>
+                                Excluir
+                              </DropdownMenuItem>
+                            ) : null}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            }
+            const item = linha.item;
             const capa = empreendimentoCapa(item);
             const local = empreendimentoLocalidadeNome(item);
             const status = empreendimentoStatusLabel(item.status);
-            const tipo = empreendimentoTipoLabel(item.tipo);
             const acao =
               (item.matchTotal ?? 0) > 0
                 ? `${item.matchTotal} cliente${item.matchTotal === 1 ? "" : "s"} compatível${item.matchTotal === 1 ? "" : "eis"}`
@@ -2282,14 +2577,11 @@ export function ImoveisPage({
                 <div className="flex flex-1 flex-col gap-2.5 p-4">
                   <div>
                     <h3 className="text-base font-semibold text-[#0B3148] dark:text-[#f8fafc]">
-                      {tipo || item.nome}
+                      {item.nome}
                     </h3>
                     <p className="mt-1 flex items-start gap-1.5 text-sm text-[#5C6B76] dark:text-[#94a3b8]">
                       <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#079ED4]" />
-                      <span>
-                        {item.nome}
-                        {local ? ` · ${local}` : ""}
-                      </span>
+                      <span>{item.endereco || local || "Sem localidade"}</span>
                     </p>
                   </div>
                   <p className="text-lg font-bold tabular-nums text-[#0B3148] dark:text-[#f8fafc]">
@@ -2331,27 +2623,16 @@ export function ImoveisPage({
                       Exibir no site
                     </label>
                   ) : null}
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="pt-1">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="rounded-full"
+                      className="w-full rounded-full"
                       asChild
                     >
                       <Link to="/imoveis/$id" params={{ id: item.id }}>
                         Ver detalhes
-                      </Link>
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="rounded-full bg-[#079ED4] text-white hover:bg-[#0689b8]"
-                      asChild
-                    >
-                      <Link to="/imoveis/$id" params={{ id: item.id }}>
-                        <Images className="mr-1.5 size-3.5" />
-                        Fotos e ficha
                       </Link>
                     </Button>
                   </div>
@@ -2361,6 +2642,60 @@ export function ImoveisPage({
           })}
         </div>
       )}
+
+      {estoqueFiltered.length > 0 ? (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {estoqueFiltered.map((item) => (
+            <article
+              key={`usado-${item.id}`}
+              className="flex flex-col overflow-hidden rounded-2xl border border-black/5 bg-card shadow-sm dark:border-white/10"
+            >
+              <div className="relative h-44 bg-[#E7F4FA] dark:bg-[#102838]">
+                {imovelCapaUrl(item.imovel) ? (
+                  <img src={imovelCapaUrl(item.imovel) ?? ""} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full items-center justify-center">
+                    <Building2 className="h-10 w-10 text-[#05749E]/40" />
+                  </div>
+                )}
+                <span className="absolute left-3 top-3 rounded-full bg-[#0C7C86] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                  Estoque · {VENDA_STATUS_LABEL[item.status]}
+                </span>
+              </div>
+              <div className="flex flex-1 flex-col gap-2 p-4">
+                <h3 className="text-base font-semibold text-[#0B3148] dark:text-[#f8fafc]">
+                  {item.imovel.titulo || "Imóvel usado"}
+                </h3>
+                <p className="text-sm text-[#5C6B76]">
+                  {[item.imovel.bairro, item.imovel.cidade].filter(Boolean).join(" · ") || "Usado"}
+                </p>
+                <p className="text-lg font-bold tabular-nums text-[#0B3148] dark:text-[#f8fafc]">
+                  {item.precoVenda != null ? formatBrl(item.precoVenda) : "—"}
+                </p>
+                <Button type="button" variant="outline" size="sm" className="mt-auto rounded-full" asChild>
+                  <Link to="/imoveis-usados/vendas/$id" params={{ id: item.id }}>
+                    Ver no estoque
+                  </Link>
+                </Button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : null}
+
+      {!embedded ? (
+        <CatalogUnidadeImoveis
+          hideList
+          search={search}
+          vista={vista}
+          proprietarioId={proprietarioId}
+          createTick={imovelCaptacaoTick}
+          iniciarCaptacao
+          editRequest={unidadeEditRequest}
+          deleteRequest={unidadeDeleteRequest}
+          onChanged={() => void loadCaptacaoImoveis()}
+        />
+      ) : null}
 
       <FormDialogShell
         open={matchesOpen}
@@ -2594,12 +2929,12 @@ export function ImoveisPage({
         title={
           editingId
             ? "Editar empreendimento"
-            : ocultarPrazoEntrega
+            : esconderPrazo
               ? "Novo imóvel"
               : "Novo empreendimento"
         }
         description={
-          ocultarPrazoEntrega
+          esconderPrazo
             ? "Cadastro do imóvel para a captação. O mesmo formulário do catálogo, sem prazo de entrega."
             : "Cada dado uma vez: local, unidade, itens e textos da vitrine."
         }
@@ -2945,8 +3280,8 @@ export function ImoveisPage({
             <TabsContent value="classificacao" className="mt-4 space-y-4">
           <FormSection
             icon={<Layers className="h-4 w-4" />}
-            title="Tipo"
-            description="Padrão da API: Venda, Aluguel, Lançamento e Sala comercial. Quem administra o catálogo pode criar, editar e excluir outros tipos."
+            title="Categorias"
+            description="A classificação do imóvel. Cada categoria tem nome, texto, ícone e foto de capa."
           >
             {canCreateCatalog ? (
               <div className="mb-2 flex justify-end">
@@ -2955,278 +3290,70 @@ export function ImoveisPage({
                   variant="ghost"
                   size="sm"
                   className="h-7 px-2 text-xs"
-                  onClick={() => openQuickCatalog("empreendimento_tipo")}
+                  onClick={() =>
+                    setCategoriaDraft({
+                      nome: "",
+                      descricao: "",
+                      icone: "home",
+                      file: null,
+                    })
+                  }
                 >
                   <Plus className="mr-1 h-3.5 w-3.5" />
                   Nova
                 </Button>
               </div>
             ) : null}
-            {canCreateCatalog ? (
-              <div className="space-y-2">
-                {tipoOptions.map((item) => (
-                  <div
-                    key={item.id}
-                    className={cn(
-                      "flex items-center gap-2 rounded-lg border px-3 py-2",
-                      form.tipo === item.label &&
-                        "border-primary/50 bg-primary/5",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      className="flex-1 text-left text-sm"
-                      onClick={() =>
-                        setField(
-                          "tipo",
-                          form.tipo === item.label ? "" : item.label,
-                        )
-                      }
-                    >
-                      {item.label}
-                    </button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      title="Editar tipo"
-                      onClick={() => openEditCatalog(item)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-destructive"
-                      title="Excluir tipo"
-                      onClick={() => setCatalogDeleteTarget(item)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
-                {form.tipo &&
-                !tipoOptions.some((item) => item.label === form.tipo) ? (
-                  <div className="flex items-center rounded-lg border px-3 py-2 text-sm">
-                    {form.tipo}
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <Select
-                value={form.tipo || "__none__"}
-                onValueChange={(value) =>
-                  setField("tipo", value === "__none__" ? "" : value)
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Selecione</SelectItem>
-                  {withExtraLabel(
-                    tipoOptions.map((item) => item.label),
-                    form.tipo,
-                  ).map((label) => (
-                    <SelectItem key={label} value={label}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {tipoOptions.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                {canCreateCatalog
-                  ? "Nenhum tipo cadastrado. Use Nova para criar o primeiro."
-                  : "Nenhum tipo cadastrado. Peça à gerência em Configurações → Imóveis."}
-              </p>
-            ) : null}
-          </FormSection>
-
-          <FormSection
-            icon={<CircleDot className="h-4 w-4" />}
-            title="Status"
-            description="Momento da obra ou comercialização. Admin, gerente, analista e treinee podem criar, editar e excluir status."
-          >
-            {canCreateCatalog ? (
-              <div className="mb-2 flex justify-end">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => openQuickCatalog("empreendimento_status")}
-                >
-                  <Plus className="mr-1 h-3.5 w-3.5" />
-                  Novo
-                </Button>
-              </div>
-            ) : null}
-            {canCreateCatalog ? (
-              <div className="space-y-2">
-                {statusOptions.map((item) => (
-                  <div
-                    key={item.id}
-                    className={cn(
-                      "flex items-center gap-2 rounded-lg border px-3 py-2",
-                      form.status === item.label &&
-                        "border-primary/50 bg-primary/5",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      className="flex-1 text-left text-sm"
-                      onClick={() =>
-                        setField(
-                          "status",
-                          form.status === item.label ? "" : item.label,
-                        )
-                      }
-                    >
-                      {item.label}
-                    </button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      title="Editar status"
-                      onClick={() => openEditCatalog(item)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-destructive"
-                      title="Excluir status"
-                      onClick={() => setCatalogDeleteTarget(item)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
-                {form.status &&
-                !statusOptions.some((item) => item.label === form.status) ? (
-                  <div className="flex items-center rounded-lg border px-3 py-2 text-sm">
-                    {form.status}
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <Select
-                value={form.status || "__none__"}
-                onValueChange={(value) =>
-                  setField("status", value === "__none__" ? "" : value)
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Selecione</SelectItem>
-                  {withExtraLabel(
-                    statusOptions.map((item) => item.label),
-                    form.status,
-                  ).map((label) => (
-                    <SelectItem key={label} value={label}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {statusOptions.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                {canCreateCatalog
-                  ? "Nenhum status cadastrado. Use Novo para criar o primeiro."
-                  : "Nenhum status cadastrado. Peça à gerência em Configurações → Imóveis."}
-              </p>
-            ) : null}
-          </FormSection>
-
-          <FormSection
-            icon={<Tag className="h-4 w-4" />}
-            title="Tags"
-            description="Marcas usadas na busca e na conversa comercial. Admin, gerente, analista e treinee podem criar, editar e excluir tags."
-          >
-            {canCreateCatalog ? (
-              <div className="mb-2 flex justify-end">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => openQuickCatalog("empreendimento_tag")}
-                >
-                  <Plus className="mr-1 h-3.5 w-3.5" />
-                  Nova
-                </Button>
-              </div>
-            ) : null}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {withExtraLabels(
-                tagOptions.map((item) => item.label),
-                form.tags,
-              ).map((label) => {
-                const catalogItem = tagOptions.find(
-                  (item) => item.label === label,
-                );
+            <div className="space-y-2">
+              {categoriasSite.map((item) => {
+                const Icone = CATEGORIA_ICONE[item.icone] ?? Home;
                 return (
                   <div
-                    key={label}
-                    className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+                    key={item.id}
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg border px-3 py-2",
+                      form.categoriaSiteId === item.id &&
+                        "border-primary/50 bg-primary/5",
+                    )}
                   >
-                    <Checkbox
-                      id={`imovel-tag-${label}`}
-                      checked={form.tags.some(
-                        (tag) =>
-                          tag.toLocaleLowerCase("pt-BR") ===
-                          label.toLocaleLowerCase("pt-BR"),
-                      )}
-                      onCheckedChange={(checked) =>
-                        setForm((prev) => {
-                          const selected = prev.tags.some(
-                            (tag) =>
-                              tag.toLocaleLowerCase("pt-BR") ===
-                              label.toLocaleLowerCase("pt-BR"),
-                          );
-                          if (checked === true && !selected) {
-                            return { ...prev, tags: [...prev.tags, label] };
-                          }
-                          if (checked !== true && selected) {
-                            return {
-                              ...prev,
-                              tags: prev.tags.filter(
-                                (tag) =>
-                                  tag.toLocaleLowerCase("pt-BR") !==
-                                  label.toLocaleLowerCase("pt-BR"),
-                              ),
-                            };
-                          }
-                          return prev;
-                        })
+                    <button
+                      type="button"
+                      className="flex flex-1 items-center gap-2 text-left text-sm"
+                      onClick={() =>
+                        setField(
+                          "categoriaSiteId",
+                          form.categoriaSiteId === item.id ? "" : item.id,
+                        )
                       }
-                    />
-                    <label
-                      htmlFor={`imovel-tag-${label}`}
-                      className="flex-1 cursor-pointer"
                     >
-                      {label}
-                    </label>
-                    {canCreateCatalog && catalogItem ? (
+                      <Icone className="h-4 w-4 shrink-0 text-primary" />
+                      <span>
+                        {item.nome}
+                        {item.descricao ? (
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {item.descricao}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                    {canCreateCatalog ? (
                       <>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
-                          title="Editar tag"
-                          onClick={() => openEditCatalog(catalogItem)}
+                          title="Editar categoria"
+                          onClick={() =>
+                            setCategoriaDraft({
+                              id: item.id,
+                              nome: item.nome,
+                              descricao: item.descricao,
+                              icone: item.icone,
+                              file: null,
+                              capaUrl: item.capaUrl,
+                            })
+                          }
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
@@ -3235,8 +3362,25 @@ export function ImoveisPage({
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-destructive"
-                          title="Excluir tag"
-                          onClick={() => setCatalogDeleteTarget(catalogItem)}
+                          title="Excluir categoria"
+                          onClick={() => {
+                            void deleteCategoriaSite(item.id)
+                              .then(() => {
+                                setCategoriasSite((prev) =>
+                                  prev.filter((row) => row.id !== item.id),
+                                );
+                                if (form.categoriaSiteId === item.id) {
+                                  setField("categoriaSiteId", "");
+                                }
+                              })
+                              .catch((err) =>
+                                toast.error(
+                                  err instanceof ApiError
+                                    ? err.message
+                                    : "Não foi possível excluir a categoria.",
+                                ),
+                              );
+                          }}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -3246,11 +3390,111 @@ export function ImoveisPage({
                 );
               })}
             </div>
-            {tagOptions.length === 0 ? (
+            {categoriaDraft ? (
+              <div className="mt-3 space-y-3 rounded-lg border p-3">
+                <Input
+                  value={categoriaDraft.nome}
+                  placeholder="Nome da categoria"
+                  onChange={(event) =>
+                    setCategoriaDraft({ ...categoriaDraft, nome: event.target.value })
+                  }
+                />
+                <Textarea
+                  value={categoriaDraft.descricao}
+                  placeholder="Texto do card na landing"
+                  onChange={(event) =>
+                    setCategoriaDraft({
+                      ...categoriaDraft,
+                      descricao: event.target.value,
+                    })
+                  }
+                />
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(CATEGORIA_ICONE).map(([chave, Icone]) => (
+                    <button
+                      key={chave}
+                      type="button"
+                      title={chave}
+                      className={cn(
+                        "flex h-9 w-9 items-center justify-center rounded-full border",
+                        categoriaDraft.icone === chave &&
+                          "border-primary bg-primary/10 text-primary",
+                      )}
+                      onClick={() =>
+                        setCategoriaDraft({ ...categoriaDraft, icone: chave })
+                      }
+                    >
+                      <Icone className="h-4 w-4" />
+                    </button>
+                  ))}
+                </div>
+                <CapaCategoriaUpload
+                  file={categoriaDraft.file}
+                  capaUrl={categoriaDraft.capaUrl}
+                  onFile={(file) =>
+                    setCategoriaDraft({ ...categoriaDraft, file })
+                  }
+                />
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setCategoriaDraft(null)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const draft = categoriaDraft;
+                      if (draft.nome.trim().length < 2) {
+                        toast.error("Informe o nome da categoria.");
+                        return;
+                      }
+                      void (async () => {
+                        const saved = draft.id
+                          ? await updateCategoriaSite(draft.id, {
+                              nome: draft.nome.trim(),
+                              descricao: draft.descricao.trim(),
+                              icone: draft.icone,
+                            })
+                          : await createCategoriaSite({
+                              nome: draft.nome.trim(),
+                              descricao: draft.descricao.trim(),
+                              icone: draft.icone,
+                            });
+                        const withCapa = draft.file
+                          ? await uploadCapaCategoriaSite(saved.id, draft.file)
+                          : saved;
+                        setCategoriasSite((prev) => {
+                          const next = prev.filter((row) => row.id !== withCapa.id);
+                          return [...next, withCapa].sort((a, b) =>
+                            a.nome.localeCompare(b.nome, "pt-BR"),
+                          );
+                        });
+                        setField("categoriaSiteId", withCapa.id);
+                        setCategoriaDraft(null);
+                      })().catch((err) =>
+                        toast.error(
+                          err instanceof ApiError
+                            ? err.message
+                            : "Não foi possível salvar a categoria.",
+                        ),
+                      );
+                    }}
+                  >
+                    Salvar categoria
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            {categoriasSite.length === 0 && !categoriaDraft ? (
               <p className="mt-2 text-sm text-muted-foreground">
                 {canCreateCatalog
-                  ? "Nenhuma tag cadastrada. Use Nova para criar a primeira."
-                  : "Nenhuma tag cadastrada. Peça à gerência em Configurações → Imóveis."}
+                  ? "Nenhuma categoria cadastrada. Use Nova para criar a primeira."
+                  : "Nenhuma categoria cadastrada. Peça à gerência para criar."}
               </p>
             ) : null}
           </FormSection>
@@ -3463,23 +3707,17 @@ export function ImoveisPage({
                     placeholder="Ex.: 200000"
                   />
                 </FormField>
-                <FormField label="Valor do m² (R$)" htmlFor={`tipologia-valorm2-${row.key}`}>
+                <FormField label="Valor por m² (R$/m²)" htmlFor={`tipologia-valorm2-${row.key}`}>
                   <Input
                     id={`tipologia-valorm2-${row.key}`}
                     type="text"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={row.valorM2}
-                    onChange={(event) => {
-                      const valorM2 = maskReaisInput(event.target.value);
-                      setForm((prev) => ({
-                        ...prev,
-                        vitrineTipologias: prev.vitrineTipologias.map((item, i) =>
-                          i === index ? { ...item, valorM2 } : item,
-                        ),
-                      }));
-                    }}
-                    placeholder="Ex.: 8500"
+                    readOnly
+                    tabIndex={-1}
+                    value={(() => {
+                      const calculado = valorM2DaTipologia(row, form.valorReferencia);
+                      return calculado != null ? formatMoneyInput(calculado) : "";
+                    })()}
+                    placeholder="Preenchido pelo valor e pela metragem"
                   />
                 </FormField>
               </div>
@@ -3577,15 +3815,15 @@ export function ImoveisPage({
             <TabsContent value="prazos" className="mt-4">
           <FormSection
             icon={<CalendarClock className="h-4 w-4" />}
-            title={ocultarPrazoEntrega ? "Valores" : "Prazos e valores"}
+            title={esconderPrazo ? "Valores" : "Prazos e valores"}
             description={
-              ocultarPrazoEntrega
+              esconderPrazo
                 ? "Lançamento, preço e renda sugerida."
                 : "Entrega, lançamento, preço e renda sugerida."
             }
           >
             <div className="grid gap-4 sm:grid-cols-2">
-              {ocultarPrazoEntrega ? null : (
+              {esconderPrazo ? null : (
               <div className="space-y-1.5">
                 <Label htmlFor="imovel-previsao">Previsão de entrega</Label>
                 <Input
@@ -3617,7 +3855,7 @@ export function ImoveisPage({
                 </p>
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="imovel-valor">A partir de (R$)</Label>
+                <Label htmlFor="imovel-valor">Valor do imóvel (R$)</Label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium">
                     R$
@@ -3637,9 +3875,47 @@ export function ImoveisPage({
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Valor inicial do empreendimento. Aparece na tabela como “A
-                  partir de”.
+                  Preço do imóvel no cadastro de lançamento ou de usado.
                 </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="imovel-iptu">IPTU (R$)</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium">
+                    R$
+                  </span>
+                  <Input
+                    id="imovel-iptu"
+                    inputMode="numeric"
+                    value={form.iptu}
+                    onChange={(event) =>
+                      setField("iptu", maskMoneyInput(event.target.value))
+                    }
+                    placeholder="Ex.: 150,00"
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="imovel-condominio-valor">Condomínio (R$)</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium">
+                    R$
+                  </span>
+                  <Input
+                    id="imovel-condominio-valor"
+                    inputMode="numeric"
+                    value={form.valorCondominio}
+                    onChange={(event) =>
+                      setField(
+                        "valorCondominio",
+                        maskMoneyInput(event.target.value),
+                      )
+                    }
+                    placeholder="Ex.: 450,00"
+                    className="pl-9"
+                  />
+                </div>
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="imovel-renda">Renda a partir de (R$)</Label>
@@ -3677,14 +3953,24 @@ export function ImoveisPage({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="imovel-valor-m2">Valor por m²</Label>
+                <Label htmlFor="imovel-valor-m2">Valor por m² (R$/m²)</Label>
                 <Input
                   id="imovel-valor-m2"
-                  inputMode="numeric"
-                  value={form.vitrineValorM2}
-                  onChange={(event) =>
-                    setField("vitrineValorM2", event.target.value.replace(/\D/g, ""))
-                  }
+                  readOnly
+                  tabIndex={-1}
+                  value={(() => {
+                    const fromTip = form.vitrineTipologias
+                      .map((row) => valorM2DaTipologia(row, form.valorReferencia))
+                      .filter((value): value is number => value != null);
+                    const calculado = fromTip.length
+                      ? Math.min(...fromTip)
+                      : calcularValorM2(
+                          parseOptionalMoneyInput(form.valorReferencia),
+                          parseAreaM2(form.areaM2),
+                        );
+                    return calculado != null ? formatMoneyInput(calculado) : "";
+                  })()}
+                  placeholder="Preenchido pelo valor e pela metragem"
                 />
               </div>
             </div>
@@ -4049,6 +4335,11 @@ export function ImoveisPage({
         </DialogContent>
       </Dialog>
 
+      <ImoveisImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={() => void loadCatalogos()}
+      />
       <Dialog open={pdfOpen} onOpenChange={setPdfOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>

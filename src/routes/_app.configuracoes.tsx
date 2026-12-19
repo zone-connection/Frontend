@@ -25,6 +25,7 @@ import {
   DEFAULT_CCA_COLOR,
   catalogColorBadgeClass,
   catalogColorBadgeStyle,
+  catalogColorName,
   catalogColorSwatchStyle,
   isHexColor,
   nextCatalogColor,
@@ -36,6 +37,8 @@ import {
   setVistaParcelas,
   type VistaParcelas,
 } from "@/lib/financeiro-prefs";
+import { ConfigPrevisaoSubordinadosCard } from "@/components/config-previsao-subordinados-card";
+import { ColorSwatchButton } from "@/components/color-swatch-button";
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { canAccessRoute } from "@/lib/permissions";
@@ -59,6 +62,7 @@ import { LayoutGrid, LayoutList, Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ConfigFunisPanel } from "@/components/config-funis-panel";
+import { PerfilPanel } from "@/routes/_app.perfil";
 import { ConfigAutomacoesPanel } from "@/components/config-automacoes-panel";
 import { ConfigModulosOperacaoPanel } from "@/components/config-modulos-operacao-panel";
 import { ConfigEmpresaPanel } from "@/components/config-empresa-panel";
@@ -94,9 +98,7 @@ type ListKind =
   | "docFontes"
   | "docStatus1"
   | "docStatus2"
-  | "empTipos"
-  | "empStatus"
-  | "empTags";
+  | "empTipos";
 
 const LIST_META: Record<
   ListKind,
@@ -150,18 +152,6 @@ const LIST_META: Record<
     addLabel: "Adicionar tipo",
     type: "empreendimento_tipo",
   },
-  empStatus: {
-    title: "Status do empreendimento",
-    singular: "status",
-    addLabel: "Adicionar status",
-    type: "empreendimento_status",
-  },
-  empTags: {
-    title: "Tags do empreendimento",
-    singular: "tag",
-    addLabel: "Adicionar tag",
-    type: "empreendimento_tag",
-  },
 };
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -195,12 +185,10 @@ function ColorSwatchPicker({
         {CATALOG_COLORS.map((color) => {
           const selected = sameCatalogColor(value, color);
           return (
-            <button
+            <ColorSwatchButton
               key={color}
-              type="button"
-              title={color}
-              aria-label={`Selecionar cor ${color}`}
-              aria-pressed={selected}
+              name={catalogColorName(color)}
+              selected={selected}
               onClick={() => onChange(color)}
               className={cn(
                 "h-7 w-7 rounded-full border-2 transition-transform",
@@ -308,18 +296,16 @@ function Config() {
   const navigate = useNavigate({ from: "/configuracoes" });
   const user = getSession();
   const isPlatformAdmin = user?.role === "super_admin";
-  const isAnalista = user?.role === "analista";
-  const isTreinee = user?.role === "treinee";
   const isCorretor = user?.role === "corretor";
   const isAdmin = user?.role === "admin";
   const isSolo = user?.tenant?.plano === "solo";
-  const showOpsTabs = !isAnalista && !isTreinee && !isCorretor && !isPlatformAdmin;
-  const showFunil = !isAnalista && !isTreinee && !isCorretor;
-  const showAutomacoes = isAdmin;
+  const showOpsTabs = isAdmin;
+  const showFunil = !isPlatformAdmin;
+  const showAutomacoes = isAdmin || (isSolo && isCorretor);
   const showUsuarioExtraTab = showOpsTabs && isSolo;
-  const showDocumentacao = !isTreinee && !isCorretor && !isPlatformAdmin;
-  const showMotivos = !isTreinee && !isCorretor;
-  const showCatalogTabs = !isCorretor;
+  const showDocumentacao = isAdmin;
+  const showMotivos = isAdmin;
+  const showCatalogTabs = isAdmin;
   const showImoveis = Boolean(
     user &&
       !isPlatformAdmin &&
@@ -359,18 +345,22 @@ function Config() {
   const navFlags = useMemo(
     () => ({
       showOps: showOpsTabs,
+      showPerfil: !isAdmin && !isPlatformAdmin,
+      showConexoes: isAdmin,
       showFunil,
       showAutomacoes,
       showUsuarioExtra: showUsuarioExtraTab,
       showDocumentacao,
       showCatalog: showCatalogTabs,
       showImoveis,
-      showMetas,
-      showFinanceiro,
+      showMetas: isAdmin && showMetas,
+      showFinanceiro: isAdmin && showFinanceiro,
       isSolo,
     }),
     [
       showOpsTabs,
+      isAdmin,
+      isPlatformAdmin,
       showFunil,
       showAutomacoes,
       showUsuarioExtraTab,
@@ -609,8 +599,6 @@ function Config() {
     docStatus1: catalog.documentacao_status1,
     docStatus2: catalog.documentacao_status2,
     empTipos: catalog.empreendimento_tipo,
-    empStatus: catalog.empreendimento_status,
-    empTags: catalog.empreendimento_tag,
   };
 
   return (
@@ -631,6 +619,8 @@ function Config() {
         selection={selection}
         onChange={goTo}
       >
+        {selection.item === "perfil" ? <PerfilPanel embedded /> : null}
+
         {selection.item === "menu" ? <ConfigMenuVisibilidadePanel /> : null}
 
         {selection.item === "conexoes" ? (
@@ -651,18 +641,20 @@ function Config() {
 
         {selection.item === "empresa" ? <ConfigEmpresaPanel /> : null}
 
-        {selection.item === "funil" ? <ConfigFunisPanel /> : null}
+        {selection.item === "funil" ? (
+          <ConfigFunisPanel readOnly={!isAdmin && !isPlatformAdmin} />
+        ) : null}
 
         {selection.item === "automacoes" ? <ConfigAutomacoesPanel /> : null}
 
         {selection.item === "modulos" ? <ConfigModulosOperacaoPanel /> : null}
-
         {selection.item === "usuario-extra" ? (
           <ConfigUsuarioExtraPanel />
         ) : null}
 
         {selection.item === "financeiro" && showFinanceiro ? (
           <div className="space-y-4">
+              <ConfigPrevisaoSubordinadosCard />
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">
@@ -732,8 +724,7 @@ function Config() {
           <div className="space-y-6">
             <p className="text-sm text-muted-foreground">
               Catálogo do cadastro, aparência da lista e empreendimentos.
-              Admin, gerente, analista e treinee podem criar, editar e excluir
-              tipos, status e tags.
+              A classificação do imóvel é a categoria.
             </p>
 
             <section className="space-y-3">
@@ -747,8 +738,6 @@ function Config() {
                 {(
                   [
                     ["empTipos", "Tipos"],
-                    ["empStatus", "Status"],
-                    ["empTags", "Tags"],
                   ] as const
                 ).map(([kind, title]) => (
                   <CatalogKindCard

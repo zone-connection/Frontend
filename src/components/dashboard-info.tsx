@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, FileText, Wallet } from "lucide-react";
-import { brl } from "@/lib/crm-types";
+import { AnimatedNumber } from "@/components/animated-number";
 import { cn } from "@/lib/utils";
 
 const BAR_COLORS = ["#0ea5e9", "#14b8a6", "#8b5cf6", "#f59e0b"];
@@ -46,10 +46,11 @@ export function DashRankBars({
                 style={{ backgroundColor: BAR_COLORS[index % BAR_COLORS.length] }}
               />
             </div>
-            <span className="tabular-nums text-muted-foreground">
-              {format === "money"
-                ? brl(item.valor)
-                : item.valor.toLocaleString("pt-BR")}
+            <span className="text-muted-foreground">
+              <AnimatedNumber
+                value={item.valor}
+                format={format === "money" ? "currency" : "number"}
+              />
               {pct >= 10 ? `  ${pct}%` : ""}
             </span>
           </div>
@@ -194,7 +195,9 @@ export function DashPipelineDonut({
             : null}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-semibold tabular-nums">{emAnalise}</span>
+          <span className="text-2xl font-semibold">
+            <AnimatedNumber value={emAnalise} />
+          </span>
           <span className="text-[10px] text-muted-foreground">pendentes</span>
         </div>
       </div>
@@ -235,10 +238,6 @@ export function DashPipelineDonut({
   );
 }
 
-function money(n: number) {
-  return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
-
 export function DashDocResumo({
   aprovadas,
   vendas,
@@ -257,7 +256,8 @@ export function DashDocResumo({
       ? [
           {
             label: "Aprovações",
-            value: aprovadas.toLocaleString("pt-BR"),
+            value: aprovadas,
+            format: "number" as const,
             icon: FileText,
             tone: "bg-[#2E90FA] text-white shadow-[0_6px_14px_rgba(46,144,250,0.35)]",
           },
@@ -265,13 +265,15 @@ export function DashDocResumo({
       : []),
     {
       label: "Viraram venda",
-      value: vendas.toLocaleString("pt-BR"),
+      value: vendas,
+      format: "number" as const,
       icon: CheckCircle2,
       tone: "bg-[#12B76A] text-white shadow-[0_6px_14px_rgba(18,183,106,0.35)]",
     },
     {
       label: "VGV do mês",
-      value: money(vgv),
+      value: vgv,
+      format: "currency" as const,
       icon: Wallet,
       tone: "bg-[#12B5A0] text-white shadow-[0_6px_14px_rgba(18,181,160,0.35)]",
     },
@@ -293,7 +295,9 @@ export function DashDocResumo({
             <div className="min-w-0 flex-1">
               <p className="text-sm text-muted-foreground">{row.label}</p>
             </div>
-            <span className="text-sm font-semibold tabular-nums">{row.value}</span>
+            <span className="text-sm font-semibold">
+              <AnimatedNumber value={row.value} format={row.format} />
+            </span>
           </div>
         );
       })}

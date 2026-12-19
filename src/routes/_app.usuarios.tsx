@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -82,7 +83,6 @@ import {
   Kanban,
   CalendarDays,
   Users,
-  IdCard,
   FileText,
   FileSpreadsheet,
   Upload,
@@ -124,6 +124,7 @@ import {
   fetchUsersQuota,
   importUsers,
   normalizeCreciStatus,
+  popularDemonstracaoCorretor,
   resetUserPassword,
   updateUser,
   updateUserStatus,
@@ -191,6 +192,16 @@ function setUsersCache(users: ApiUser[]) {
   }
 }
 
+const PERFIL_CANAIS = "conexoes";
+
+function perfilLabel(user: {
+  role: Role;
+  permissions?: { actions?: Record<string, boolean | undefined> } | null;
+}) {
+  if (user.permissions?.actions?.["conexoes.somente"] === true) return "Canais";
+  return ROLE_LABEL[user.role];
+}
+
 const ROLE_LABEL: Record<Role, string> = {
   super_admin: "Super Admin",
   admin: "Administrador",
@@ -199,6 +210,7 @@ const ROLE_LABEL: Record<Role, string> = {
   analista: "Analista",
   treinee: "Treinee",
   financeiro: "Financeiro",
+  rh: "RH",
   assistente: "Assistente",
 };
 
@@ -215,7 +227,6 @@ const USER_FORM_SECTIONS = [
   { id: "identidade", label: "Identidade" },
   { id: "contato", label: "Contato" },
   { id: "documentos", label: "Contratos" },
-  { id: "creci", label: "CRECI" },
   { id: "acesso", label: "Acesso" },
 ] as const;
 
@@ -231,6 +242,7 @@ type FormState = {
   cargo: string;
   creciStatus: CreciProcessoStatus;
   creci: string;
+  comissaoPercentual: string;
   cpf: string;
   rg: string;
   endereco: string;
@@ -242,6 +254,7 @@ type FormState = {
   financeiroCanCreate: boolean;
   financeiroCanEdit: boolean;
   financeiroCanDelete: boolean;
+  somenteConexoes: boolean;
 };
 
 const emptyForm = (): FormState => ({
@@ -254,6 +267,7 @@ const emptyForm = (): FormState => ({
   cargo: "",
   creciStatus: "nao_iniciado",
   creci: "",
+  comissaoPercentual: "",
   cpf: "",
   rg: "",
   endereco: "",
@@ -265,6 +279,7 @@ const emptyForm = (): FormState => ({
   financeiroCanCreate: true,
   financeiroCanEdit: true,
   financeiroCanDelete: true,
+  somenteConexoes: false,
 });
 
 function toDateInput(value: string | null | undefined) {
@@ -289,6 +304,10 @@ function userToForm(u: ApiUser): FormState {
     cargo: u.cargo ?? "",
     creciStatus: normalizeCreciStatus(u.creciStatus, u.creci),
     creci: u.creci ?? "",
+    comissaoPercentual:
+      u.comissaoPercentual == null || u.comissaoPercentual === ""
+        ? ""
+        : String(Number(u.comissaoPercentual)),
     cpf: u.cpf ?? "",
     rg: u.rg ?? "",
     endereco: u.endereco ?? "",
@@ -300,7 +319,20 @@ function userToForm(u: ApiUser): FormState {
     financeiroCanCreate: u.financeiroCanCreate !== false,
     financeiroCanEdit: u.financeiroCanEdit !== false,
     financeiroCanDelete: u.financeiroCanDelete !== false,
+    somenteConexoes: u.permissions?.actions?.["conexoes.somente"] === true,
   };
+}
+
+function permissoesSomenteConexoes() {
+  const modules: Record<string, boolean> = { conexoes: true };
+  const actions: Record<string, boolean> = {
+    "conexoes.somente": true,
+    "conexoes.view": true,
+    "conexoes.create": false,
+    "conexoes.edit": false,
+    "conexoes.delete": false,
+  };
+  return { modules, actions };
 }
 
 function initials(name: string) {
@@ -517,9 +549,9 @@ function Usuarios() {
     password: string;
     title: string;
   } | null>(null);
-  const [copiedField, setCopiedField] = useState<"email" | "password" | null>(
-    null,
-  );
+  const [copiedField, setCopiedField] = useState<
+    "email" | "password" | "whatsapp" | null
+  >(null);
 
   const load = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -587,7 +619,7 @@ function Usuarios() {
     return users.filter((u) => {
       if (q) {
         const hay =
-          `${u.name} ${u.email} ${u.phone ?? ""} ${u.cargo ?? ""} ${u.creci ?? ""}`.toLowerCase();
+          `${u.name} ${u.email} ${u.phone ?? ""} ${u.cargo ?? ""} ${u.creci ?? ""} ${u.codigo ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       if (roleFilter !== "all" && u.role !== roleFilter) return false;
@@ -612,6 +644,28 @@ function Usuarios() {
     sorted,
     `${search}|${roleFilter}|${statusFilter}|${creciFilter}|${sort}`,
   );
+  const canSelectUsers = canManageUsers || isGerente;
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deletingBulk, setDeletingBulk] = useState(false);
+  const [codigosOpen, setCodigosOpen] = useState(false);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectableUsers = useMemo(
+    () => sorted.filter((user) => user.id !== session?.id),
+    [sorted, session?.id],
+  );
+  const allListedSelected =
+    selectableUsers.length > 0 &&
+    selectableUsers.every((user) => selectedSet.has(user.id));
+  const someListedSelected = selectableUsers.some((user) => selectedSet.has(user.id));
+
+  useEffect(() => {
+    const allowed = new Set(selectableUsers.map((user) => user.id));
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => allowed.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [selectableUsers]);
 
   const adminStats = useMemo(() => {
     const corretores = users.filter(isBrokerForStats);
@@ -692,11 +746,40 @@ function Usuarios() {
     void refreshLeads({ silent: true });
   }
 
-  async function copyText(value: string, field: "email" | "password") {
+  function mensagemWhatsapp(alvo: {
+    name: string;
+    email: string;
+    password: string;
+  }) {
+    const site =
+      typeof window !== "undefined" ? window.location.origin : "https://www.zoneconnection.com.br";
+    return [
+      `Olá, ${alvo.name}!`,
+      "",
+      "Seu acesso ao CRM Zone Connection está pronto.",
+      "",
+      `Site: ${site}`,
+      `E-mail: ${alvo.email}`,
+      `Senha temporária: ${alvo.password}`,
+      "",
+      "No primeiro acesso, troque a senha pelo perfil.",
+    ].join("\n");
+  }
+
+  async function copyText(
+    value: string,
+    field: "email" | "password" | "whatsapp",
+  ) {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedField(field);
-      toast.success(field === "email" ? "E-mail copiado." : "Senha copiada.");
+      toast.success(
+        field === "email"
+          ? "E-mail copiado."
+          : field === "password"
+            ? "Senha copiada."
+            : "Mensagem do WhatsApp copiada.",
+      );
       window.setTimeout(() => setCopiedField(null), 2000);
     } catch {
       toast.error("Não foi possível copiar.");
@@ -738,6 +821,25 @@ function Usuarios() {
     const creciStatus = form.creciStatus;
     const creci =
       creciStatus === "nao_iniciado" ? "" : form.creci.trim();
+    const podeComissaoNoCadastro =
+      canUseFinanceiro &&
+      form.role !== "admin" &&
+      form.role !== "super_admin";
+    const comissaoInformada = form.comissaoPercentual.trim().replace(",", ".");
+    const comissaoPercentual = !podeComissaoNoCadastro
+      ? undefined
+      : comissaoInformada === ""
+        ? null
+        : Number(comissaoInformada);
+    if (
+      comissaoPercentual != null &&
+      (!Number.isFinite(comissaoPercentual) ||
+        comissaoPercentual < 0 ||
+        comissaoPercentual > 100)
+    ) {
+      toast.error("A comissão padrão deve ficar entre 0 e 100.");
+      return;
+    }
     const cor = form.cor.trim();
 
     if (!name || !email) {
@@ -774,6 +876,7 @@ function Usuarios() {
           dataNascimento: form.dataNascimento || null,
           cargo: cargo || undefined,
           creci: creci || undefined,
+          ...(comissaoPercentual !== undefined ? { comissaoPercentual } : {}),
           cpf: form.cpf.trim() || undefined,
           rg: form.rg.trim() || undefined,
           endereco: form.endereco.trim() || undefined,
@@ -786,6 +889,9 @@ function Usuarios() {
           financeiroCanCreate: form.financeiroCanCreate,
           financeiroCanEdit: form.financeiroCanEdit,
           financeiroCanDelete: form.financeiroCanDelete,
+          ...(form.somenteConexoes
+            ? { permissions: permissoesSomenteConexoes() }
+            : {}),
         });
         setUsers((prev) => [
           created,
@@ -811,6 +917,7 @@ function Usuarios() {
           dataNascimento: form.dataNascimento || null,
           cargo: cargo || null,
           creci: creci || null,
+          ...(comissaoPercentual !== undefined ? { comissaoPercentual } : {}),
           cpf: form.cpf.trim() || null,
           rg: form.rg.trim() || null,
           endereco: form.endereco.trim() || null,
@@ -823,6 +930,25 @@ function Usuarios() {
           financeiroCanCreate: form.financeiroCanCreate,
           financeiroCanEdit: form.financeiroCanEdit,
           financeiroCanDelete: form.financeiroCanDelete,
+          ...(() => {
+            const atual = users.find((u) => u.id === editingId);
+            const eraCanais =
+              atual?.permissions?.actions?.["conexoes.somente"] === true;
+            if (form.somenteConexoes) {
+              return { permissions: permissoesSomenteConexoes() };
+            }
+            if (!eraCanais || !atual?.permissions) return {};
+            return {
+              permissions: {
+                modules: { ...atual.permissions.modules, conexoes: false },
+                actions: {
+                  ...atual.permissions.actions,
+                  "conexoes.somente": false,
+                  "conexoes.view": false,
+                },
+              },
+            };
+          })(),
         });
         setUsers((prev) =>
           prev.map((u) => (u.id === updated.id ? updated : u)),
@@ -843,6 +969,39 @@ function Usuarios() {
   function requestDelete(u: ApiUser) {
     deleteTargetRef.current = u;
     window.setTimeout(() => setDeleteTarget(u), 0);
+  }
+
+  async function confirmBulkDelete() {
+    const targets = users.filter((user) => selectedSet.has(user.id) && user.id !== session?.id);
+    if (targets.length === 0) return;
+    setDeletingBulk(true);
+    const removed: ApiUser[] = [];
+    const failed: ApiUser[] = [];
+    for (const target of targets) {
+      if (!isAdmin && !isPlatformAdmin && !(isGerente && isCorretorLike(target.role))) {
+        failed.push(target);
+        continue;
+      }
+      try {
+        await deleteUser(target.id);
+        removed.push(target);
+      } catch {
+        failed.push(target);
+      }
+    }
+    if (removed.length > 0) {
+      const gone = new Set(removed.map((user) => user.id));
+      setUsers((prev) => prev.filter((user) => !gone.has(user.id)));
+      void syncTeam();
+    }
+    setSelectedIds(failed.map((user) => user.id));
+    setBulkDeleteOpen(false);
+    setDeletingBulk(false);
+    if (failed.length === 0) {
+      toast.success(`${removed.length} usuário(s) excluído(s).`);
+    } else {
+      toast.error(`${removed.length} excluído(s). ${failed.length} não puderam ser apagados.`);
+    }
   }
 
   async function confirmDelete() {
@@ -938,6 +1097,7 @@ function Usuarios() {
     if (canUseGerente) roles.push("gerente");
     if (canUseAnalista) roles.push("analista");
     if (canUseFinanceiro) roles.push("financeiro");
+    roles.push("rh");
     return roles;
   }, [
     isPlatformAdmin,
@@ -1053,6 +1213,14 @@ function Usuarios() {
                   if (file) void handleImportFile(file);
                 }}
               />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setCodigosOpen(true)}
+              >
+                Identificadores
+              </Button>
               {!isPlatformAdmin ? (
               <Button
                 type="button"
@@ -1144,7 +1312,7 @@ function Usuarios() {
         <div className="relative min-w-0 flex-1">
           <Search className={FILTER_SEARCH_ICON} />
           <Input
-            placeholder="Buscar por nome, e-mail, telefone ou CRECI..."
+            placeholder="Buscar por nome, e-mail, telefone, CRECI ou código..."
             className={cn("pl-9 h-9", FILTER_CONTROL)}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -1176,6 +1344,7 @@ function Usuarios() {
               {canUseFinanceiro && (
                 <SelectItem value="financeiro">Financeiro</SelectItem>
               )}
+              {!isSolo && <SelectItem value="rh">RH</SelectItem>}
               <SelectItem value="corretor">Corretor</SelectItem>
               {isSolo && (
                 <SelectItem value="assistente">Assistente</SelectItem>
@@ -1205,12 +1374,52 @@ function Usuarios() {
       </div>
 
       <Card className="min-w-0 overflow-hidden rounded-2xl">
+        {canSelectUsers ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              {selectedIds.length > 0
+                ? `${selectedIds.length} selecionado(s)`
+                : "Marque os usuários para excluir, ou abra todos os identificadores."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCodigosOpen(true)}
+              >
+                Ver identificadores
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={selectedIds.length === 0}
+                onClick={() => setBulkDeleteOpen(true)}
+              >
+                <Trash2 className="mr-1.5 size-3.5" />
+                Excluir selecionados
+              </Button>
+            </div>
+          </div>
+        ) : null}
         <Table
           containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
           className="w-full min-w-7xl table-fixed [&_th]:px-3 [&_td]:overflow-hidden [&_td]:px-3 [&_th]:whitespace-nowrap [&_th]:text-[11px] [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground"
         >
           <TableHeader>
             <TableRow>
+              {canSelectUsers ? (
+                <TableHead className="w-10">
+                  <Checkbox
+                    checked={allListedSelected ? true : someListedSelected ? "indeterminate" : false}
+                    onCheckedChange={(checked) => {
+                      setSelectedIds(checked ? selectableUsers.map((user) => user.id) : []);
+                    }}
+                    aria-label="Selecionar todos os usuários"
+                  />
+                </TableHead>
+              ) : null}
               <TableHead className="w-[16%]">Nome</TableHead>
               <TableHead className="w-[18%]">Email</TableHead>
               <TableHead className="w-[10%]">Telefone</TableHead>
@@ -1227,7 +1436,7 @@ function Usuarios() {
             {loading ? (
               <TableRow>
                 <TableCell
-                  colSpan={10}
+                  colSpan={canSelectUsers ? 11 : 10}
                   className="h-24 text-center text-sm text-muted-foreground"
                 >
                   Carregando usuários...
@@ -1236,7 +1445,7 @@ function Usuarios() {
             ) : sorted.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={10}
+                  colSpan={canSelectUsers ? 11 : 10}
                   className="h-24 text-center text-sm text-muted-foreground"
                 >
                   Nenhum usuário encontrado.
@@ -1245,6 +1454,20 @@ function Usuarios() {
             ) : (
               pager.pageItems.map((u) => (
                 <TableRow key={u.id} className="hover:bg-muted/40">
+                  {canSelectUsers ? (
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedSet.has(u.id)}
+                        disabled={u.id === session?.id}
+                        onCheckedChange={(checked) => {
+                          setSelectedIds((prev) =>
+                            checked ? [...prev, u.id] : prev.filter((id) => id !== u.id),
+                          );
+                        }}
+                        aria-label={`Selecionar ${u.name}`}
+                      />
+                    </TableCell>
+                  ) : null}
                   <TableCell className="min-w-0">
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar className="w-8 h-8 shrink-0">
@@ -1254,11 +1477,18 @@ function Usuarios() {
                           {initials(u.name)}
                         </AvatarFallback>
                       </Avatar>
-                      <span
-                        className="table-person-name min-w-0 truncate text-sm"
-                        title={u.name}
-                      >
-                        {u.name}
+                      <span className="min-w-0">
+                        <span
+                          className="table-person-name block min-w-0 truncate text-sm"
+                          title={u.name}
+                        >
+                          {u.name}
+                        </span>
+                        {u.codigo ? (
+                          <span className="block truncate text-[11px] font-medium text-muted-foreground">
+                            {u.codigo}
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                   </TableCell>
@@ -1290,9 +1520,9 @@ function Usuarios() {
                         "max-w-full truncate",
                         roleBadgeClass(u.role),
                       )}
-                      title={ROLE_LABEL[u.role]}
+                      title={perfilLabel(u)}
                     >
-                      {ROLE_LABEL[u.role]}
+                      {perfilLabel(u)}
                     </Badge>
                   </TableCell>
                   <TableCell className="min-w-0">
@@ -1350,6 +1580,35 @@ function Usuarios() {
                             Ver agenda
                           </DropdownMenuItem>
                         )}
+                        {isAdmin && u.role === "corretor" ? (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              if (
+                                !window.confirm(
+                                  `Popular a carteira de ${u.name} com leads, vendas e meta de demonstração? Os outros usuários não recebem esses dados.`,
+                                )
+                              ) {
+                                return;
+                              }
+                              void popularDemonstracaoCorretor(u.id)
+                                .then(() =>
+                                  toast.success(
+                                    `Carteira de demonstração criada para ${u.name}.`,
+                                  ),
+                                )
+                                .catch((error: unknown) =>
+                                  toast.error(
+                                    error instanceof Error
+                                      ? error.message
+                                      : "Não foi possível popular a carteira.",
+                                  ),
+                                );
+                            }}
+                          >
+                            <Sparkles className="w-3.5 h-3.5 mr-2" />
+                            Popular demonstração
+                          </DropdownMenuItem>
+                        ) : null}
                         {canManageUsers && (
                           <DropdownMenuItem onClick={() => openEdit(u)}>
                             <Pencil className="w-3.5 h-3.5 mr-2" />
@@ -1449,7 +1708,7 @@ function Usuarios() {
             <FormSection
               icon={<Sparkles className="w-3.5 h-3.5 text-primary" />}
               title="Identidade"
-              description="Nome, cargo e apresentação no CRM."
+              description="Nome, CRECI e apresentação no CRM."
             >
               <div className="space-y-1.5">
                 <Label
@@ -1466,21 +1725,6 @@ function Usuarios() {
                   className="h-10 bg-background"
                   autoFocus
                   required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="usr-cargo"
-                  className="text-xs text-muted-foreground"
-                >
-                  Cargo
-                </Label>
-                <Input
-                  id="usr-cargo"
-                  value={form.cargo}
-                  onChange={(e) => setField("cargo", e.target.value)}
-                  placeholder="Ex.: Corretor sênior"
-                  className="h-10 bg-background"
                 />
               </div>
               <div className="space-y-1.5">
@@ -1504,6 +1748,116 @@ function Usuarios() {
                 onChange={(hex) => setField("cor", hex)}
                 previewLabel={form.name}
               />
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">
+                  Etapa do CRECI
+                </Label>
+                <Select
+                  value={form.creciStatus}
+                  onValueChange={(v) => {
+                    const next = v as CreciProcessoStatus;
+                    setForm((prev) => ({
+                      ...prev,
+                      creciStatus: next,
+                      creci: next === "nao_iniciado" ? "" : prev.creci,
+                    }));
+                  }}
+                >
+                  <SelectTrigger className="h-10 bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CRECI_PROCESSO_STATUS.map((status) => (
+                      <SelectItem key={status} value={status}>
+                        {CRECI_PROCESSO_LABEL[status]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">
+                  {CRECI_PROCESSO_HINT[form.creciStatus]}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {CRECI_PROCESSO_ETAPAS.map((status, index) => {
+                  const current = CRECI_PROCESSO_ETAPAS.findIndex(
+                    (item) => item === form.creciStatus,
+                  );
+                  const reached = current >= 0 && index <= current;
+                  const active = form.creciStatus === status;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          creciStatus: status,
+                        }))
+                      }
+                      className={cn(
+                        "rounded-lg border px-2 py-2 text-left transition-colors",
+                        active
+                          ? "border-primary bg-primary/10"
+                          : reached
+                            ? "border-primary/30 bg-primary/5"
+                            : "bg-background",
+                      )}
+                    >
+                      <div className="text-[10px] font-medium text-muted-foreground">
+                        {index + 1}ª etapa
+                      </div>
+                      <div className="text-xs font-medium leading-snug">
+                        {CRECI_PROCESSO_SHORT[status]}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {form.creciStatus === "creci_recebido" ? (
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="usr-creci"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Número do CRECI
+                  </Label>
+                  <Input
+                    id="usr-creci"
+                    value={form.creci}
+                    onChange={(e) => setField("creci", e.target.value)}
+                    placeholder="Ex.: 12345-J"
+                    className="h-10 bg-background"
+                    maxLength={40}
+                  />
+                </div>
+              ) : null}
+              {canUseFinanceiro &&
+              form.role !== "admin" &&
+              form.role !== "super_admin" ? (
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="usr-comissao"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Comissão padrão (%)
+                  </Label>
+                  <Input
+                    id="usr-comissao"
+                    inputMode="decimal"
+                    value={form.comissaoPercentual}
+                    onChange={(e) =>
+                      setField("comissaoPercentual", e.target.value)
+                    }
+                    placeholder="Ex.: 5"
+                    className="h-10 bg-background"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Entra automaticamente no lançamento da comissão. Dá para
+                    alterar na hora, sem mudar este cadastro.
+                  </p>
+                </div>
+              ) : null}
             </FormSection>
             </div>
             <div
@@ -1600,100 +1954,6 @@ function Usuarios() {
             </FormSection>
             </div>
             <div
-              className={cn(userFormSection !== "creci" && "hidden")}
-            >
-            <FormSection
-              icon={<IdCard className="w-3.5 h-3.5 text-primary" />}
-              title="Processo CRECI"
-              description="Acompanhe o andamento da documentação até o CRECI ser recebido."
-            >
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">
-                  Etapa atual
-                </Label>
-                <Select
-                  value={form.creciStatus}
-                  onValueChange={(v) => {
-                    const next = v as CreciProcessoStatus;
-                    setForm((prev) => ({
-                      ...prev,
-                      creciStatus: next,
-                      creci: next === "nao_iniciado" ? "" : prev.creci,
-                    }));
-                  }}
-                >
-                  <SelectTrigger className="h-10 bg-background">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CRECI_PROCESSO_STATUS.map((status) => (
-                      <SelectItem key={status} value={status}>
-                        {CRECI_PROCESSO_LABEL[status]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-[11px] text-muted-foreground">
-                  {CRECI_PROCESSO_HINT[form.creciStatus]}
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {CRECI_PROCESSO_ETAPAS.map((status, index) => {
-                  const current = CRECI_PROCESSO_ETAPAS.findIndex(
-                    (item) => item === form.creciStatus,
-                  );
-                  const reached = current >= 0 && index <= current;
-                  const active = form.creciStatus === status;
-                  return (
-                    <button
-                      key={status}
-                      type="button"
-                      onClick={() =>
-                        setForm((prev) => ({
-                          ...prev,
-                          creciStatus: status,
-                        }))
-                      }
-                      className={cn(
-                        "rounded-lg border px-2 py-2 text-left transition-colors",
-                        active
-                          ? "border-primary bg-primary/10"
-                          : reached
-                            ? "border-primary/30 bg-primary/5"
-                            : "bg-background",
-                      )}
-                    >
-                      <div className="text-[10px] font-medium text-muted-foreground">
-                        {index + 1}ª etapa
-                      </div>
-                      <div className="text-xs font-medium leading-snug">
-                        {CRECI_PROCESSO_SHORT[status]}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              {form.creciStatus === "creci_recebido" ? (
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="usr-creci"
-                    className="text-xs text-muted-foreground"
-                  >
-                    Número do CRECI
-                  </Label>
-                  <Input
-                    id="usr-creci"
-                    value={form.creci}
-                    onChange={(e) => setField("creci", e.target.value)}
-                    placeholder="Ex.: 12345-J"
-                    className="h-10 bg-background"
-                    maxLength={40}
-                  />
-                </div>
-              ) : null}
-            </FormSection>
-            </div>
-            <div
               className={cn(userFormSection !== "acesso" && "hidden")}
             >
             <FormSection
@@ -1756,15 +2016,29 @@ function Usuarios() {
                     Perfil
                   </Label>
                   <Select
-                    value={form.role}
+                    value={form.somenteConexoes ? PERFIL_CANAIS : form.role}
                     onValueChange={(v) => {
-                      const role = v as Role;
-                      setField("role", role);
-                      if (role !== "financeiro") {
-                        setField("financeiroCanCreate", true);
-                        setField("financeiroCanEdit", true);
-                        setField("financeiroCanDelete", true);
+                      if (v === PERFIL_CANAIS) {
+                        setForm((prev) => ({
+                          ...prev,
+                          role: "corretor",
+                          somenteConexoes: true,
+                        }));
+                        return;
                       }
+                      const role = v as Role;
+                      setForm((prev) => ({
+                        ...prev,
+                        role,
+                        somenteConexoes: false,
+                        ...(role === "financeiro"
+                          ? {}
+                          : {
+                              financeiroCanCreate: true,
+                              financeiroCanEdit: true,
+                              financeiroCanDelete: true,
+                            }),
+                      }));
                     }}
                   >
                     <SelectTrigger className="h-10 bg-background">
@@ -1776,8 +2050,12 @@ function Usuarios() {
                           {ROLE_LABEL[role]}
                         </SelectItem>
                       ))}
+                      <SelectItem value={PERFIL_CANAIS}>Canais</SelectItem>
                     </SelectContent>
-                  </Select>
+                    </Select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Canais só visualiza se o Facebook e a OLX estão conectados.
+                  </p>
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">
@@ -1912,7 +2190,7 @@ function Usuarios() {
           detail ? (
             <span className="flex items-center gap-2 flex-wrap">
               <Badge variant="outline" className={roleBadgeClass(detail.role)}>
-                {ROLE_LABEL[detail.role]}
+                {perfilLabel(detail)}
               </Badge>
               <Badge
                 variant={detail.status === "ativo" ? "default" : "secondary"}
@@ -1977,8 +2255,22 @@ function Usuarios() {
                     label="Nascimento"
                     value={formatBirthDate(detail.dataNascimento)}
                   />
+                  <DetailField label="Código" value={detail.codigo || "—"} />
                   <DetailField label="Cargo" value={detail.cargo || "—"} />
                   <DetailField label="CRECI" value={detail.creci || "—"} />
+                  {canUseFinanceiro &&
+                  detail.role !== "admin" &&
+                  detail.role !== "super_admin" ? (
+                    <DetailField
+                      label="Comissão padrão"
+                      value={
+                        detail.comissaoPercentual == null ||
+                        detail.comissaoPercentual === ""
+                          ? "—"
+                          : `${Number(detail.comissaoPercentual)}%`
+                      }
+                    />
+                  ) : null}
                   <DetailField
                     label="Andamento CRECI"
                     value={<CreciAndamentoBadge user={detail} />}
@@ -2056,7 +2348,7 @@ function Usuarios() {
                 title="Acesso"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <DetailField label="Perfil" value={ROLE_LABEL[detail.role]} />
+                  <DetailField label="Perfil" value={perfilLabel(detail)} />
                   <DetailField
                     label="Status"
                     value={STATUS_LABEL[detail.status]}
@@ -2257,6 +2549,21 @@ function Usuarios() {
                       </Button>
                     </div>
                   </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() =>
+                      void copyText(mensagemWhatsapp(credentials), "whatsapp")
+                    }
+                  >
+                    {copiedField === "whatsapp" ? (
+                      <Check className="w-3.5 h-3.5 mr-1" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 mr-1" />
+                    )}
+                    Copiar mensagem do WhatsApp
+                  </Button>
                 </div>
               </FormSection>
             </FormDialogBody>
@@ -2269,6 +2576,86 @@ function Usuarios() {
         )}
       </FormDialogShell>
 
+      <Dialog open={codigosOpen} onOpenChange={setCodigosOpen}>
+        <DialogContent className="flex max-h-[85vh] max-w-lg flex-col">
+          <DialogHeader>
+            <DialogTitle>Identificadores</DialogTitle>
+            <DialogDescription>
+              Código de cada usuário. Use esse valor na coluna Identificador da planilha de vendas.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 z-10">
+                <tr className="border-b text-left text-muted-foreground">
+                  <th className="bg-[color-mix(in_srgb,#027dc2_12%,white)] p-2 font-medium">
+                    Identificador
+                  </th>
+                  <th className="bg-[color-mix(in_srgb,#027dc2_12%,white)] p-2 font-medium">
+                    Nome
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...users]
+                  .sort((a, b) => (a.codigo ?? "").localeCompare(b.codigo ?? "", "pt-BR"))
+                  .map((user) => (
+                    <tr key={user.id} className="border-b last:border-0">
+                      <td className="p-2 font-medium">{user.codigo || "—"}</td>
+                      <td className="p-2">{user.name}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const texto = [...users]
+                  .sort((a, b) => (a.codigo ?? "").localeCompare(b.codigo ?? "", "pt-BR"))
+                  .map((user) => `${user.codigo || "—"}	${user.name}`)
+                  .join("\n");
+                void navigator.clipboard.writeText(texto);
+                toast.success("Identificadores copiados.");
+              }}
+            >
+              Copiar todos
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!deletingBulk) setBulkDeleteOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir {selectedIds.length} usuário(s)?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A seleção vale para todos os usuários da lista, não só os desta página. A própria conta fica de fora. As contas somem, mas leads, vendas, comissões e o restante do histórico permanecem.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingBulk}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deletingBulk}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmBulkDelete();
+              }}
+            >
+              {deletingBulk ? "Excluindo..." : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog
         open={!!deleteTarget}
         onOpenChange={(o) => !o && setDeleteTarget(null)}
@@ -2278,7 +2665,7 @@ function Usuarios() {
             <AlertDialogTitle>Excluir usuário?</AlertDialogTitle>
             <AlertDialogDescription>
               {deleteTarget
-                ? `Tem certeza que deseja excluir ${deleteTarget.name}? Esta ação não pode ser desfeita.`
+                ? `Excluir ${deleteTarget.name}? A conta some, mas leads, vendas, comissões e o restante do histórico permanecem.`
                 : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2406,7 +2793,7 @@ function Usuarios() {
                 )}
                 <div className="min-h-0 flex-1 overflow-auto rounded-md border">
                   <table className="w-full text-sm">
-                    <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+                    <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
                       <tr className="border-b text-left text-muted-foreground">
                         <th className="p-2 font-medium">Nome</th>
                         <th className="p-2 font-medium">CRECI</th>

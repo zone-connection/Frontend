@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Banknote,
   Building2,
@@ -15,10 +15,15 @@ import {
   Headset,
   KeyRound,
   Landmark,
+  Ban,
+  Check,
+  ClipboardList,
+  FileSpreadsheet,
   Loader2,
   PenLine,
   Pencil,
   Search,
+  Upload,
   UserRound,
   Users,
   Wallet,
@@ -38,6 +43,14 @@ import { SemConexao } from "@/components/sem-conexao";
 import { DocumentosPanel } from "@/components/documentos-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,6 +77,7 @@ import {
   type VendaUsado,
 } from "@/lib/imoveis-usados-api";
 import { canViewModule, isCorretorLike } from "@/lib/permissions";
+import { canImportVendasPlanilha } from "@/lib/user-permissions";
 import { isTenantOperationEnabled } from "@/lib/tenant-modules";
 import { origemBadgeClass } from "@/lib/catalog-colors";
 import { fetchConstrutoras, type Construtora } from "@/lib/construtoras-api";
@@ -71,6 +85,7 @@ import {
   displayFonte,
   fetchDocumentacaoCorretores,
   fetchDocumentacoes,
+  importarVendasPlanilha,
   marcarJornadaVenda,
   updateDocumentacao,
   type Documentacao,
@@ -83,6 +98,7 @@ import {
   type Empreendimento,
 } from "@/lib/empreendimentos-api";
 import { fetchEquipes, type Equipe } from "@/lib/equipes-api";
+import { baixarModeloVendas, lerPlanilhaVendas } from "@/lib/vendas-planilha";
 import {
   formatMoneyInput,
   maskMoneyInput,
@@ -339,7 +355,12 @@ function VendasPage() {
 type AbaVenda = "todos" | "lancamentos" | "usados" | "locacao";
 
 function VendasDocumentacaoPage() {
-  const user = getSession();
+  const [user, setUser] = useState(getSession);
+  useEffect(() => {
+    const sync = () => setUser(getSession());
+    window.addEventListener("crm-session-updated", sync);
+    return () => window.removeEventListener("crm-session-updated", sync);
+  }, []);
   const navigate = useNavigate();
   const modules = user?.tenant?.modules;
   const verLancamentos = isTenantOperationEnabled(modules, "comercial");
@@ -364,13 +385,21 @@ function VendasDocumentacaoPage() {
     : (abas[0]?.id ?? "lancamentos");
   const comVgv = Route.useSearch().comVgv === true;
   const isSolo = user?.tenant?.plano === "solo";
-  const ownSalesOnly = isCorretorLike(user?.role);
+  const verVendasGerais =
+    user?.permissions?.modules?.vendas === true ||
+    user?.permissions?.modules?.documentacao === true ||
+    user?.permissions?.modules?.financeiro === true;
+  const ownSalesOnly =
+    isCorretorLike(user?.role) &&
+    !verVendasGerais &&
+    !canImportVendasPlanilha(user?.role ?? "corretor", user?.permissions);
   const showTeamFilters = !isSolo && !ownSalesOnly;
   const canView = canViewModule(user, "vendas");
   const canEdit = user?.role === "admin";
   const [docs, setDocs] = useState<Documentacao[]>([]);
   const [equipes, setEquipes] = useState<Equipe[]>([]);
   const [loading, setLoading] = useState(true);
+  const [carga, setCarga] = useState(0);
   const [docCorretores, setDocCorretores] = useState<DocumentacaoCorretor[]>(
     [],
   );
@@ -398,10 +427,11 @@ function VendasDocumentacaoPage() {
   const [draft, setDraft] = useState(emptyFilters);
   const [applied, setApplied] = useState(emptyFilters);
   const [page, setPage] = useState(1);
-  const [periodo, setPeriodo] = useState<"30" | "90" | "365" | "all">("all");
+  const [periodo, setPeriodo] = useState<"30" | "90" | "365" | "all" | "custom">("all");
   const PAGE_SIZE = 20;
 
   useEffect(() => {
+    if (periodo === "custom") return;
     const range = rangeForPeriod(periodo);
     setDraft((prev) => ({ ...prev, ...range }));
     setApplied((prev) => ({ ...prev, ...range }));
@@ -487,7 +517,7 @@ function VendasDocumentacaoPage() {
     return () => {
       active = false;
     };
-  }, [canView, showTeamFilters, ownSalesOnly, user?.id]);
+  }, [canView, showTeamFilters, ownSalesOnly, user?.id, carga]);
 
   const corretorEquipe = useMemo(() => {
     const map = new Map<string, Equipe>();
@@ -853,7 +883,7 @@ function VendasDocumentacaoPage() {
           <Select
             value={periodo}
             onValueChange={(value) =>
-              setPeriodo(value as "30" | "90" | "365" | "all")
+              setPeriodo(value as "30" | "90" | "365" | "all" | "custom")
             }
           >
             <SelectTrigger className="h-10 w-[190px] rounded-xl bg-background shadow-sm">
@@ -863,9 +893,43 @@ function VendasDocumentacaoPage() {
               <SelectItem value="30">Últimos 30 dias</SelectItem>
               <SelectItem value="90">Últimos 90 dias</SelectItem>
               <SelectItem value="365">Últimos 12 meses</SelectItem>
+              <SelectItem value="custom">De / até</SelectItem>
               <SelectItem value="all">Todo o período</SelectItem>
             </SelectContent>
           </Select>
+          {periodo === "custom" ? (
+            <div className="flex items-center gap-2 rounded-xl border border-[#E2E8EC] bg-white px-3 shadow-sm">
+              <CalendarDays className="size-4 text-[#8B98A3]" />
+              <input
+                type="date"
+                aria-label="Data inicial"
+                value={applied.dataDe}
+                max={applied.dataAte || undefined}
+                onChange={(event) => {
+                  const dataDe = event.target.value;
+                  setDraft((prev) => ({ ...prev, dataDe }));
+                  setApplied((prev) => ({ ...prev, dataDe }));
+                }}
+                className="h-10 bg-transparent text-sm text-[#344054] outline-none"
+              />
+              <span className="text-sm text-[#8B98A3]">até</span>
+              <input
+                type="date"
+                aria-label="Data final"
+                value={applied.dataAte}
+                min={applied.dataDe || undefined}
+                onChange={(event) => {
+                  const dataAte = event.target.value;
+                  setDraft((prev) => ({ ...prev, dataAte }));
+                  setApplied((prev) => ({ ...prev, dataAte }));
+                }}
+                className="h-10 bg-transparent text-sm text-[#344054] outline-none"
+              />
+            </div>
+          ) : null}
+          {canImportVendasPlanilha(user?.role ?? "corretor", user?.permissions) ? (
+            <ImportarVendasButton onImported={() => setCarga((n) => n + 1)} />
+          ) : null}
           <Button asChild className={APPLY_FILTERS_BTN}>
             <Link to="/documentacao">Ver documentação</Link>
           </Button>
@@ -876,6 +940,8 @@ function VendasDocumentacaoPage() {
           lancamentos={verLancamentos ? filtered : []}
           usados={verUsados}
           onAcompanhar={setFluxo}
+          dataDe={applied.dataDe}
+          dataAte={applied.dataAte}
         />
       ) : null}
       {abaAtiva === "usados" ? <VendasUsadosPanel /> : null}
@@ -1132,7 +1198,7 @@ function VendasDocumentacaoPage() {
         ) : (
           <>
             <div className="overflow-x-auto overflow-y-hidden">
-              <Table className="[&_th]:bg-[#F7F9FA] [&_th]:px-4 [&_th]:font-medium [&_td]:h-10 [&_td]:px-4">
+              <Table className="[&_th]:px-4 [&_th]:font-medium [&_td]:h-10 [&_td]:px-4">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Cliente</TableHead>
@@ -1527,7 +1593,7 @@ function VendasDocumentacaoPage() {
               <Badge variant="outline">Venda em · {dateBr(fluxo.dataVenda) || "—"}</Badge>
               {propostaAceita ? (
                 <Badge className="border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                  Proposta aceita · {propostaAceita.codigo} · {brl(propostaAceita.valor)}
+                  Proposta aceita · {propostaAceita.clienteNome} · {brl(propostaAceita.valor)}
                 </Badge>
               ) : (
                 <Badge variant="outline">Sem proposta aceita</Badge>
@@ -1565,7 +1631,13 @@ function VendasDocumentacaoPage() {
                         </span>
                         <p className="mt-2 text-sm font-medium">{etapa.nome}</p>
                         <p className="mt-1 text-[11px] tabular-nums text-muted-foreground">
-                          {marcada ? dataMarcada(marcadaEm) : "Toque para marcar"}
+                          {etapa.id === "chaves" && fluxo.empreendimento?.previsaoEntrega
+                            ? marcada
+                              ? `${dataMarcada(marcadaEm)} · prevista ${dateBr(fluxo.empreendimento.previsaoEntrega)}`
+                              : `Prevista ${dateBr(fluxo.empreendimento.previsaoEntrega)}`
+                            : marcada
+                              ? dataMarcada(marcadaEm)
+                              : "Toque para marcar"}
                         </p>
                       </button>
                       {index < ETAPAS_JORNADA.length - 1 ? (
@@ -1754,10 +1826,14 @@ function VendasTodosPanel({
   lancamentos,
   usados,
   onAcompanhar,
+  dataDe,
+  dataAte,
 }: {
   lancamentos: Documentacao[];
   usados: boolean;
   onAcompanhar: (doc: Documentacao) => void;
+  dataDe: string;
+  dataAte: string;
 }) {
   const [usadosItems, setUsadosItems] = useState<VendaUsado[]>([]);
   const [loading, setLoading] = useState(usados);
@@ -1807,6 +1883,7 @@ function VendasTodosPanel({
     referencia: string;
     responsavel: string;
     valor: string;
+    dia: string;
     doc?: Documentacao;
   }[] = [
     ...lancamentos.map((doc) => ({
@@ -1816,6 +1893,7 @@ function VendasTodosPanel({
       referencia: doc.empreendimento?.nome ?? "—",
       responsavel: doc.corretor?.name ?? doc.lead?.corretor?.name ?? "—",
       valor: doc.vgv != null ? brl(doc.vgv) : "—",
+      dia: dateDay(doc.dataVenda) || dateDay(doc.createdAt),
       doc,
     })),
     ...usadosItems.map((item) => ({
@@ -1825,8 +1903,15 @@ function VendasTodosPanel({
       referencia: enderecoUsado(item) || "Imóvel",
       responsavel: item.responsavel?.name ?? "—",
       valor: item.precoVenda != null ? brl(item.precoVenda) : "—",
+      dia: dateDay(item.updatedAt),
     })),
-  ];
+  ].filter((row) => {
+    if (!dataDe && !dataAte) return true;
+    if (!row.dia) return false;
+    if (dataDe && row.dia < dataDe) return false;
+    if (dataAte && row.dia > dataAte) return false;
+    return true;
+  });
 
   const termo = normalize(busca);
   const visiveis = termo
@@ -1876,12 +1961,12 @@ function VendasTodosPanel({
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="h-11 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tipo</TableHead>
-            <TableHead className="h-11 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Cliente</TableHead>
-            <TableHead className="h-11 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Referência</TableHead>
-            <TableHead className="h-11 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Responsável</TableHead>
-            <TableHead className="h-11 bg-muted text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Valor</TableHead>
-            <TableHead className="h-11 bg-muted" />
+            <TableHead className="h-11 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tipo</TableHead>
+            <TableHead className="h-11 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Cliente</TableHead>
+            <TableHead className="h-11 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Referência</TableHead>
+            <TableHead className="h-11 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Responsável</TableHead>
+            <TableHead className="h-11 text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Valor</TableHead>
+            <TableHead className="h-11" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -1889,7 +1974,9 @@ function VendasTodosPanel({
             <TableRow>
               <TableCell colSpan={6} className="py-14 text-center text-sm text-muted-foreground">
                 {linhas.length === 0
-                  ? "Nenhuma venda nas operações ativas."
+                  ? dataDe || dataAte
+                    ? "Nenhuma venda neste período."
+                    : "Nenhuma venda nas operações ativas."
                   : "Nenhuma venda encontrada para essa busca."}
               </TableCell>
             </TableRow>
@@ -1930,6 +2017,274 @@ function VendasTodosPanel({
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+function erroLinhaVenda(linha: {
+  lead: string;
+  corretor: string;
+  identificador: string;
+  dataVenda: string;
+  construtora: string;
+  empreendimento: string;
+  vgv: number;
+}) {
+  if (!linha.lead) return "Lead obrigatório";
+  if (!linha.corretor) return "Nome do usuário obrigatório";
+  if (!/^USR\d+$/i.test(linha.identificador.trim())) return "Identificador obrigatório (USR01)";
+  if (!linha.dataVenda) return "Data de venda inválida";
+  if (!linha.construtora) return "Construtora obrigatória";
+  if (!linha.empreendimento) return "Empreendimento obrigatório";
+  if (linha.vgv <= 0) return "VGV obrigatório";
+  return "";
+}
+
+function dataBr(iso: string) {
+  const [ano, mes, dia] = iso.split("-");
+  if (!ano || !mes || !dia) return iso || "—";
+  return `${dia}/${mes}/${ano}`;
+}
+
+function ImportarVendasButton({ onImported }: { onImported: () => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [confirmar, setConfirmar] = useState(false);
+  const [arquivo, setArquivo] = useState("");
+  const [linhas, setLinhas] = useState<Awaited<ReturnType<typeof lerPlanilhaVendas>>>([]);
+  const [enviando, setEnviando] = useState(false);
+  const arquivoRef = useRef<HTMLInputElement>(null);
+
+  async function escolher(file: File) {
+    try {
+      const lidas = await lerPlanilhaVendas(file);
+      if (lidas.length === 0) {
+        toast.error("A planilha não tem linhas de venda.");
+        return;
+      }
+      setArquivo(file.name);
+      setLinhas(lidas);
+      setAberto(false);
+      setConfirmar(true);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível ler a planilha.");
+    }
+  }
+
+  async function confirmarImportacao() {
+    const validas = linhas.filter((linha) => !erroLinhaVenda(linha));
+    if (validas.length === 0) return;
+    setEnviando(true);
+    try {
+      const resultado = await importarVendasPlanilha(validas);
+      if (resultado.criadas > 0) onImported();
+      if (resultado.erros.length === 0) {
+        toast.success(`${resultado.criadas} venda(s) importada(s).`);
+        setConfirmar(false);
+      } else {
+        toast.error(
+          `${resultado.criadas} importada(s). ${resultado.erros[0].mensagem} (linha ${resultado.erros[0].linha}).`,
+        );
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível importar a planilha.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={enviando}
+        onClick={() => setAberto(true)}
+        className="!h-9 !rounded-lg border border-[#E2E8EC] bg-white px-3 text-[13px] font-medium text-[#16324A] shadow-none hover:border-[#B7D7E6] hover:bg-[#F3FAFD] hover:text-[#16324A]"
+      >
+        {enviando ? (
+          <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+        ) : (
+          <Upload className="mr-1.5 size-3.5 text-[#079ED4]" />
+        )}
+        Importar
+      </Button>
+      <input
+        ref={arquivoRef}
+        type="file"
+        accept=".xlsx,.xls"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) {
+            setAberto(false);
+            void escolher(file);
+          }
+        }}
+      />
+      <Dialog open={aberto} onOpenChange={setAberto}>
+        <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="flex-row items-start gap-3 space-y-0 border-b px-6 py-5 text-left">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#079ed4] text-white">
+              <Upload className="size-5" />
+            </span>
+            <div>
+              <DialogTitle>Importar vendas</DialogTitle>
+              <DialogDescription className="mt-1">
+                Use o padrão abaixo para o arquivo ser lido corretamente. Preferível Excel (.xlsx).
+              </DialogDescription>
+            </div>
+          </DialogHeader>
+          <div className="space-y-4 overflow-auto px-6 py-5 text-sm">
+            <div className="overflow-hidden rounded-2xl border">
+              <div className="border-b px-4 py-3">
+                <p className="font-semibold">Colunas, nessa ordem</p>
+                <p className="text-xs text-muted-foreground">A primeira linha do modelo já traz esses títulos.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-[#079ed4]/10 text-left text-[#075a82]">
+                      <th className="px-3 py-2 font-medium">Lead</th>
+                      <th className="px-3 py-2 font-medium">Nome do usuário</th>
+                      <th className="px-3 py-2 font-medium">Identificador</th>
+                      <th className="px-3 py-2 font-medium">Equipe</th>
+                      <th className="px-3 py-2 font-medium">Data de venda</th>
+                      <th className="px-3 py-2 font-medium">Construtora</th>
+                      <th className="px-3 py-2 font-medium">Empreendimento</th>
+                      <th className="px-3 py-2 font-medium">VGV</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-t">
+                      <td className="px-3 py-2.5">Eduardo Cliente</td>
+                      <td className="px-3 py-2.5">Marina Alves</td>
+                      <td className="px-3 py-2.5">USR01</td>
+                      <td className="px-3 py-2.5">Equipe Centro</td>
+                      <td className="px-3 py-2.5 tabular-nums">24/11/2026</td>
+                      <td className="px-3 py-2.5">Construtora Alfa</td>
+                      <td className="px-3 py-2.5">Residencial Vida</td>
+                      <td className="px-3 py-2.5 tabular-nums">250000</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="rounded-2xl border">
+              <div className="flex items-center gap-2 border-b px-4 py-3">
+                <ClipboardList className="size-4 text-[#079ed4]" />
+                <p className="font-semibold">Regras</p>
+              </div>
+              <ul className="space-y-3 px-4 py-3 text-muted-foreground">
+                <li className="flex gap-2">
+                  <Check className="mt-0.5 size-4 shrink-0 text-[#079ed4]" />
+                  <span>Lead, nome do usuário, identificador, data de venda, construtora, empreendimento e VGV são obrigatórios. Equipe é opcional.</span>
+                </li>
+                <li className="flex gap-2">
+                  <Users className="mt-0.5 size-4 shrink-0 text-[#079ed4]" />
+                  <span>A venda vincula pelo identificador (USR01), não pelo nome. Usuário e equipe precisam já existir. Construtora e empreendimento são criados se faltarem.</span>
+                </li>
+                <li className="flex gap-2">
+                  <Building2 className="mt-0.5 size-4 shrink-0 text-[#079ed4]" />
+                  <span>Uma linha = uma venda, já marcada como aprovada e vendida.</span>
+                </li>
+              </ul>
+            </div>
+            <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950">
+              <Ban className="mt-0.5 size-4 shrink-0" />
+              <div>
+                <p className="font-semibold">Não incluir</p>
+                <p className="mt-0.5 text-xs opacity-90">
+                  Cliente, proposta, documentação ou status. A venda entra já marcada como vendida.
+                </p>
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2 border-t px-6 py-4 sm:gap-2">
+            <Button type="button" variant="outline" className="rounded-full" onClick={baixarModeloVendas}>
+              <FileSpreadsheet className="size-4" />
+              Baixar modelo Excel
+            </Button>
+            <Button
+              type="button"
+              className="rounded-full bg-[#079ed4] hover:bg-[#075a82]"
+              disabled={enviando}
+              onClick={() => arquivoRef.current?.click()}
+            >
+              {enviando ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+              Escolher arquivo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={confirmar} onOpenChange={setConfirmar}>
+        <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col">
+          <DialogHeader>
+            <DialogTitle>Confirmar importação</DialogTitle>
+            <DialogDescription>
+              {arquivo ? `Arquivo: ${arquivo}. ` : ""}
+              Formato: Lead, Nome do usuário, Identificador, Equipe, Data de venda, Construtora, Empreendimento e VGV.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground">
+            {linhas.filter((linha) => !erroLinhaVenda(linha)).length} venda(s) pronta(s) para importar.
+          </p>
+          <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-[var(--logo-wash)] backdrop-blur">
+                <tr className="border-b text-left text-muted-foreground">
+                  <th className="p-2 font-medium">#</th>
+                  <th className="p-2 font-medium">Lead</th>
+                  <th className="p-2 font-medium">Nome do usuário</th>
+                  <th className="p-2 font-medium">Identificador</th>
+                  <th className="p-2 font-medium">Equipe</th>
+                  <th className="p-2 font-medium">Data</th>
+                  <th className="p-2 font-medium">Construtora</th>
+                  <th className="p-2 font-medium">Empreendimento</th>
+                  <th className="p-2 font-medium">VGV</th>
+                  <th className="p-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {linhas.map((linha, index) => {
+                  const erro = erroLinhaVenda(linha);
+                  return (
+                    <tr key={`${linha.corretor}-${index}`} className={cn("border-b last:border-0", erro && "bg-destructive/5")}>
+                      <td className="p-2 tabular-nums text-muted-foreground">{index + 1}</td>
+                      <td className="p-2">{linha.lead || "—"}</td>
+                      <td className="p-2">{linha.corretor || "—"}</td>
+                      <td className="p-2">{linha.identificador || "—"}</td>
+                      <td className="p-2">{linha.equipe || "—"}</td>
+                      <td className="p-2 tabular-nums">{dataBr(linha.dataVenda)}</td>
+                      <td className="p-2">{linha.construtora || "—"}</td>
+                      <td className="p-2">{linha.empreendimento || "—"}</td>
+                      <td className="p-2 tabular-nums">{linha.vgv > 0 ? linha.vgv.toLocaleString("pt-BR") : "—"}</td>
+                      <td className={cn("p-2 font-medium", erro ? "text-destructive" : "text-emerald-600")}>
+                        {erro || "OK"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button type="button" variant="outline" className="rounded-full" onClick={() => setConfirmar(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="rounded-full bg-[#079ed4] hover:bg-[#075a82]"
+              disabled={enviando || linhas.every((linha) => erroLinhaVenda(linha))}
+              onClick={() => void confirmarImportacao()}
+            >
+              {enviando ? <Loader2 className="size-4 animate-spin" /> : null}
+              Importar {linhas.filter((linha) => !erroLinhaVenda(linha)).length}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

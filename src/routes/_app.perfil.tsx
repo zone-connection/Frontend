@@ -22,12 +22,11 @@ import { userCanInformarCreci } from "@/lib/users-api";
 import { ConfigCreciPanel } from "@/components/config-creci-panel";
 import { WhatsappNotificacoesCard } from "@/components/whatsapp-notificacoes-card";
 import { getTheme, setTheme, type Theme } from "@/lib/theme";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/perfil")({
   head: () => ({ meta: [{ title: "Perfil — Zone Connection" }] }),
-  component: Perfil,
+  component: PerfilPage,
 });
 
 const AVATAR_MIN_SIDE = 256;
@@ -64,6 +63,10 @@ async function assertAvatarFile(file: File): Promise<string | null> {
   return null;
 }
 
+function PerfilPage() {
+  return <PerfilPanel />;
+}
+
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "Super Admin",
   admin: "Administrador",
@@ -75,7 +78,7 @@ const ROLE_LABEL: Record<string, string> = {
   assistente: "Assistente",
 };
 
-function Perfil() {
+export function PerfilPanel({ embedded = false }: { embedded?: boolean }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [darkMode, setDarkMode] = useState(false);
   const [pushNotif, setPushNotif] = useState(true);
@@ -85,6 +88,8 @@ function Perfil() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [notifyEmail, setNotifyEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
   const [savingNotifyEmail, setSavingNotifyEmail] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
@@ -98,6 +103,7 @@ function Perfil() {
 
   useEffect(() => {
     setNotifyEmail(user?.notifyEmail?.trim() ?? "");
+    setWhatsapp(user?.whatsapp?.trim() || user?.phone?.trim() || "");
   }, [user?.id]);
 
   const initials =
@@ -173,6 +179,24 @@ function Perfil() {
     }
   }
 
+  async function handleSaveProfile() {
+    setSavingProfile(true);
+    try {
+      const next = await updateMe({ whatsapp: whatsapp.trim() || null });
+      setUser(next);
+      setWhatsapp(next.whatsapp?.trim() || next.phone?.trim() || "");
+      toast.success("WhatsApp salvo");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível salvar o WhatsApp",
+      );
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
   async function handleSaveNotifyEmail() {
     const value = notifyEmail.trim();
     if (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
@@ -205,10 +229,12 @@ function Perfil() {
 
   return (
     <div>
-      <PageHeader
-        title="Perfil"
-        description="Gerencie suas informações e preferências."
-      />
+      {embedded ? null : (
+        <PageHeader
+          title="Perfil"
+          description="Gerencie suas informações e preferências."
+        />
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="flex h-full flex-col">
           <CardContent className="flex flex-1 flex-col items-center justify-center p-6 text-center">
@@ -287,16 +313,44 @@ function Perfil() {
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label>Telefone</Label>
-              <Input defaultValue={user?.phone ?? ""} />
+              <Label>WhatsApp</Label>
+              <Input
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="(81) 90000-0000"
+              />
+              <p className="text-xs text-muted-foreground">
+                Usado para receber notificações.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Código</Label>
+              <Input value={user?.codigo ?? ""} disabled readOnly placeholder="USR01" />
+              <p className="text-xs text-muted-foreground">
+                Gerado pelo sistema. Não pode ser alterado nem apagado. Use na coluna Corretor da planilha de vendas.
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label>Cargo</Label>
               <Input defaultValue={user?.cargo ?? ""} />
             </div>
             <div className="md:col-span-2 flex justify-end gap-2">
-              <Button variant="outline">Cancelar</Button>
-              <Button>Salvar alterações</Button>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() =>
+                  setWhatsapp(user?.whatsapp?.trim() || user?.phone?.trim() || "")
+                }
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleSaveProfile()}
+                disabled={savingProfile}
+              >
+                {savingProfile ? "Salvando..." : "Salvar alterações"}
+              </Button>
             </div>
 
             <div className="md:col-span-2 border-t pt-4 space-y-4">
@@ -361,18 +415,9 @@ function Perfil() {
             <ConfigCreciPanel onSaved={setUser} />
           </div>
         ) : null}
-        <Card className="lg:col-span-3">
-          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-            <CardTitle className="text-base">Aparência</CardTitle>
-            <Badge variant="secondary">Em desenvolvimento</Badge>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              A personalização de cores do painel estará disponível em breve.
-            </p>
-          </CardContent>
-        </Card>
-        <WhatsappNotificacoesCard />
+        {user?.role === "admin" || user?.role === "super_admin" ? (
+          <WhatsappNotificacoesCard />
+        ) : null}
         <Card className="lg:col-span-3">
           <CardHeader>
             <CardTitle className="text-base">Preferências</CardTitle>

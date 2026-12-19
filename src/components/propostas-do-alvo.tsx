@@ -88,10 +88,10 @@ export function PropostasDoAlvo({
                   className="flex flex-wrap items-center justify-between gap-3 rounded-xl py-3 transition hover:bg-[#F3FAFD]"
                 >
                   <div className="min-w-0">
-                    <p className="font-mono text-xs font-medium text-[#079ED4]">
-                      {item.codigo}
-                    </p>
                     <p className="text-sm font-medium">{item.clienteNome}</p>
+                    <p className="text-xs text-[#079ED4]">
+                      {[item.empreendimento?.nome, item.construtora?.nome].filter(Boolean).join(" · ") || "Sem empreendimento"}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {item.corretor?.name ?? "Sem corretor"}
                       {item.autor?.name ? ` · Criada por ${item.autor.name}` : ""}

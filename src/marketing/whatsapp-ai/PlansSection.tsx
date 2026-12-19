@@ -17,8 +17,8 @@ const PLANS: Plan[] = [
     id: "sdr",
     name: "IA SDR",
     tagline: "Qualifica, responde e agenda automaticamente.",
-    setupFee: "R$ 990,00",
-    monthlyFee: "R$ 397,00",
+    setupFee: "R$ 419,99",
+    monthlyFee: "R$ 549,35",
     features: [
       "Pré-atendimento 24h",
       "Qualificação automática de leads",
@@ -31,8 +31,8 @@ const PLANS: Plan[] = [
     id: "comercial",
     name: "IA Comercial",
     tagline: "Atende, negocia e fecha mais negócios.",
-    setupFee: "R$ 2.490,00",
-    monthlyFee: "R$ 997,00",
+    setupFee: "R$ 898,99",
+    monthlyFee: "R$ 1.098,45",
     featured: true,
     features: [
       "Atendimento 24h",

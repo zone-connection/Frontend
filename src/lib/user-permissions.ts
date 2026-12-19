@@ -9,7 +9,6 @@ export const PERMISSION_GROUPS = [
   { id: "operacao", label: "Lançamentos" },
   { id: "captacao", label: "Captação" },
   { id: "usados", label: "Venda de Usados" },
-  { id: "locacao", label: "Locação" },
   { id: "fechamento", label: "Fechamento" },
   { id: "catalogo", label: "Catálogo" },
   { id: "gestao", label: "Gestão" },
@@ -18,7 +17,7 @@ export const PERMISSION_GROUPS = [
 
 export const PERMISSION_MODULES = [
   { key: "dashboard", label: "Dashboard", routes: ["/dashboard"], group: "operacao" },
-  { key: "leads", label: "Leads", routes: ["/leads", "/whatsapp"], group: "operacao" },
+  { key: "leads", label: "Leads", routes: ["/leads", "/leads-frios", "/whatsapp"], group: "operacao" },
   { key: "funil", label: "Funil", routes: ["/funil"], group: "operacao" },
   { key: "triagem", label: "Triagem", routes: ["/triagem"], group: "operacao" },
   { key: "agenda", label: "Agenda", routes: ["/agenda"], group: "operacao" },
@@ -57,18 +56,6 @@ export const PERMISSION_MODULES = [
     label: "Venda de imóveis usados",
     routes: ["/imoveis-usados"],
     group: "usados",
-  },
-  {
-    key: "parcerias",
-    label: "Corretores parceiros",
-    routes: ["/parcerias"],
-    group: "usados",
-  },
-  {
-    key: "locacao",
-    label: "Locação",
-    routes: ["/locacao"],
-    group: "locacao",
   },
   {
     key: "documentacao",
@@ -113,6 +100,12 @@ export const PERMISSION_MODULES = [
     group: "gestao",
   },
   {
+    key: "conexoes",
+    label: "Conexões Facebook e OLX",
+    routes: ["/conexoes"],
+    group: "gestao",
+  },
+  {
     key: "financeiro",
     label: "Financeiro",
     routes: ["/financeiro"],
@@ -121,7 +114,7 @@ export const PERMISSION_MODULES = [
   {
     key: "comissao",
     label: "Comissões",
-    routes: ["/financeiro/comissao"],
+    routes: ["/financeiro/comissao", "/financeiro/gestao-nf"],
     group: "financeiro",
   },
 ] as const;
@@ -129,6 +122,11 @@ export const PERMISSION_MODULES = [
 export type PermissionModuleKey = (typeof PERMISSION_MODULES)[number]["key"];
 
 export const PERMISSION_ACTIONS = [
+  {
+    key: "conexoes.somente",
+    label: "Somente visualizar Facebook e OLX",
+    module: "conexoes",
+  },
   { key: "leads.view", label: "Visualizar leads", module: "leads" },
   { key: "leads.create", label: "Criar leads", module: "leads" },
   { key: "leads.edit", label: "Editar leads", module: "leads" },
@@ -141,6 +139,7 @@ export const PERMISSION_ACTIONS = [
   },
   { key: "leads.changeOwner", label: "Alterar responsável pelo lead", module: "leads" },
   { key: "leads.export", label: "Exportar leads", module: "leads" },
+  { key: "vendas.importar", label: "Importar planilha de vendas", module: "vendas" },
   { key: "financeiro.access", label: "Acessar Financeiro", module: "financeiro" },
   {
     key: "financeiro.pagar.view",
@@ -223,6 +222,7 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
     "/guia",
     "/dashboard",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -240,6 +240,7 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
     "/dashboard",
     "/vendas",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -265,8 +266,8 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
     "/taxa-conversao",
     "/propostas",
     "/contratos",
-    "/parcerias",
     "/financeiro",
+    "/rh",
     "/configuracoes",
     "/perfil",
   ],
@@ -274,6 +275,7 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
     "/dashboard",
     "/vendas",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -295,7 +297,6 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
     "/construtoras",
     "/propostas",
     "/contratos",
-    "/parcerias",
     "/financeiro/comissao",
     "/configuracoes",
     "/perfil",
@@ -303,6 +304,7 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
   corretor: [
     "/dashboard",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -319,7 +321,6 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
     "/processos",
     "/contratos",
     "/vendas",
-    "/parcerias",
     "/construtoras",
     "/propostas",
     "/financeiro/comissao",
@@ -358,9 +359,11 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
     "/mural-chaves",
     "/perfil",
   ],
+  rh: ["/rh", "/perfil"],
   treinee: [
     "/dashboard",
     "/leads",
+    "/leads-frios",
     "/whatsapp",
     "/caca-lead",
     "/funil",
@@ -378,7 +381,6 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
     "/processos",
     "/contratos",
     "/vendas",
-    "/parcerias",
     "/propostas",
     "/financeiro/comissao",
     "/construtoras",
@@ -391,6 +393,7 @@ const ROLE_DEFAULT_ROUTES: Record<Role, readonly string[]> = {
 const GERENTE_BRONZE_ROUTES = [
   "/dashboard",
   "/leads",
+  "/leads-frios",
   "/caca-lead",
   "/funil",
   "/agenda",
@@ -411,6 +414,9 @@ const GERENTE_BRONZE_ROUTES = [
 
 function routesForRole(role: Role, plano?: string | null): readonly string[] {
   if (role === "gerente" && plano === "bronze") return GERENTE_BRONZE_ROUTES;
+  if (role === "corretor" && plano === "solo") {
+    return [...ROLE_DEFAULT_ROUTES.corretor, "/leads-perdidos", "/configuracoes"];
+  }
   return ROLE_DEFAULT_ROUTES[role];
 }
 
@@ -502,11 +508,27 @@ export function defaultsFromRole(
     "financeiro.receber.delete": finUser && Boolean(modules.financeiro),
     "financeiro.fluxo": finUser && Boolean(modules.financeiro),
     "financeiro.comissao": Boolean(modules.comissao),
+    "vendas.importar":
+      role === "admin" || role === "gerente" || role === "super_admin",
     "financeiro.export": role === "admin",
     "muralChaves.gerenciar":
       role === "admin" || role === "gerente" || role === "super_admin",
     "muralChaves.identificador": role === "admin" || role === "super_admin",
   };
+
+  for (const item of PERMISSION_MODULES) {
+    if (modules[item.key] !== true) continue;
+    const view = `${item.key}.view`;
+    const create = `${item.key}.create`;
+    const edit = `${item.key}.edit`;
+    const remove = `${item.key}.delete`;
+    if (actions[view] === undefined) actions[view] = true;
+    if (actions[create] === undefined) actions[create] = true;
+    if (actions[edit] === undefined) actions[edit] = true;
+    if (actions[remove] === undefined) {
+      actions[remove] = role === "admin" || role === "super_admin";
+    }
+  }
 
   return { modules, actions };
 }
@@ -521,14 +543,55 @@ export function mergePermissions(
   };
 }
 
+function grantActionsOfExtraModules(
+  role: Role,
+  stored: UserPermissions | null | undefined,
+  merged: UserPermissions,
+  plano?: string | null,
+) {
+  if (!stored?.modules) return;
+  const defaults = defaultsFromRole(role, plano);
+  for (const item of PERMISSION_MODULES) {
+    if (stored.modules[item.key] !== true) continue;
+    if (defaults.modules[item.key] === true) continue;
+    merged.modules[item.key] = true;
+    for (const action of PERMISSION_ACTIONS) {
+      const sameModule = action.module === item.key;
+      const comissao =
+        item.key === "comissao" && action.key === "financeiro.comissao";
+      const financeiro =
+        item.key === "financeiro" && action.module === "financeiro";
+      if (sameModule || comissao || financeiro) {
+        if (action.key === "vendas.importar") continue;
+        if (stored.actions?.[action.key] === false) continue;
+        merged.actions[action.key] = true;
+      }
+    }
+  }
+}
+
 export function effectivePermissions(
   role: Role,
   stored?: UserPermissions | null,
   plano?: string | null,
 ): UserPermissions {
   const merged = mergePermissions(defaultsFromRole(role, plano), stored);
-  if (role === "corretor") merged.modules.presenca = false;
+  if (role === "corretor" && stored?.modules?.presenca !== true) {
+    merged.modules.presenca = false;
+  }
+  grantActionsOfExtraModules(role, stored, merged, plano);
   return merged;
+}
+
+/** Planilha de vendas: permissão explícita, ou módulo Vendas ligado sem essa ação desligada. */
+export function canImportVendasPlanilha(
+  role: Role,
+  stored: UserPermissions | null | undefined,
+): boolean {
+  if (stored?.actions?.["vendas.importar"] === false) return false;
+  if (stored?.actions?.["vendas.importar"] === true) return true;
+  if (role === "admin" || role === "gerente" || role === "super_admin") return true;
+  return stored?.modules?.vendas === true && stored?.actions?.["vendas.create"] !== false;
 }
 
 export function canUserAction(
@@ -538,6 +601,27 @@ export function canUserAction(
   plano?: string | null,
 ): boolean {
   return effectivePermissions(role, stored, plano).actions[action] === true;
+}
+
+/** Igual ao backend: false explícito bloqueia; módulo salvo como ligado libera o verbo. */
+export function hasModuleVerb(
+  role: Role,
+  stored: UserPermissions | null | undefined,
+  moduleKey: string,
+  verb: "view" | "create" | "edit" | "delete",
+  plano?: string | null,
+): boolean {
+  if (moduleKey === "conexoes" && verb !== "view") return false;
+  const key = `${moduleKey}.${verb}`;
+  if (stored?.actions?.[key] === false) return false;
+  const effective = effectivePermissions(role, stored, plano);
+  if (effective.actions[key] === true) return true;
+  if (moduleKey === "documentacao" && stored?.modules?.documentacao === true) {
+    return true;
+  }
+  if (effective.actions[key] === false) return false;
+  if (verb === "view" && effective.modules[moduleKey] === true) return true;
+  return stored?.modules?.[moduleKey] === true;
 }
 
 export function hasUserModule(
@@ -571,6 +655,7 @@ export function actionForFinancePath(pathname: string): string | null {
     return "financeiro.receber.view";
   if (path.startsWith("/financeiro/fluxo-caixa")) return "financeiro.fluxo";
   if (path.startsWith("/financeiro/comissao")) return "financeiro.comissao";
+  if (path.startsWith("/financeiro/gestao-nf")) return "financeiro.access";
   if (path.startsWith("/financeiro")) return "financeiro.access";
   return null;
 }
