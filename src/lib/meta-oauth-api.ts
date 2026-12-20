@@ -41,7 +41,9 @@ export type MetaLeadForm = {
   id: string;
   name: string;
   status: string | null;
-  destino: "comercial" | "rh";
+  destino: "comercial" | "rh" | "equipe";
+  equipeId: string | null;
+  equipeNome: string | null;
 };
 
 export function fetchMetaLeadForms() {
@@ -52,6 +54,20 @@ export function saveMetaRhForms(
   forms: Array<{ formId: string; formName?: string }>,
 ) {
   return apiFetch<MetaLeadForm[]>("/integrations/meta/forms/rh", {
+    method: "PUT",
+    body: { forms },
+  });
+}
+
+export function saveMetaFormDestinos(
+  forms: Array<{
+    formId: string;
+    formName?: string;
+    destino: MetaLeadForm["destino"];
+    equipeId?: string;
+  }>,
+) {
+  return apiFetch<MetaLeadForm[]>("/integrations/meta/forms/destinos", {
     method: "PUT",
     body: { forms },
   });

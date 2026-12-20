@@ -18,13 +18,21 @@ import {
   fetchMetaLeadForms,
   fetchMetaOAuthStatus,
   metaOAuthConnectHref,
-  saveMetaRhForms,
+  saveMetaFormDestinos,
   type MetaLeadForm,
   type MetaOAuthAssets,
   type MetaOAuthStatus,
 } from "@/lib/meta-oauth-api";
+import { fetchEquipes, type Equipe } from "@/lib/equipes-api";
+import { isTenantOperationEnabled } from "@/lib/tenant-modules";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { CalendarDays, Loader2, RefreshCw, Share2, Unplug } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { getSession } from "@/lib/auth";
@@ -93,6 +101,9 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
   const [formsLoading, setFormsLoading] = useState(false);
   const [formsError, setFormsError] = useState("");
   const [savingFormId, setSavingFormId] = useState<string | null>(null);
+  const [equipes, setEquipes] = useState<Equipe[]>([]);
+  const [formBusca, setFormBusca] = useState("");
+  const rhAtivo = isTenantOperationEnabled(getSession()?.tenant?.modules, "rh");
 
   useEffect(() => {
     let cancelled = false;
@@ -145,10 +156,17 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
     }
     let cancelled = false;
     setFormsLoading(true);
-    void fetchMetaLeadForms()
-      .then((next) => {
+    void Promise.all([fetchMetaLeadForms(), fetchEquipes().catch(() => [])])
+      .then(([next, equipesAtivas]) => {
         if (!cancelled) {
-          setForms(next);
+          setForms(
+            next.map((form) => ({
+              ...form,
+              equipeId: form.equipeId ?? null,
+              equipeNome: form.equipeNome ?? null,
+            })),
+          );
+          setEquipes(equipesAtivas.filter((equipe) => equipe.status === "ativo"));
           setFormsError("");
         }
       })
@@ -170,19 +188,32 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
     };
   }, [status?.connected, status?.pageId]);
 
-  async function toggleRhForm(form: MetaLeadForm, rh: boolean) {
+  async function alterarDestino(form: MetaLeadForm, valor: string) {
+    const destino: MetaLeadForm["destino"] = valor.startsWith("equipe:")
+      ? "equipe"
+      : valor === "rh"
+        ? "rh"
+        : "comercial";
+    const equipeId = destino === "equipe" ? valor.slice("equipe:".length) : null;
+    const equipeNome =
+      equipes.find((equipe) => equipe.id === equipeId)?.name ?? null;
     const next = forms.map((item) =>
       item.id === form.id
-        ? { ...item, destino: rh ? ("rh" as const) : ("comercial" as const) }
+        ? { ...item, destino, equipeId, equipeNome }
         : item,
     );
     setForms(next);
     setSavingFormId(form.id);
     try {
-      const saved = await saveMetaRhForms(
-        next
-          .filter((item) => item.destino === "rh")
-          .map((item) => ({ formId: item.id, formName: item.name })),
+      const saved = await saveMetaFormDestinos(
+        next.map((item) => ({
+          formId: item.id,
+          formName: item.name,
+          destino: item.destino,
+          ...(item.destino === "equipe" && item.equipeId
+            ? { equipeId: item.equipeId }
+            : {}),
+        })),
       );
       setForms(saved);
     } catch (err) {
@@ -399,12 +430,14 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
                 Gerenciar conexão
               </Button>
             </div>
-            <div className="space-y-2 rounded-xl border p-3">
-              <p className="text-sm font-medium">Destino dos formulários</p>
-              <p className="text-sm text-muted-foreground">
-                Formulário comercial vira lead. Formulário de RH entra no
-                Recrutamento, sem passar pela fila de corretores.
-              </p>
+            <div className="space-y-3 rounded-xl border p-3">
+              <div>
+                <p className="text-sm font-medium">Destino dos formulários</p>
+                <p className="text-sm text-muted-foreground">
+                  Escolha se cada formulário de campanha entra no RH, no pool de
+                  uma equipe ou na fila de leads.
+                </p>
+              </div>
               {formsLoading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -417,32 +450,21 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
                   Nenhum formulário de cadastro encontrado nesta Página.
                 </p>
               ) : (
-                <ul className="space-y-2">
-                  {forms.map((form) => (
-                    <li
-                      key={form.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{form.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {form.destino === "rh" ? "Entra no RH" : "Entra em Leads"}
-                        </p>
-                      </div>
-                      <label className="flex items-center gap-2 text-sm">
-                        <span className="text-muted-foreground">RH</span>
-                        <Switch
-                          checked={form.destino === "rh"}
-                          disabled={savingFormId === form.id}
-                          onCheckedChange={(checked) =>
-                            void toggleRhForm(form, checked)
-                          }
-                          aria-label={`Enviar ${form.name} para o RH`}
-                        />
-                      </label>
-                    </li>
-                  ))}
-                </ul>
+                <div className="space-y-3">
+                  <Input
+                    value={formBusca}
+                    onChange={(event) => setFormBusca(event.target.value)}
+                    placeholder="Buscar formulário"
+                  />
+                  <MetaFormDestinoGrupos
+                    forms={forms}
+                    equipes={equipes}
+                    rhAtivo={rhAtivo}
+                    busca={formBusca}
+                    savingFormId={savingFormId}
+                    onDestino={(form, valor) => void alterarDestino(form, valor)}
+                  />
+                </div>
               )}
             </div>
             {manageOpen ? (
@@ -489,6 +511,143 @@ function MetaConexoesCard({ selectingMeta }: { selectingMeta: boolean }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function destinoValor(form: MetaLeadForm) {
+  if (form.destino === "rh") return "rh";
+  if (form.destino === "equipe" && form.equipeId) return `equipe:${form.equipeId}`;
+  return "comercial";
+}
+
+function MetaFormDestinoGrupos({
+  forms,
+  equipes,
+  rhAtivo,
+  busca,
+  savingFormId,
+  onDestino,
+}: {
+  forms: MetaLeadForm[];
+  equipes: Equipe[];
+  rhAtivo: boolean;
+  busca: string;
+  savingFormId: string | null;
+  onDestino: (form: MetaLeadForm, valor: string) => void;
+}) {
+  const termo = busca.trim().toLowerCase();
+  const visiveis = termo
+    ? forms.filter((form) => form.name.toLowerCase().includes(termo))
+    : forms;
+  const grupos = [
+    ...(rhAtivo
+      ? [
+          {
+            id: "rh",
+            titulo: "RH",
+            descricao: "Entram no Recrutamento, sem passar pela fila.",
+            forms: visiveis.filter((form) => form.destino === "rh"),
+          },
+        ]
+      : []),
+    ...equipes.map((equipe) => ({
+      id: equipe.id,
+      titulo: equipe.name,
+      descricao: "Entram no pool desta equipe.",
+      forms: visiveis.filter(
+        (form) => form.destino === "equipe" && form.equipeId === equipe.id,
+      ),
+    })),
+    ...visiveis
+      .filter(
+        (form) =>
+          form.destino === "equipe" &&
+          form.equipeId &&
+          !equipes.some((equipe) => equipe.id === form.equipeId),
+      )
+      .reduce<Array<{ id: string; titulo: string; descricao: string; forms: MetaLeadForm[] }>>(
+        (acc, form) => {
+          const id = form.equipeId as string;
+          const atual = acc.find((grupo) => grupo.id === id);
+          if (atual) atual.forms.push(form);
+          else {
+            acc.push({
+              id,
+              titulo: form.equipeNome || "Equipe",
+              descricao: "Entram no pool desta equipe.",
+              forms: [form],
+            });
+          }
+          return acc;
+        },
+        [],
+      ),
+    {
+      id: "comercial",
+      titulo: "Fila de leads",
+      descricao: "Seguem a distribuição atual de leads.",
+      forms: visiveis.filter((form) => form.destino === "comercial"),
+    },
+  ];
+
+  if (visiveis.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Nenhum formulário com esse nome.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {grupos.map((grupo) => (
+        <section key={grupo.id} className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium">{grupo.titulo}</p>
+              <p className="text-xs text-muted-foreground">{grupo.descricao}</p>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {grupo.forms.length}
+            </span>
+          </div>
+          {grupo.forms.length === 0 ? (
+            <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              Nenhum formulário neste destino.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {grupo.forms.map((form) => (
+                <li
+                  key={form.id}
+                  className="flex flex-col gap-2 rounded-lg border px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <p className="min-w-0 truncate text-sm font-medium">{form.name}</p>
+                  <Select
+                    value={destinoValor(form)}
+                    disabled={savingFormId === form.id}
+                    onValueChange={(valor) => onDestino(form, valor)}
+                  >
+                    <SelectTrigger className="h-8 w-full sm:w-52">
+                      <SelectValue placeholder="Destino" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="comercial">Fila de leads</SelectItem>
+                      {rhAtivo ? <SelectItem value="rh">RH</SelectItem> : null}
+                      {equipes.map((equipe) => (
+                        <SelectItem key={equipe.id} value={`equipe:${equipe.id}`}>
+                          {equipe.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+    </div>
   );
 }
 
