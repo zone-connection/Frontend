@@ -61,6 +61,29 @@ export const AGENDAMENTO_TIPO_LABEL: Record<AgendamentoTipo, string> = {
   retirada_chave: "Retirada de chave",
 };
 
+const PREFIXOS_TIPO = AGENDAMENTO_TIPOS.map(
+  (tipo) => AGENDAMENTO_TIPO_LABEL[tipo],
+);
+
+export function prefixoTituloTipo(tipo: AgendamentoTipo) {
+  return `${AGENDAMENTO_TIPO_LABEL[tipo].toLocaleUpperCase("pt-BR")}: `;
+}
+
+export function tituloSemPrefixoTipo(titulo: string) {
+  const texto = titulo.trim();
+  const padrao = new RegExp(
+    `^(${PREFIXOS_TIPO.map((label) =>
+      label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    ).join("|")})\\s*:\\s*`,
+    "i",
+  );
+  return texto.replace(padrao, "").trim();
+}
+
+export function tituloComPrefixoTipo(tipo: AgendamentoTipo, titulo: string) {
+  return `${prefixoTituloTipo(tipo)}${tituloSemPrefixoTipo(titulo)}`;
+}
+
 export const AGENDAMENTO_STATUS_LABEL: Record<AgendamentoStatus, string> = {
   agendado: "Agendado",
   concluido: "Concluído",

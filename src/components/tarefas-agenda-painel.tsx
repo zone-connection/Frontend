@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { toast } from "sonner";
 import {
   AgendaBoard,
   formatRangeLabel,
@@ -18,14 +17,8 @@ import {
   AgendaLuxTypeChips,
   AgendaLuxUpcoming,
 } from "@/components/agenda-lux";
+import { AgendaCompromissoDialog } from "@/components/agenda-compromisso-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -33,7 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiError } from "@/lib/api";
 import {
   AGENDAMENTO_STATUS_LABEL,
   fetchAgendaKpis,
@@ -42,7 +34,6 @@ import {
   aprovarAgendamento,
   recusarAgendamento,
   getAgendamentoVisual,
-  updateAgendamento,
   type AgendaKpis,
   type Agendamento,
   type AgendamentoStatus,
@@ -182,9 +173,7 @@ export function TarefasAgendaPainel({
   const [corretores, setCorretores] = useState<{ id: string; name: string }[]>([]);
   const [empreendimentos, setEmpreendimentos] = useState<{ id: string; nome: string }[]>([]);
   const [solicitacoes, setSolicitacoes] = useState<Agendamento[]>([]);
-  const [editando, setEditando] = useState<Agendamento | null>(null);
-  const [titulo, setTitulo] = useState("");
-  const [local, setLocal] = useState("");
+  const [aberto, setAberto] = useState<Agendamento | null>(null);
 
   const carregar = useCallback(async () => {
     const range = getVisibleRange(visao, anchor);
@@ -281,16 +270,6 @@ export function TarefasAgendaPainel({
       return;
     }
     selecionarDia(day);
-  }
-
-  async function mudarStatus(item: Agendamento, statusNovo: "concluido" | "cancelado") {
-    try {
-      await updateAgendamento(item.id, { status: statusNovo });
-      setEditando(null);
-      await carregar();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Não foi possível atualizar.");
-    }
   }
 
   return (
@@ -424,11 +403,7 @@ export function TarefasAgendaPainel({
             loading={loading}
             onSelectDay={selecionarDia}
             onCreateAt={criarNoHorario}
-            onEdit={(item) => {
-              setEditando(item);
-              setTitulo(item.titulo);
-              setLocal(item.local ?? "");
-            }}
+            onEdit={setAberto}
           />
         </div>
         <aside className="space-y-3">
@@ -445,11 +420,7 @@ export function TarefasAgendaPainel({
           />
           <AgendaLuxUpcoming
             items={visiveis}
-            onOpen={(item) => {
-              setEditando(item);
-              setTitulo(item.titulo);
-              setLocal(item.local ?? "");
-            }}
+            onOpen={setAberto}
           />
           <AgendaLuxQuickActions
             onCreate={() => onCreateAt?.(anchor)}
@@ -458,50 +429,12 @@ export function TarefasAgendaPainel({
         </aside>
       </div>
 
-      <Dialog open={editando != null} onOpenChange={(aberto) => { if (!aberto) setEditando(null); }}>
-        <DialogContent className="max-w-md gap-0 overflow-hidden p-0 sm:rounded-xl">
-          {editando ? (
-            <>
-              <div className="border-b border-[#E6EDF2] px-5 pb-4 pt-5 pr-12">
-                <DialogHeader className="space-y-1 text-left">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#05749E]">
-                    Compromisso
-                  </p>
-                  <DialogTitle className="text-lg font-semibold tracking-tight text-[#0B3148] dark:text-[#f8fafc]">
-                    {editando.titulo}
-                  </DialogTitle>
-                </DialogHeader>
-              </div>
-              <div className="space-y-3 px-5 py-4">
-                <Input value={titulo} onChange={(e) => setTitulo(e.target.value)} />
-                <Input value={local} placeholder="Local" onChange={(e) => setLocal(e.target.value)} />
-              </div>
-              <div className="flex flex-wrap justify-end gap-2 border-t border-[#E6EDF2] px-5 py-3">
-                <Button type="button" variant="outline" onClick={() => void mudarStatus(editando, "cancelado")}>
-                  Cancelar
-                </Button>
-                <Button type="button" variant="outline" onClick={() => void mudarStatus(editando, "concluido")}>
-                  Concluir
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    void updateAgendamento(editando.id, {
-                      titulo: titulo.trim(),
-                      local: local.trim() || null,
-                    }).then(() => {
-                      setEditando(null);
-                      return carregar();
-                    });
-                  }}
-                >
-                  Salvar
-                </Button>
-              </div>
-            </>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <AgendaCompromissoDialog
+        item={aberto}
+        somenteLeitura={somenteRh}
+        onClose={() => setAberto(null)}
+        onChanged={carregar}
+      />
     </AgendaLuxShell>
   );
 }
