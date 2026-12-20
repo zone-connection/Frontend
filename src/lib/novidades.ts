@@ -1,6 +1,6 @@
 /**
- * Aviso em andamento. Vira a matéria de /novidades, o selo Novo no menu
- * e o diálogo exibido ao entrar no CRM.
+ * Histórico de novidades. O diálogo de anúncio, o selo Novo e a reabertura
+ * ao entrar no CRM ficam desligados.
  */
 
 export type Novidade = {
@@ -925,20 +925,14 @@ export function anuncioNovidadeAtual(
   _financeiroLiberado = false,
   _rhLiberado = true,
 ): Novidade | null {
-  return NOVIDADES.find((item) => item.id === ANUNCIO_ATUAL_ID) ?? null;
+  return null;
 }
 
 export function novidadeAnuncioPendente(
-  financeiroLiberado = false,
-  rhLiberado = true,
+  _financeiroLiberado = false,
+  _rhLiberado = true,
 ): boolean {
-  const item = anuncioNovidadeAtual(financeiroLiberado, rhLiberado);
-  if (!item || typeof window === "undefined") return false;
-  try {
-    return sessionStorage.getItem(ANUNCIO_STORAGE_KEY) !== item.id;
-  } catch {
-    return true;
-  }
+  return false;
 }
 
 export function marcarNovidadeAnuncioVista(): void {
@@ -950,40 +944,24 @@ export function marcarNovidadeAnuncioVista(): void {
   }
 }
 
-/** Próxima entrada no CRM volta a exibir o aviso. */
+/** Anúncios de entrada estão desligados. */
 export function reiniciarNovidadeAnuncio(): void {
-  if (typeof window === "undefined") return;
-  try {
-    sessionStorage.removeItem(ANUNCIO_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
+  return;
 }
 
-export function isNavPathNovo(to: string): boolean {
-  const item = NOVIDADES.find((n) => n.id === ANUNCIO_ATUAL_ID);
-  if (!item) return false;
-  return item.navPaths.some((route) => to === route || to.startsWith(`${route}/`));
+export function isNavPathNovo(_to: string): boolean {
+  return false;
 }
 
 export function isPageNovo(
-  pathname: string,
-  search?: Record<string, unknown> | null,
+  _pathname: string,
+  _search?: Record<string, unknown> | null,
 ): boolean {
-  const path = pathname.split("?")[0].replace(/\/$/, "") || "/";
-  const item = typeof search?.item === "string" ? search.item : undefined;
-  return NOVIDADES.some((n) => {
-    if (n.configItems?.length) {
-      if (path === "/configuracoes" || path.startsWith("/configuracoes/")) {
-        return item ? n.configItems.includes(item) : false;
-      }
-    }
-    return n.pagePaths.some((route) => path === route || path.startsWith(`${route}/`));
-  });
+  return false;
 }
 
-export function isConfigItemNovo(id: string): boolean {
-  return NOVIDADES.some((n) => n.configItems?.includes(id));
+export function isConfigItemNovo(_id: string): boolean {
+  return false;
 }
 
 export function formatNovidadeDate(iso: string): string {
