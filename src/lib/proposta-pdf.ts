@@ -5,7 +5,6 @@ import { phoneDigits, formatPhone } from "@/lib/phone";
 import { formatCep, formatCpfCnpj, formatRg } from "@/lib/utils";
 import {
   formatPropostaDate,
-  PROPOSTA_COMPOSICAO_LABEL,
   PROPOSTA_LISTA_KEYS,
   PROPOSTA_SIMPLES_KEYS,
   propostaComposicaoTotal,
@@ -15,6 +14,12 @@ import {
   type PropostaListaKey,
   type PropostaSimplesKey,
 } from "@/lib/propostas-api";
+import {
+  carregarPropostaValoresOrdem,
+  indiceOrdemValor,
+  labelValorProposta,
+  type PropostaValorChave,
+} from "@/lib/proposta-valores-ordem";
 
 type Rgb = [number, number, number];
 
@@ -63,19 +68,9 @@ type CompositionLine = {
   label: string;
   detail?: string;
   value: number;
+  chave?: string;
 };
 
-const COMPOSITION_ORDER = [
-  "SINAL",
-  "PRÉ-CHAVES",
-  "PÓS-CHAVES",
-  "INTERCALADAS",
-  "FGTS",
-  "MORA BEM",
-  "MCMV",
-  "FINANCIAMENTO",
-  "PARCELA CAIXA (INFORMATIVO)",
-] as const;
 
 type LoadedLogo = {
   dataUrl: string;
@@ -283,8 +278,9 @@ function compositionLines(p: Proposta): CompositionLine[] {
       for (const value of p.sinais) {
         if (value <= 0) continue;
         lines.push({
-          label: PROPOSTA_COMPOSICAO_LABEL.entrada.toUpperCase(),
+          label: labelValorProposta("entrada").toUpperCase(),
           value,
+          chave: "entrada",
         });
       }
       continue;
@@ -292,15 +288,19 @@ function compositionLines(p: Proposta): CompositionLine[] {
     const value = p[key as PropostaSimplesKey];
     if (value == null) continue;
     lines.push({
-      label: PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase(),
+      label: labelValorProposta(key as PropostaValorChave).toUpperCase(),
       value,
+      chave: key,
     });
   }
 
   for (const key of PROPOSTA_LISTA_KEYS) {
     const values = p[key as PropostaListaKey] ?? [];
     if (!values.length) continue;
-    const label = PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase();
+    const label = labelValorProposta(
+      key as PropostaValorChave,
+      p.intercaladasTipo,
+    ).toUpperCase();
     if (key === "intercaladas" || key === "preChaves" || key === "posChaves") {
       const grupos = new Map<number, number>();
       for (const value of values) {
@@ -312,6 +312,7 @@ function compositionLines(p: Proposta): CompositionLine[] {
           label,
           detail: `${qtd} × ${brl(unit)}`,
           value: qtd * unit,
+          chave: key,
         });
       }
       continue;
@@ -327,13 +328,12 @@ function compositionLines(p: Proposta): CompositionLine[] {
       label,
       detail,
       value: subtotal,
+      chave: key,
     });
   }
 
   return lines.sort(
-    (a, b) =>
-      COMPOSITION_ORDER.indexOf(a.label as (typeof COMPOSITION_ORDER)[number]) -
-      COMPOSITION_ORDER.indexOf(b.label as (typeof COMPOSITION_ORDER)[number]),
+    (a, b) => indiceOrdemValor(a.chave ?? "") - indiceOrdemValor(b.chave ?? ""),
   );
 }
 
@@ -1429,6 +1429,7 @@ async function buildPropostaPdfClienteResumido(
   p: Proposta,
   brand?: PropostaPdfBrand,
 ) {
+  await carregarPropostaValoresOrdem();
   const { buildPropostaPdfVisual } = await import("@/lib/proposta-pdf-visual");
   return buildPropostaPdfVisual(p, brand);
 }
@@ -1447,6 +1448,7 @@ export async function downloadPropostaPdfCorretor(
   brand?: PropostaPdfBrand,
 ) {
   const filename = `proposta-corretor-${safeFilename(p.codigo)}.pdf`;
+  await carregarPropostaValoresOrdem();
   const pdf = await buildPropostaPdfFormulario(
     await propostaComCadastroLead(p),
     brand,

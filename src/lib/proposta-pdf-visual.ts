@@ -2,7 +2,6 @@ import { jsPDF } from "jspdf";
 import { brl } from "@/lib/crm-types";
 import {
   formatPropostaDate,
-  PROPOSTA_COMPOSICAO_LABEL,
   PROPOSTA_LISTA_KEYS,
   PROPOSTA_SIMPLES_KEYS,
   PROPOSTA_EVOLUCAO_OBSERVACAO,
@@ -15,6 +14,11 @@ import {
   type PropostaListaKey,
   type PropostaSimplesKey,
 } from "@/lib/propostas-api";
+import {
+  indiceOrdemValor,
+  labelValorProposta,
+  type PropostaValorChave,
+} from "@/lib/proposta-valores-ordem";
 import type { TenantBranding } from "@/lib/auth";
 import { parseHexRgb, sampleLogoPalette } from "@/lib/brand-hue";
 
@@ -157,17 +161,6 @@ function asRgb(hex: string, fallback: Rgb): Rgb {
   return parseHexRgb(hex) ?? fallback;
 }
 
-const ORDER = [
-  "SINAL",
-  "PRÉ-CHAVES",
-  "PÓS-CHAVES",
-  "INTERCALADAS",
-  "FGTS",
-  "MORA BEM",
-  "MCMV",
-  "FINANCIAMENTO",
-  "PARCELA CAIXA (INFORMATIVO)",
-] as const;
 
 function splitAgencyName(name: string) {
   const trimmed = name.trim() || "Imobiliária";
@@ -193,6 +186,7 @@ type PayRow = {
   valor: string;
   subtotal: string;
   data?: string;
+  chave?: string;
 };
 
 function dataBr(raw?: string | null): string {
@@ -213,9 +207,10 @@ function paymentRows(p: Proposta): PayRow[] {
           qtd: "1",
           descricao: nome
             ? nome.toUpperCase()
-            : PROPOSTA_COMPOSICAO_LABEL.entrada.toUpperCase(),
+            : labelValorProposta("entrada").toUpperCase(),
           valor: brl(value),
           subtotal: brl(value),
+          chave: "entrada",
           ...(data ? { data } : {}),
         });
       });
@@ -225,15 +220,19 @@ function paymentRows(p: Proposta): PayRow[] {
     if (value == null) continue;
     rows.push({
       qtd: "1",
-      descricao: PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase(),
+      descricao: labelValorProposta(key as PropostaValorChave).toUpperCase(),
       valor: brl(value),
       subtotal: brl(value),
+      chave: key,
     });
   }
   for (const key of PROPOSTA_LISTA_KEYS) {
     const values = p[key as PropostaListaKey] ?? [];
     if (!values.length) continue;
-    const descricao = PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase();
+    const descricao = labelValorProposta(
+      key as PropostaValorChave,
+      p.intercaladasTipo,
+    ).toUpperCase();
     if (key === "intercaladas" || key === "preChaves" || key === "posChaves") {
       const datas =
         key === "preChaves"
@@ -260,6 +259,7 @@ function paymentRows(p: Proposta): PayRow[] {
           descricao,
           valor: brl(grupo.valor),
           subtotal: brl(grupo.qtd * grupo.valor),
+          chave: key,
           ...(grupo.data ? { data: grupo.data } : {}),
         });
       }
@@ -272,13 +272,12 @@ function paymentRows(p: Proposta): PayRow[] {
       descricao,
       valor: equal ? brl(values[0] ?? 0) : "valores variados",
       subtotal: brl(subtotal),
+      chave: key,
     });
   }
-  return rows.sort((a, b) => {
-    const ia = ORDER.indexOf(a.descricao as (typeof ORDER)[number]);
-    const ib = ORDER.indexOf(b.descricao as (typeof ORDER)[number]);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-  });
+  return rows.sort(
+    (a, b) => indiceOrdemValor(a.chave ?? "") - indiceOrdemValor(b.chave ?? ""),
+  );
 }
 
 export async function buildPropostaPdfVisual(

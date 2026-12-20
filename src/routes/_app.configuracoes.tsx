@@ -70,6 +70,7 @@ import { ConfigConexoesPanel } from "@/components/config-conexoes-panel";
 import { ConfigHideClientesMenuCard } from "@/components/config-hide-clientes-menu-card";
 import { ConfigMenuVisibilidadePanel } from "@/components/config-menu-visibilidade-panel";
 import { ConfigUsuarioExtraPanel } from "@/components/config-usuario-extra-panel";
+import { ConfigPropostaOrdemPanel } from "@/components/config-proposta-ordem-panel";
 import { ConfigSettingsLayout } from "@/components/config-settings-layout";
 import { CorPicker } from "@/components/cor-picker";
 import { CONSTRUTORA_CORES_PRESET } from "@/lib/construtoras-api";
@@ -648,6 +649,9 @@ function Config() {
         {selection.item === "automacoes" ? <ConfigAutomacoesPanel /> : null}
 
         {selection.item === "modulos" ? <ConfigModulosOperacaoPanel /> : null}
+        {selection.item === "propostas" && isAdmin ? (
+          <ConfigPropostaOrdemPanel />
+        ) : null}
         {selection.item === "usuario-extra" ? (
           <ConfigUsuarioExtraPanel />
         ) : null}

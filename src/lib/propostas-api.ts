@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { STATUS_CHIP_CLASS } from "@/lib/catalog-colors";
 
 export type PropostaStatus =
@@ -87,6 +87,8 @@ export type Proposta = {
   preChaves: number[];
   posChaves: number[];
   intercaladas: number[];
+  /** semestrais | trimestrais | anuais. Vazio mantém Intercaladas. */
+  intercaladasTipo?: string | null;
   fgts: number | null;
   moraBem: number | null;
   mcmv: number | null;
@@ -237,7 +239,7 @@ export const PROPOSTA_COMPOSICAO_LABEL: Record<
   posChaves: "Pós-chaves",
   intercaladas: "Intercaladas",
   fgts: "FGTS",
-  moraBem: "Mora Bem",
+  moraBem: "Morar Bem",
   mcmv: "MCMV",
   parcelaCaixa: "Parcela Caixa (informativo)",
   financiamento: "Financiamento",
@@ -369,6 +371,7 @@ export type CreatePropostaInput = {
   preChaves?: number[];
   posChaves?: number[];
   intercaladas?: number[];
+  intercaladasTipo?: string | null;
   fgts?: number | null;
   moraBem?: number | null;
   mcmv?: number | null;
@@ -405,6 +408,76 @@ export async function fetchEnderecoPorCep(cep: string): Promise<EnderecoCep> {
   return apiFetch<EnderecoCep>(`/propostas/cep/${digits}`);
 }
 
+const PROPOSTA_EXTRA_KEY = "crm-proposta-valores-extra";
+
+type PropostaExtraLocal = {
+  intercaladasTipo?: string;
+};
+
+function isLocalhost() {
+  if (typeof window === "undefined") return false;
+  return (
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1"
+  );
+}
+
+function lerExtrasLocais(): Record<string, PropostaExtraLocal> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(PROPOSTA_EXTRA_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, PropostaExtraLocal>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function gravarExtraLocal(id: string, extra: PropostaExtraLocal) {
+  if (typeof window === "undefined") return;
+  const atuais = lerExtrasLocais();
+  atuais[id] = extra;
+  window.sessionStorage.setItem(PROPOSTA_EXTRA_KEY, JSON.stringify(atuais));
+}
+
+function aplicarExtraLocal(proposta: Proposta): Proposta {
+  const extra = lerExtrasLocais()[proposta.id];
+  if (!extra) {
+    return {
+      ...proposta,
+      intercaladasTipo: proposta.intercaladasTipo ?? "",
+    };
+  }
+  return {
+    ...proposta,
+    intercaladasTipo: proposta.intercaladasTipo || extra.intercaladasTipo || "",
+  };
+}
+
+function campoNovoRejeitado(err: unknown) {
+  return (
+    isLocalhost() &&
+    err instanceof ApiError &&
+    /should not exist|intercaladasTipo/i.test(err.message)
+  );
+}
+
+function semCamposNovos<T extends CreatePropostaInput | UpdatePropostaInput>(
+  input: T,
+): T {
+  const { intercaladasTipo: _tipo, ...rest } = input;
+  return rest as T;
+}
+
+function extraDoInput(
+  input: CreatePropostaInput | UpdatePropostaInput,
+): PropostaExtraLocal {
+  return {
+    intercaladasTipo: input.intercaladasTipo ?? "",
+  };
+}
+
 export async function fetchPropostas(params?: {
   corretorId?: string;
   status?: PropostaStatus;
@@ -415,27 +488,59 @@ export async function fetchPropostas(params?: {
   if (params?.status) qs.set("status", params.status);
   if (params?.sort) qs.set("sort", params.sort);
   const query = qs.toString();
-  return apiFetch<Proposta[]>(`/propostas${query ? `?${query}` : ""}`);
+  const propostas = await apiFetch<Proposta[]>(
+    `/propostas${query ? `?${query}` : ""}`,
+  );
+  return propostas.map(aplicarExtraLocal);
 }
 
 export async function fetchProposta(id: string): Promise<Proposta> {
-  return apiFetch<Proposta>(`/propostas/${id}`);
+  return aplicarExtraLocal(await apiFetch<Proposta>(`/propostas/${id}`));
 }
 
 export async function createProposta(
   input: CreatePropostaInput,
 ): Promise<Proposta> {
-  return apiFetch<Proposta>("/propostas", { method: "POST", body: input });
+  try {
+    return aplicarExtraLocal(
+      await apiFetch<Proposta>("/propostas", { method: "POST", body: input }),
+    );
+  } catch (err) {
+    if (!campoNovoRejeitado(err)) throw err;
+    const criada = await apiFetch<Proposta>("/propostas", {
+      method: "POST",
+      body: semCamposNovos(input),
+    });
+    gravarExtraLocal(criada.id, extraDoInput(input));
+    return aplicarExtraLocal(criada);
+  }
 }
 
 export async function updateProposta(
   id: string,
   input: UpdatePropostaInput,
 ): Promise<Proposta> {
-  return apiFetch<Proposta>(`/propostas/${id}`, {
-    method: "PATCH",
-    body: input,
-  });
+  try {
+    return aplicarExtraLocal(
+      await apiFetch<Proposta>(`/propostas/${id}`, {
+        method: "PATCH",
+        body: input,
+      }),
+    );
+  } catch (err) {
+    if (!campoNovoRejeitado(err)) throw err;
+    const atualizada = await apiFetch<Proposta>(`/propostas/${id}`, {
+      method: "PATCH",
+      body: semCamposNovos(input),
+    });
+    if (input.intercaladasTipo !== undefined) {
+      gravarExtraLocal(id, {
+        ...lerExtrasLocais()[id],
+        ...extraDoInput(input),
+      });
+    }
+    return aplicarExtraLocal(atualizada);
+  }
 }
 
 export async function deleteProposta(id: string): Promise<void> {

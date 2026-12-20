@@ -39,6 +39,7 @@ export type PropostaPublicaRecibo = {
   preChaves: number[];
   posChaves: number[];
   intercaladas: number[];
+  intercaladasTipo?: string | null;
   fgts: number | null;
   moraBem: number | null;
   mcmv: number | null;
@@ -82,6 +83,7 @@ export type PropostaPublicaEnvio = {
   preChaves?: number[];
   posChaves?: number[];
   intercaladas?: number[];
+  intercaladasTipo?: string | null;
   fgts?: number | null;
   moraBem?: number | null;
   mcmv?: number | null;

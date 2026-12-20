@@ -11,6 +11,7 @@ import {
   propostaTemDespesas,
   type PropostaDespesas,
 } from "@/lib/propostas-api";
+import { indiceOrdemValor } from "@/lib/proposta-valores-ordem";
 
 export type RelatorioLinha = {
   qtd: string;
@@ -18,25 +19,12 @@ export type RelatorioLinha = {
   valor: string;
   subtotal: string;
   data?: string;
+  chave?: string;
 };
-
-const ORDEM = [
-  "SINAL",
-  "PRÉ-CHAVES",
-  "PÓS-CHAVES",
-  "INTERCALADAS",
-  "FGTS",
-  "MORA BEM",
-  "MCMV",
-  "FINANCIAMENTO",
-  "PARCELA CAIXA (INFORMATIVO)",
-];
 
 export function ordenarLinhasRelatorio(linhas: RelatorioLinha[]) {
   return [...linhas].sort((a, b) => {
-    const ia = ORDEM.indexOf(a.descricao);
-    const ib = ORDEM.indexOf(b.descricao);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    return indiceOrdemValor(a.chave ?? "") - indiceOrdemValor(b.chave ?? "");
   });
 }
 

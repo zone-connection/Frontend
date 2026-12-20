@@ -80,6 +80,7 @@ export function PublicoPropostaView({ item }: { item: PropostaPublicaResumo }) {
     preChaves: "",
     posChaves: "",
     intercaladas: "",
+    intercaladasTipo: "",
     fgts: "",
     moraBem: "",
     mcmv: "",
@@ -159,6 +160,7 @@ export function PublicoPropostaView({ item }: { item: PropostaPublicaResumo }) {
         preChaves: toIntList(form.preChaves),
         posChaves: toIntList(form.posChaves),
         intercaladas: toIntList(form.intercaladas),
+        intercaladasTipo: form.intercaladasTipo || null,
         fgts: form.fgts ? toInt(form.fgts) : null,
         moraBem: form.moraBem ? toInt(form.moraBem) : null,
         mcmv: form.mcmv ? toInt(form.mcmv) : null,
@@ -534,6 +536,18 @@ export function PublicoPropostaView({ item }: { item: PropostaPublicaResumo }) {
               value={form.intercaladas}
               onChange={(e) => set("intercaladas", e.target.value)}
             />
+          </Field>
+          <Field label="Nome das intercaladas">
+            <select
+              className={campo}
+              value={form.intercaladasTipo}
+              onChange={(e) => set("intercaladasTipo", e.target.value)}
+            >
+              <option value="">Intercaladas</option>
+              <option value="semestrais">Semestrais</option>
+              <option value="trimestrais">Trimestrais</option>
+              <option value="anuais">Anuais</option>
+            </select>
           </Field>
           <Field label="Observação">
             <Textarea
