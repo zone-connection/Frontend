@@ -426,7 +426,7 @@ export interface Agendamento {
   updatedAt: string;
   /** Evento virtual (aniversário de corretor) — somente leitura. */
   isAniversario?: boolean;
-  /** Evento pessoal do Google Agenda — só o dono vê, somente leitura. */
+  /** Evento pessoal do Google Agenda — só o dono vê. */
   isGooglePessoal?: boolean;
   autor: { id: string; name: string; role: Role };
   atribuidoPara: { id: string; name: string; role: Role } | null;
