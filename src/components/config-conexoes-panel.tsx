@@ -710,8 +710,9 @@ function GoogleConexoesCard() {
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          Compromissos criados ou alterados no CRM são enviados para o seu
-          Google Agenda. O Google não altera a agenda do CRM.
+          Compromissos do CRM vão para o seu Google Agenda. Os eventos que
+          você criou só no Google aparecem na sua agenda do sistema. Gerente
+          e admin veem os compromissos do CRM, e não a sua agenda pessoal.
         </p>
 
         {loading ? (

@@ -105,7 +105,7 @@ function compromissoRh(item: AgendaItem): Agendamento {
 
 function kpisDoPeriodo(atual: Agendamento[], anterior: Agendamento[]): AgendaKpis {
   const contar = (lista: Agendamento[]) => {
-    const ativos = lista.filter((item) => item.status !== "cancelado" && getAgendamentoVisual(item) !== "aniversario");
+    const ativos = lista.filter((item) => item.status !== "cancelado" && getAgendamentoVisual(item) !== "aniversario" && getAgendamentoVisual(item) !== "google");
     return {
       compromissos: ativos.length,
       atendimentos: ativos.filter((item) => item.tipo === "ligacao").length,
@@ -191,7 +191,7 @@ export function TarefasAgendaPainel({
         return;
       }
       const tipoApi =
-        tipo !== "__all__" && tipo !== "aniversario" && tipo !== "visita"
+        tipo !== "__all__" && tipo !== "aniversario" && tipo !== "visita" && tipo !== "google"
           ? (tipo as AgendamentoTipo)
           : undefined;
       const [data, sols, kpiData] = await Promise.all([

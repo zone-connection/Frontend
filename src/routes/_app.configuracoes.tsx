@@ -523,7 +523,7 @@ function Config() {
     if (search.google) {
       if (search.google === "connected") {
         toast.success(
-          "Google Agenda conectada. Novos compromissos vão para o Calendar.",
+          "Google Agenda conectada. Seus eventos pessoais aparecem só para você.",
         );
       } else if (search.google === "denied") {
         toast.error("Conexão com o Google cancelada.");

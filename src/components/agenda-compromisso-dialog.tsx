@@ -26,12 +26,18 @@ import {
   getAgendamentoVinculoLabel,
   imovelAgendaResumo,
   isAgendamentoAniversario,
+  googlePessoalEventId,
+  isAgendamentoGooglePessoal,
   tituloComPrefixoTipo,
   tituloSemPrefixoTipo,
   updateAgendamento,
   type Agendamento,
   type AgendamentoTipo,
 } from "@/lib/agenda-api";
+import {
+  deleteGooglePessoalEvent,
+  updateGooglePessoalEvent,
+} from "@/lib/google-calendar-api";
 import { getSession } from "@/lib/auth";
 import { isCorretorLike } from "@/lib/permissions";
 
@@ -93,7 +99,9 @@ function formDoItem(item: Agendamento): EditForm {
     : horaLocal(new Date(new Date(item.startsAt).getTime() + 60 * 60 * 1000).toISOString());
   return {
     tipo: item.tipo,
-    titulo: tituloComPrefixoTipo(item.tipo, item.titulo),
+    titulo: isAgendamentoGooglePessoal(item)
+      ? item.titulo
+      : tituloComPrefixoTipo(item.tipo, item.titulo),
     data: dataLocal(item.startsAt),
     horaInicio: horaLocal(item.startsAt),
     horaFim: fim,
@@ -117,7 +125,9 @@ export function podeEditarCompromisso(
   item: Agendamento,
   somenteLeitura = false,
 ) {
-  if (somenteLeitura || eventoVirtual(item)) return false;
+  if (somenteLeitura) return false;
+  if (isAgendamentoGooglePessoal(item)) return true;
+  if (eventoVirtual(item)) return false;
   const session = getSession();
   if (!session) return false;
   if (
@@ -191,10 +201,38 @@ export function AgendaCompromissoDialog({
     }
   }
 
+  async function excluirGoogle() {
+    if (!item) return;
+    const eventId = googlePessoalEventId(item.id);
+    if (!eventId) return;
+    setSalvando(true);
+    try {
+      await deleteGooglePessoalEvent(eventId);
+      toast.success("Evento excluído do Google Agenda.");
+      await onChanged();
+      onClose();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível excluir o evento.",
+      );
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   async function salvar() {
     if (!item || !form) return;
-    const titulo = tituloComPrefixoTipo(form.tipo, form.titulo);
-    if (tituloSemPrefixoTipo(titulo).length < 2) {
+    const googlePessoal = isAgendamentoGooglePessoal(item);
+    const titulo = googlePessoal
+      ? form.titulo.trim()
+      : tituloComPrefixoTipo(form.tipo, form.titulo);
+    if (
+      googlePessoal
+        ? titulo.length < 1
+        : tituloSemPrefixoTipo(titulo).length < 2
+    ) {
       toast.error("Informe um título.");
       return;
     }
@@ -204,16 +242,30 @@ export function AgendaCompromissoDialog({
     }
     setSalvando(true);
     try {
-      await updateAgendamento(item.id, {
-        tipo: form.tipo,
-        titulo,
-        startsAt: isoLocal(form.data, form.horaInicio),
-        endsAt: form.horaFim ? isoLocal(form.data, form.horaFim) : null,
-        local: form.local.trim() || null,
-        observacoes: form.observacoes.trim() || null,
-        toleranciaAtiva: form.tipo === "visita" ? form.toleranciaAtiva : false,
-      });
-      toast.success("Compromisso atualizado.");
+      if (googlePessoal) {
+        const eventId = googlePessoalEventId(item.id);
+        if (!eventId) throw new Error("Evento do Google Agenda inválido.");
+        await updateGooglePessoalEvent(eventId, {
+          titulo,
+          startsAt: isoLocal(form.data, form.horaInicio),
+          endsAt: form.horaFim ? isoLocal(form.data, form.horaFim) : null,
+          local: form.local.trim() || null,
+          observacoes: form.observacoes.trim() || null,
+        });
+      } else {
+        await updateAgendamento(item.id, {
+          tipo: form.tipo,
+          titulo,
+          startsAt: isoLocal(form.data, form.horaInicio),
+          endsAt: form.horaFim ? isoLocal(form.data, form.horaFim) : null,
+          local: form.local.trim() || null,
+          observacoes: form.observacoes.trim() || null,
+          toleranciaAtiva: form.tipo === "visita" ? form.toleranciaAtiva : false,
+        });
+      }
+      toast.success(
+        googlePessoal ? "Evento atualizado no Google Agenda." : "Compromisso atualizado.",
+      );
       await onChanged();
       onClose();
     } catch (err) {
@@ -240,7 +292,13 @@ export function AgendaCompromissoDialog({
             <div className="border-b border-[#E6EDF2] px-5 pb-4 pt-5 pr-12">
               <DialogHeader className="space-y-1 text-left">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#05749E]">
-                  {editando ? "Editar compromisso" : "Compromisso"}
+                  {editando
+                    ? isAgendamentoGooglePessoal(item)
+                      ? "Editar evento"
+                      : "Editar compromisso"
+                    : isAgendamentoGooglePessoal(item)
+                      ? "Google Agenda"
+                      : "Compromisso"}
                 </p>
                 <DialogTitle className="text-lg font-semibold tracking-tight text-[#0B3148] dark:text-[#f8fafc]">
                   {item.titulo}
@@ -248,7 +306,9 @@ export function AgendaCompromissoDialog({
               </DialogHeader>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Badge variant="secondary">
-                  {AGENDAMENTO_TIPO_LABEL[item.tipo]}
+                  {isAgendamentoGooglePessoal(item)
+                    ? "Google Agenda"
+                    : AGENDAMENTO_TIPO_LABEL[item.tipo]}
                 </Badge>
                 <Badge variant="outline">
                   {AGENDAMENTO_STATUS_LABEL[item.status]}
@@ -259,24 +319,26 @@ export function AgendaCompromissoDialog({
             <div className="max-h-[min(60vh,520px)] space-y-4 overflow-y-auto px-5 py-4">
               {editando ? (
                 <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label>Tipo</Label>
-                    <AgendamentoTipoPicker
-                      appearance="soft"
-                      value={form.tipo}
-                      options={AGENDAMENTO_TIPOS.filter(
-                        (tipo) =>
-                          tipo !== "retirada_chave" || item.tipo === "retirada_chave",
-                      )}
-                      onChange={(tipo) =>
-                        setForm({
-                          ...form,
-                          tipo,
-                          titulo: tituloComPrefixoTipo(tipo, form.titulo),
-                        })
-                      }
-                    />
-                  </div>
+                  {isAgendamentoGooglePessoal(item) ? null : (
+                    <div className="space-y-2">
+                      <Label>Tipo</Label>
+                      <AgendamentoTipoPicker
+                        appearance="soft"
+                        value={form.tipo}
+                        options={AGENDAMENTO_TIPOS.filter(
+                          (tipo) =>
+                            tipo !== "retirada_chave" || item.tipo === "retirada_chave",
+                        )}
+                        onChange={(tipo) =>
+                          setForm({
+                            ...form,
+                            tipo,
+                            titulo: tituloComPrefixoTipo(tipo, form.titulo),
+                          })
+                        }
+                      />
+                    </div>
+                  )}
                   <div className="space-y-2">
                     <Label htmlFor="compromisso-titulo">Título</Label>
                     <Input
@@ -352,6 +414,12 @@ export function AgendaCompromissoDialog({
                 </div>
               ) : (
                 <div className="space-y-3">
+                  {isAgendamentoGooglePessoal(item) ? (
+                    <p className="text-sm text-muted-foreground">
+                      Evento da sua Google Agenda. Só você vê este item no
+                      sistema. Você pode editar ou excluir daqui.
+                    </p>
+                  ) : null}
                   <Linha
                     label="Quando"
                     value={
@@ -463,7 +531,16 @@ export function AgendaCompromissoDialog({
                 </>
               ) : (
                 <>
-                  {item.status === "agendado" && podeEditar ? (
+                  {isAgendamentoGooglePessoal(item) && podeEditar ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={salvando}
+                      onClick={() => void excluirGoogle()}
+                    >
+                      Excluir
+                    </Button>
+                  ) : item.status === "agendado" && podeEditar ? (
                     <>
                       <Button
                         type="button"

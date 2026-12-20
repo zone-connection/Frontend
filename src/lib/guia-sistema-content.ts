@@ -254,7 +254,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Google Agenda",
             detail:
-              "A conexão fica em Configurações → Conexões. Eventos do CRM (incluindo os de todas as equipes) vão para o Calendar de quem conectou.",
+              "A conexão fica em Configurações → Conexões. Eventos do CRM vão para o Calendar. Eventos criados só no Google aparecem na agenda de quem conectou; gerente e admin não veem essa agenda pessoal.",
           },
           {
             title: "Criar compromisso",
@@ -973,7 +973,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Conexões — Google Agenda",
             detail:
-              "Cada usuário conecta o próprio Google Agenda. Compromissos do CRM são enviados ao Calendar; dá para trocar de conta ou desconectar.",
+              "Cada usuário conecta o próprio Google Agenda. Compromissos do CRM são enviados ao Calendar, e os eventos pessoais do Google aparecem só na agenda de quem conectou.",
           },
           {
             title: "Empresa",

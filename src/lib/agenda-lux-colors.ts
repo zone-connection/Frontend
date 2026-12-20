@@ -9,6 +9,7 @@ export const AGENDA_LUX_BLOCK: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c] border-[#b94a4a] text-white",
   retirada_chave: "bg-[#075a82] border-[#054a6b] text-white",
   aniversario: "bg-[#d46aa8] border-[#b85590] text-white",
+  google: "bg-[#4285F4] border-[#3367d6] text-white",
 };
 
 export const AGENDA_LUX_CHIP: Record<AgendamentoVisual, string> = {
@@ -20,6 +21,7 @@ export const AGENDA_LUX_CHIP: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c] text-white",
   retirada_chave: "bg-[#075a82] text-white",
   aniversario: "bg-[#d46aa8] text-white",
+  google: "bg-[#4285F4] text-white",
 };
 
 /** Fundo suave da mesma paleta (cards não selecionados / faixa de horário). */
@@ -32,6 +34,7 @@ export const AGENDA_LUX_SOFT: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c]/12 text-[#a63d3d] border-[#d45c5c]/30",
   retirada_chave: "bg-[#075a82]/12 text-[#075a82] border-[#075a82]/30",
   aniversario: "bg-[#d46aa8]/12 text-[#a34a80] border-[#d46aa8]/30",
+  google: "bg-[#4285F4]/12 text-[#1a56c4] border-[#4285F4]/30",
 };
 
 export const AGENDA_LUX_WELL: Record<AgendamentoVisual, string> = {
@@ -43,6 +46,7 @@ export const AGENDA_LUX_WELL: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c] text-white",
   retirada_chave: "bg-[#075a82] text-white",
   aniversario: "bg-[#d46aa8] text-white",
+  google: "bg-[#4285F4] text-white",
 };
 
 export const AGENDA_LUX_DOT: Record<AgendamentoVisual, string> = {
@@ -54,4 +58,5 @@ export const AGENDA_LUX_DOT: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c]",
   retirada_chave: "bg-[#075a82]",
   aniversario: "bg-[#d46aa8]",
+  google: "bg-[#4285F4]",
 };
