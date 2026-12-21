@@ -184,7 +184,7 @@ export function AtrasosResumoBanner({
           {resumo.corretores} corretor{resumo.corretores === 1 ? "" : "es"}
         </p>
         <p className="text-xs text-muted-foreground">
-          Leads parados, fora do prazo da etapa ou com follow-up atrasado.
+          Leads sem lembrete, sem histórico e sem avanço de etapa.
         </p>
       </div>
       <AtrasosResumoChips resumo={resumo} className="hidden lg:flex" />

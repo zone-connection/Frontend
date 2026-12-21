@@ -1641,7 +1641,7 @@ function LeadsPage() {
         (equipeId !== undefined &&
           equipeId !== (editingLead.equipeId ?? null));
       if (mudouDono) {
-        toast.error("Lead na etapa de venda não pode ser redistribuído.");
+        toast.error("Lead a partir da etapa de análise não pode ser redistribuído.");
         return;
       }
       equipeId = undefined;

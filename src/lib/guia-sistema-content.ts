@@ -207,7 +207,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         tips: [
           "Colunas intermediárias não têm papel especial — só organizam o atendimento.",
           "O Funil de Clientes é o mesmo quadro, filtrado em tipo Cliente.",
-          "Borda vermelha no card: prazo da etapa, inatividade ou follow-up atrasado. Registrar uma tarefa tira o lead do atraso e essa tarefa não volta a colocá-lo em atraso.",
+          "Borda vermelha no card: o lead parou sem lembrete, sem histórico e sem avançar etapa. Lembrete ainda no prazo, lead aprovado e etapas a partir de análise não entram em atraso. A partir da análise o sistema também não redistribui.",
         ],
       },
       {
@@ -791,12 +791,12 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         href: "/atrasos",
         who: "Só admin e gerente. Admin vê o time todo; gerente vê a própria equipe.",
         summary:
-          "Lista, por corretor, os leads parados, fora do prazo da etapa ou com tarefa vencida. Não depende do período do Ranking — é a foto de agora, para cobrar ação no dia.",
+          "Lista, por corretor, os leads sem lembrete, sem histórico e sem avanço de etapa. Não depende do período do Ranking — é a foto de agora, para cobrar ação no dia.",
         actions: [
           {
             title: "Ler os indicadores",
             detail:
-              "Sem movimentação usa o tempo de inatividade configurado no funil; fora do prazo é a etapa que passou do tempo; follow-ups atrasados são retornos vencidos sem conclusão. Uma tarefa registrada tira o lead do atraso e não gera atraso.",
+              "Entra em atraso o lead que ficou sem lembrete, sem histórico e sem mudar de etapa no tempo de inatividade do funil. Lembrete agendado ainda no prazo, lead aprovado e etapas a partir de análise ficam de fora.",
           },
           {
             title: "Abrir o lead",
@@ -811,7 +811,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         ],
         tips: [
           "O Ranking mostra um aviso resumido com atalho para esta tela e marca em vermelho quem tem pendência.",
-          "Os prazos de etapa e o tempo de inatividade ficam em Configurações → funil.",
+          "O tempo de inatividade fica em Configurações → funil. Lembrete ainda no prazo, lead aprovado e etapas a partir de análise não entram nesta lista.",
         ],
       },
       {

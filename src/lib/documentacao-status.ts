@@ -74,14 +74,16 @@ export function isStatusVendido(
   return g === "vendido" || g === "bacen";
 }
 
-/** Etapa de venda do funil não entra na redistribuição. A ficha não entra nessa conta. */
+/** Análise em diante e venda não entram na redistribuição. A ficha sozinha não entra nessa conta. */
 export function leadPodeRedistribuir(
   lead: {
     podeRedistribuir?: boolean | null;
   },
   papel?: string | null,
 ): boolean {
-  if (papel === "venda") return false;
+  if (papel === "venda" || papel === "analise" || papel === "aprovado") {
+    return false;
+  }
   if (lead.podeRedistribuir === false) return false;
   return true;
 }
