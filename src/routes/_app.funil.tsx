@@ -1,7 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { ConverterLeadButton } from "@/components/converter-lead-button";
-import { TornarClienteButton } from "@/components/tornar-cliente-button";
+import {
+  TornarClienteButton,
+  TornarClienteDialog,
+} from "@/components/tornar-cliente-button";
 import { FiltrosPainel, FILTRO_CAMPO } from "@/components/filtros-painel";
 import { FunilColumnShell } from "@/components/funil-column-shell";
 import { Card } from "@/components/ui/card";
@@ -50,6 +53,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { DocumentacoesLeadPanel } from "@/components/documentacoes-lead-panel";
+import {
   brl,
   rendaExibicao,
   rendaParaTotal,
@@ -61,12 +72,14 @@ import {
 import { getSession } from "@/lib/auth";
 import { getAdminVerClientesCorretor } from "@/lib/clientes-nav-prefs";
 import {
+  canAccessRoute,
   canReassignLead as roleCanReassignLead,
   canViewTeamData,
   canWriteTriagem as roleCanWriteTriagem,
   isCorretorLike,
   isLeadInAtrasoScope,
 } from "@/lib/permissions";
+import { contratoTemplatesForRole } from "@/lib/contratos-templates";
 import { useLiveLeads } from "@/lib/leads-store";
 import { EmpreendimentosInteresseChips } from "@/components/empreendimentos-interesse-panel";
 import { useCatalog } from "@/lib/catalog-store";
@@ -163,6 +176,7 @@ import {
   Bot,
   ClipboardList,
   UserRoundCog,
+  UserRoundPlus,
   Loader2,
   Plus,
   Check,
@@ -174,6 +188,9 @@ import {
   Home,
   MoreHorizontal,
   ArrowRight,
+  FileText,
+  Trash2,
+  Upload,
 } from "lucide-react";
 import { SkeletonKanban } from "@/components/skeletons";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
@@ -571,6 +588,7 @@ export function ComercialFunilBoard({
   const [fichaConstrutoraId, setFichaConstrutoraId] = useState("");
   const [fichaEmpreendimentoId, setFichaEmpreendimentoId] = useState("");
   const [fichaFonte, setFichaFonte] = useState("");
+  const [fichaUsado, setFichaUsado] = useState(false);
   const [fichaSaving, setFichaSaving] = useState(false);
   const [construtoras, setConstrutoras] = useState<Construtora[]>([]);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
@@ -901,6 +919,24 @@ export function ComercialFunilBoard({
 
   // Fluxo de perda ao soltar o card na coluna "Perdido".
   const [lostTarget, setLostTarget] = useState<Lead | null>(null);
+  const [arquivosLead, setArquivosLead] = useState<Lead | null>(null);
+  const [contratoLead, setContratoLead] = useState<Lead | null>(null);
+  const [clienteLead, setClienteLead] = useState<Lead | null>(null);
+  const clienteNoMenu = user?.role === "admin";
+  const canContratos = Boolean(
+    user &&
+      canAccessRoute(
+        user.role,
+        "/contratos",
+        user.tenant?.modules ?? null,
+        user.tenant?.plano,
+        user.permissions,
+      ),
+  );
+  const contratoModelos = useMemo(
+    () => contratoTemplatesForRole(user?.role),
+    [user?.role],
+  );
   const [lostMotivo, setLostMotivo] = useState("");
   const [lostMotivoOutro, setLostMotivoOutro] = useState("");
 
@@ -1499,9 +1535,19 @@ export function ComercialFunilBoard({
     }
   }
 
+  function resetFichaEntradaCampos() {
+    setFichaConstrutoraId("");
+    setFichaEmpreendimentoId("");
+    setFichaFonte("");
+    setFichaUsado(false);
+    setStatusEtapa1("");
+    setStatusEtapa2("");
+  }
+
   function abrirAnaliseDireta(lead: Lead, stage: StageId) {
     setFichaConstrutoraId(lead.construtoraId ?? "");
     setFichaEmpreendimentoId(lead.empreendimentoId ?? "");
+    setFichaUsado(false);
     setFichaEntrada({ lead, stage });
     void loadCatalogoFicha();
   }
@@ -1715,8 +1761,12 @@ export function ComercialFunilBoard({
 
   async function confirmarEntradaAnalise() {
     if (!fichaEntrada) return;
-    if (!fichaConstrutoraId || !fichaEmpreendimentoId || !fichaFonte) {
-      toast.error("Informe a construtora, o empreendimento e a fonte.");
+    if (!fichaFonte || (!fichaUsado && (!fichaConstrutoraId || !fichaEmpreendimentoId))) {
+      toast.error(
+        fichaUsado
+          ? "Informe a fonte."
+          : "Informe a construtora, o empreendimento e a fonte.",
+      );
       return;
     }
     if (fichaEntrada.comStatus && (!statusEtapa1 || !statusEtapa2)) {
@@ -1728,9 +1778,12 @@ export function ComercialFunilBoard({
       const doc = await abrirFichaGuiada({
         leadId: fichaEntrada.lead.id,
         nome: fichaEntrada.lead.nome,
-        construtoraId: fichaConstrutoraId,
-        empreendimentoId: fichaEmpreendimentoId,
+        construtoraId: fichaUsado ? fichaConstrutoraId || null : fichaConstrutoraId,
+        empreendimentoId: fichaUsado
+          ? fichaEmpreendimentoId || null
+          : fichaEmpreendimentoId,
         fonte: fichaFonte,
+        origem: fichaUsado ? "usado" : "lancamento",
       });
       const destino = fichaEntrada.comStatus
         ? etapaDoStatus(statusEtapa1, fichaEntrada.stage)
@@ -1864,11 +1917,7 @@ export function ComercialFunilBoard({
       const docs = await fetchDocumentacoes();
       const doc = docs.find((item) => item.leadId === lead.id);
       if (!doc || antesDaAnalise(lead.stage)) {
-        setFichaConstrutoraId("");
-        setFichaEmpreendimentoId("");
-        setFichaFonte("");
-        setStatusEtapa1("");
-        setStatusEtapa2("");
+        resetFichaEntradaCampos();
         setFichaEntrada({ lead, stage, comStatus: true });
         void loadCatalogoFicha();
         return;
@@ -1939,9 +1988,7 @@ export function ComercialFunilBoard({
       return;
     }
     if (fichaGuiada && papel === "analise") {
-      setFichaConstrutoraId("");
-      setFichaEmpreendimentoId("");
-      setFichaFonte("");
+      resetFichaEntradaCampos();
       setFichaEntrada({ lead, stage });
       void loadCatalogoFicha();
       return;
@@ -2097,9 +2144,7 @@ export function ComercialFunilBoard({
     if (fichaGuiada && papelDetalhe === "analise") {
       const target = detailLead;
       setDetailLead(null);
-      setFichaConstrutoraId("");
-      setFichaEmpreendimentoId("");
-      setFichaFonte("");
+      resetFichaEntradaCampos();
       setFichaEntrada({ lead: target, stage });
       void loadCatalogoFicha();
       return;
@@ -2726,19 +2771,11 @@ export function ComercialFunilBoard({
                       </div>
                     </div>
                     <div className="mt-2 flex w-full flex-col gap-1.5">
-                      <div
-                        className={cn(
-                          "flex w-full gap-1.5",
-                          canReassign &&
-                            leadPodeRedistribuir(
-                              l,
-                              funnelStages.find((s) => s.id === l.stage)?.papel,
-                            )
-                            ? "flex-row"
-                            : "flex-col",
-                        )}
-                      >
-                        {l.tipo === "lead" && !isClientesFunil && !isPlatformAdmin ? (
+                      <div className="flex w-full flex-row gap-1.5">
+                        {l.tipo === "lead" &&
+                        !isClientesFunil &&
+                        !isPlatformAdmin &&
+                        !clienteNoMenu ? (
                           <TornarClienteButton
                             compact
                             leadId={l.id}
@@ -2782,6 +2819,73 @@ export function ComercialFunilBoard({
                             Reatribuir
                           </button>
                         ) : null}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              title="Mais ações"
+                              aria-label="Mais ações"
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/30 text-foreground hover:border-primary/30 hover:bg-muted/60"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="w-52"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {clienteNoMenu &&
+                            l.tipo === "lead" &&
+                            !isClientesFunil ? (
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setClienteLead(l);
+                                }}
+                              >
+                                <UserRoundPlus className="mr-2 h-4 w-4" />
+                                Cliente
+                              </DropdownMenuItem>
+                            ) : null}
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setArquivosLead(l);
+                              }}
+                            >
+                              <Upload className="mr-2 h-4 w-4" />
+                              Documentação
+                            </DropdownMenuItem>
+                            {canContratos ? (
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setContratoLead(l);
+                                }}
+                              >
+                                <FileText className="mr-2 h-4 w-4" />
+                                Contratos
+                              </DropdownMenuItem>
+                            ) : null}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setLostMotivo("");
+                                setLostMotivoOutro("");
+                                setLostTarget(l);
+                              }}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Dar perda
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                       <LeadFunilAlerta
                         lead={l}
@@ -3235,15 +3339,31 @@ export function ComercialFunilBoard({
             </DialogTitle>
             <DialogDescription>
               {fichaEntrada
-                ? fichaEntrada.comStatus
-                  ? `Informe a construtora, o empreendimento, a fonte e os dois status de ${fichaEntrada.lead.nome}. Sem isso o lead não avança.`
-                  : `Informe a construtora, o empreendimento e a fonte de ${fichaEntrada.lead.nome}. Os três são obrigatórios.`
+                ? fichaUsado
+                  ? fichaEntrada.comStatus
+                    ? `Informe a fonte e os dois status de ${fichaEntrada.lead.nome}. Construtora e empreendimento ficaram opcionais.`
+                    : `Informe a fonte de ${fichaEntrada.lead.nome}. Construtora e empreendimento ficaram opcionais.`
+                  : fichaEntrada.comStatus
+                    ? `Informe a construtora, o empreendimento, a fonte e os dois status de ${fichaEntrada.lead.nome}. Sem isso o lead não avança.`
+                    : `Informe a construtora, o empreendimento e a fonte de ${fichaEntrada.lead.nome}. Os três são obrigatórios.`
                 : null}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3" key={fichaEntrada?.lead.id ?? "ficha"}>
+            <Button
+              type="button"
+              variant={fichaUsado ? "default" : "outline"}
+              className="w-full"
+              disabled={fichaSaving}
+              aria-pressed={fichaUsado}
+              onClick={() => setFichaUsado((atual) => !atual)}
+            >
+              {fichaUsado ? "Imóvel usado ligado" : "Imóvel usado"}
+            </Button>
             <div className="space-y-1.5">
-              <Label>Construtora</Label>
+              <Label>
+                Construtora{fichaUsado ? " (opcional)" : ""}
+              </Label>
               <Select
                 value={fichaConstrutoraId}
                 onValueChange={(id) => {
@@ -3260,7 +3380,9 @@ export function ComercialFunilBoard({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Empreendimento</Label>
+              <Label>
+                Empreendimento{fichaUsado ? " (opcional)" : ""}
+              </Label>
               <Select value={fichaEmpreendimentoId} onValueChange={setFichaEmpreendimentoId}>
                 <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                 <SelectContent>
@@ -3559,6 +3681,90 @@ export function ComercialFunilBoard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <TornarClienteDialog
+        lead={clienteLead}
+        onClose={() => setClienteLead(null)}
+        onConverted={applyLead}
+      />
+
+      <FormDialogShell
+        open={Boolean(arquivosLead)}
+        onOpenChange={(open) => {
+          if (!open) setArquivosLead(null);
+        }}
+        icon={<Upload className="size-5" />}
+        title="Documentação"
+        description={
+          arquivosLead
+            ? `Envie e consulte os documentos de ${arquivosLead.nome}.`
+            : "Envie e consulte os documentos do lead."
+        }
+        contentClassName="px-4 py-5 sm:px-6"
+      >
+        {arquivosLead ? (
+          <DocumentacoesLeadPanel
+            leadId={arquivosLead.id}
+            leadResumo={{
+              nome: arquivosLead.nome,
+              cpf: arquivosLead.cpf,
+              telefone: arquivosLead.telefone,
+              email: arquivosLead.email,
+              empreendimento: arquivosLead.empreendimento?.nome ?? null,
+            }}
+          />
+        ) : null}
+      </FormDialogShell>
+
+      <Dialog
+        open={Boolean(contratoLead)}
+        onOpenChange={(open) => {
+          if (!open) setContratoLead(null);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Contrato</DialogTitle>
+            <DialogDescription>
+              {contratoLead
+                ? `Escolha o modelo. Os dados de ${contratoLead.nome} entram no formulário.`
+                : "Escolha o modelo de contrato."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid max-h-[60vh] gap-2 overflow-y-auto pr-1">
+            {contratoModelos.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                className="rounded-xl border px-3 py-2.5 text-left hover:border-primary/40 hover:bg-primary/5"
+                onClick={() => {
+                  if (!contratoLead) return;
+                  const leadId = contratoLead.id;
+                  setContratoLead(null);
+                  void navigate({
+                    to: "/contratos",
+                    search: { lead: leadId, modelo: template.id },
+                  });
+                }}
+              >
+                <div className="text-sm font-semibold">{template.titulo}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  {template.descricao}
+                </div>
+              </button>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setContratoLead(null)}
+            >
+              Cancelar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <TriagemFunilDialog
         lead={triagemLead}

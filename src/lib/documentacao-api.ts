@@ -176,9 +176,10 @@ export async function fetchDocumentacaoCorretores(): Promise<
 export async function abrirFichaGuiada(input: {
   leadId: string;
   nome: string;
-  construtoraId: string;
-  empreendimentoId: string;
+  construtoraId?: string | null;
+  empreendimentoId?: string | null;
   fonte: string;
+  origem?: "lancamento" | "usado";
 }): Promise<Documentacao> {
   return apiFetch<Documentacao>("/documentacao/ficha-guiada", {
     method: "POST",
