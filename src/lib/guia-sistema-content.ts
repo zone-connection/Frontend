@@ -207,7 +207,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         tips: [
           "Colunas intermediárias não têm papel especial — só organizam o atendimento.",
           "O Funil de Clientes é o mesmo quadro, filtrado em tipo Cliente.",
-          "Borda vermelha no card: o lead parou sem lembrete, sem histórico e sem avançar etapa. Lembrete ainda no prazo, lead aprovado e etapas a partir de análise não entram em atraso. A partir da análise o sistema também não redistribui.",
+          "Borda vermelha no card: o lead parou sem lembrete, sem histórico e sem avançar etapa. Lead com agendamento, lead aprovado e etapas a partir de análise não entram em atraso. Lead com agendamento aberto e etapas a partir da análise também não são redistribuídos.",
         ],
       },
       {
@@ -796,7 +796,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Ler os indicadores",
             detail:
-              "Entra em atraso o lead que ficou sem lembrete, sem histórico e sem mudar de etapa no tempo de inatividade do funil. Lembrete agendado ainda no prazo, lead aprovado e etapas a partir de análise ficam de fora.",
+              "Entra em atraso o lead que ficou sem lembrete, sem histórico e sem mudar de etapa no tempo de inatividade do funil. Lead com agendamento, lead aprovado e etapas a partir de análise ficam de fora.",
           },
           {
             title: "Abrir o lead",
@@ -811,7 +811,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         ],
         tips: [
           "O Ranking mostra um aviso resumido com atalho para esta tela e marca em vermelho quem tem pendência.",
-          "O tempo de inatividade fica em Configurações → funil. Lembrete ainda no prazo, lead aprovado e etapas a partir de análise não entram nesta lista.",
+          "O tempo de inatividade fica em Configurações → funil. Lead com agendamento, lead aprovado e etapas a partir de análise não entram nesta lista.",
         ],
       },
       {

@@ -97,7 +97,7 @@ export function LeadReatribuirDialog({
               <DialogTitle>Reatribuir lead</DialogTitle>
               <DialogDescription>
                 {bloqueado
-                  ? `${lead?.nome ?? "Este lead"} está a partir da etapa de análise e não pode ser redistribuído.`
+                  ? `${lead?.nome ?? "Este lead"} tem agendamento aberto ou está a partir da etapa de análise e não pode ser redistribuído.`
                   : lead
                   ? atual
                     ? `${lead.nome} está com ${atual}. Escolha quem vai assumir.`

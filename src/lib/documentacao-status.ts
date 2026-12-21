@@ -74,7 +74,7 @@ export function isStatusVendido(
   return g === "vendido" || g === "bacen";
 }
 
-/** Análise em diante e venda não entram na redistribuição. A ficha sozinha não entra nessa conta. */
+/** Análise em diante, venda e agendamento aberto não entram na redistribuição. */
 export function leadPodeRedistribuir(
   lead: {
     podeRedistribuir?: boolean | null;
