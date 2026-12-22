@@ -8,6 +8,7 @@ import {
   PROPOSTA_EVOLUCAO_OBSERVACAO,
   PROPOSTA_IGPM_TEXTO,
   PROPOSTA_INCC_TEXTO,
+  itensDespesasProposta,
   propostaTemDespesas,
   type PropostaDespesas,
 } from "@/lib/propostas-api";
@@ -306,20 +307,7 @@ export function PropostaRelatorioSheet({
 }
 
 function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
-  const itens: Array<{ label: string; gratis: boolean; valor: number | null | undefined }> = [];
-  if (despesas.itbiGratis || (despesas.itbi != null && despesas.itbi > 0)) {
-    itens.push({ label: "ITBI", gratis: !!despesas.itbiGratis, valor: despesas.itbi });
-  }
-  if (despesas.registroGratis || (despesas.registro != null && despesas.registro > 0)) {
-    itens.push({
-      label: "Registro",
-      gratis: !!despesas.registroGratis,
-      valor: despesas.registro,
-    });
-  }
-  if (despesas.tac != null && despesas.tac > 0) {
-    itens.push({ label: "TAC", gratis: false, valor: despesas.tac });
-  }
+  const itens = itensDespesasProposta(despesas);
   const temEvolucao =
     (despesas.evolucaoParcelas != null && despesas.evolucaoParcelas > 0) ||
     (despesas.evolucaoInicial != null && despesas.evolucaoInicial > 0) ||
@@ -332,7 +320,9 @@ function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
           DESPESAS ADICIONAIS
         </p>
         <p className="mt-1 text-[12px] text-[var(--pv-muted)]">
-          Custos da aquisição e condições do empreendimento
+          {despesas.propostaUsado
+            ? "Custos da aquisição"
+            : "Custos da aquisição e condições do empreendimento"}
         </p>
       </div>
       {itens.length ? (
@@ -349,14 +339,21 @@ function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
                 <span>{brl(item.valor ?? 0)}</span>
                 {item.gratis ? (
                   <span className="text-[18px] leading-none text-red-700">
-                    X <span className="text-[12px] font-medium">Grátis</span>
+                    X{" "}
+                    <span className="text-[12px] font-medium">
+                      {despesas.propostaUsado ? "Gratuito" : "Grátis"}
+                    </span>
                   </span>
                 ) : null}
+              </p>
+              <p className="mt-2 text-[11px] leading-relaxed text-[var(--pv-muted)]">
+                {item.descricao}
               </p>
             </div>
           ))}
         </div>
       ) : null}
+      {despesas.propostaUsado ? null : (
       <div className="rounded-lg border border-amber-400/70 bg-amber-50 px-4 py-3 text-[12px] leading-relaxed text-[var(--pv-ink)]">
         <p className="text-[10px] font-semibold tracking-[0.14em] text-amber-800">
           INCC
@@ -367,6 +364,7 @@ function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
         </p>
         <p className="mt-1">{PROPOSTA_IGPM_TEXTO}</p>
       </div>
+      )}
       {temEvolucao ? (
         <div className="space-y-3">
           <p className="text-[13px] tracking-[0.22em] text-[var(--pv-ink)]">

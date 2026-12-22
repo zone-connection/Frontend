@@ -8,6 +8,7 @@ import {
   PROPOSTA_IGPM_TEXTO,
   PROPOSTA_INCC_TEXTO,
   propostaComposicaoTotal,
+  itensDespesasProposta,
   propostaTemDespesas,
   propostaValorLiquido,
   type Proposta,
@@ -617,36 +618,39 @@ export async function buildPropostaPdfVisual(
     doc.setCharSpace(0);
     doc.setFontSize(9);
     doc.setTextColor(...MUTED);
-    doc.text("Custos da aquisição e condições do empreendimento", margin, y + 16);
+    doc.text(
+      p.propostaUsado
+        ? "Custos da aquisição"
+        : "Custos da aquisição e condições do empreendimento",
+      margin,
+      y + 16,
+    );
     y += 32;
 
-    const itens: Array<{
-      label: string;
-      gratis: boolean;
-      valor: number | null | undefined;
-    }> = [];
-    if (p.itbiGratis || (p.itbi != null && p.itbi > 0)) {
-      itens.push({ label: "ITBI", gratis: !!p.itbiGratis, valor: p.itbi });
-    }
-    if (p.registroGratis || (p.registro != null && p.registro > 0)) {
-      itens.push({
-        label: "Registro",
-        gratis: !!p.registroGratis,
-        valor: p.registro,
-      });
-    }
-    if (p.tac != null && p.tac > 0) {
-      itens.push({ label: "TAC", gratis: false, valor: p.tac });
-    }
+    const itens = itensDespesasProposta(p);
 
     if (itens.length) {
       const colW = (contentW - 12) / 2;
-      const cardH = 52;
+      const descricoes = itens.map((item) => {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        return doc.splitTextToSize(item.descricao, colW - 28) as string[];
+      });
+      const alturas = itens.map((_, index) => 58 + descricoes[index]!.length * 10);
+      const linhas = Math.ceil(itens.length / 2);
+      const alturaLinha = Array.from({ length: linhas }, (_, row) =>
+        Math.max(
+          alturas[row * 2] ?? 0,
+          alturas[row * 2 + 1] ?? 0,
+        ),
+      );
       itens.forEach((item, index) => {
         const col = index % 2;
         const row = Math.floor(index / 2);
         const x = margin + col * (colW + 12);
-        const cardY = y + row * (cardH + 10);
+        const cardY =
+          y + alturaLinha.slice(0, row).reduce((soma, altura) => soma + altura + 10, 0);
+        const cardH = alturaLinha[row] ?? 58;
         doc.setFillColor(...LAVENDER);
         doc.roundedRect(x, cardY, colW, cardH, 6, 6, "F");
         doc.setFont("helvetica", "normal");
@@ -659,21 +663,26 @@ export async function buildPropostaPdfVisual(
         doc.setFontSize(13);
         doc.setTextColor(...INK);
         const valorTxt = brl(item.valor ?? 0);
-        doc.text(valorTxt, x + 14, cardY + 40);
+        doc.text(valorTxt, x + 14, cardY + 38);
         if (item.gratis) {
           const valorW = doc.getTextWidth(valorTxt);
           doc.setFont("helvetica", "bold");
           doc.setFontSize(14);
           doc.setTextColor(185, 28, 28);
-          doc.text("X", x + 18 + valorW, cardY + 40);
+          doc.text("X", x + 18 + valorW, cardY + 38);
           doc.setFont("helvetica", "normal");
           doc.setFontSize(8);
-          doc.text("Grátis", x + 32 + valorW, cardY + 38);
+          doc.text(p.propostaUsado ? "Gratuito" : "Grátis", x + 32 + valorW, cardY + 36);
         }
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(...MUTED);
+        doc.text(descricoes[index]!, x + 14, cardY + 54);
       });
-      y += Math.ceil(itens.length / 2) * (cardH + 10) + 6;
+      y += alturaLinha.reduce((soma, altura) => soma + altura + 10, 0) + 6;
     }
 
+    if (!p.propostaUsado) {
     const inccLines = doc.splitTextToSize(PROPOSTA_INCC_TEXTO, contentW - 28);
     const igpmLines = doc.splitTextToSize(PROPOSTA_IGPM_TEXTO, contentW - 28);
     const noteH = 36 + inccLines.length * 12 + 18 + igpmLines.length * 12;
@@ -703,6 +712,7 @@ export async function buildPropostaPdfVisual(
     doc.setTextColor(...INK);
     doc.text(igpmLines, margin + 14, igpmTitleY + 14);
     y += noteH + 22;
+    }
 
     const temEvolucao =
       (p.evolucaoParcelas != null && p.evolucaoParcelas > 0) ||

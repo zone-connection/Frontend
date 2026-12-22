@@ -343,7 +343,6 @@ type ParcelasForm = ParcelaGrupo & {
 type PropostaFormSection =
   | "usuario"
   | "endereco"
-  | "profissional"
   | "imovel"
   | "valores"
   | "despesas";
@@ -407,6 +406,12 @@ type FormState = {
   registro: string;
   registroGratis: boolean;
   tac: string;
+  tacGratis: boolean;
+  escritura: string;
+  escrituraGratis: boolean;
+  taxaEngenharia: string;
+  taxaEngenhariaGratis: boolean;
+  propostaUsado: boolean;
   evolucaoParcelas: string;
   evolucaoInicial: string;
   evolucaoFinal: string;
@@ -481,6 +486,12 @@ const emptyForm = (): FormState => ({
   registro: "",
   registroGratis: false,
   tac: "",
+  tacGratis: false,
+  escritura: "",
+  escrituraGratis: false,
+  taxaEngenharia: "",
+  taxaEngenhariaGratis: false,
+  propostaUsado: false,
   evolucaoParcelas: "",
   evolucaoInicial: "",
   evolucaoFinal: "",
@@ -642,6 +653,7 @@ function PropostaFormPreview({
   data,
   subtitulo,
   accent,
+  usado,
 }: {
   form: FormState;
   total: number;
@@ -651,6 +663,7 @@ function PropostaFormPreview({
   data: string;
   subtitulo: string;
   accent?: string | null;
+  usado?: boolean;
 }) {
   const desconto = moneyOrZero(form.desconto);
   const negociado = Math.max(0, moneyOrZero(form.valor) - desconto);
@@ -681,6 +694,12 @@ function PropostaFormPreview({
           registro: parseMoney(form.registro),
           registroGratis: form.registroGratis,
           tac: parseMoney(form.tac),
+          tacGratis: form.tacGratis,
+          escritura: parseMoney(form.escritura),
+          escrituraGratis: form.escrituraGratis,
+          taxaEngenharia: parseMoney(form.taxaEngenharia),
+          taxaEngenhariaGratis: form.taxaEngenhariaGratis,
+          propostaUsado: usado || form.propostaUsado,
           evolucaoParcelas: parseQuantidade(form.evolucaoParcelas) || null,
           evolucaoInicial: parseMoney(form.evolucaoInicial),
           evolucaoFinal: parseMoney(form.evolucaoFinal),
@@ -1240,14 +1259,71 @@ function CampoUsado({
   );
 }
 
-type UsadoSecao = "proponente" | "conjuge" | "imovel" | "valores";
+type UsadoSecao = "proponente" | "conjuge" | "imovel" | "valores" | "despesas";
 
 const USADO_SECOES: { id: UsadoSecao; label: string }[] = [
   { id: "proponente", label: "Proponente" },
   { id: "conjuge", label: "Cônjuge" },
   { id: "imovel", label: "Imóvel" },
   { id: "valores", label: "Valores" },
+  { id: "despesas", label: "Despesas" },
 ];
+
+const USADO_DESPESAS = [
+  {
+    valor: "escritura",
+    gratis: "escrituraGratis",
+    label: "Escritura (R$)",
+  },
+  {
+    valor: "itbi",
+    gratis: "itbiGratis",
+    label: "ITBI (R$)",
+  },
+  {
+    valor: "registro",
+    gratis: "registroGratis",
+    label: "Registro (R$)",
+  },
+  {
+    valor: "taxaEngenharia",
+    gratis: "taxaEngenhariaGratis",
+    label: "Taxa de engenharia (R$)",
+  },
+  {
+    valor: "tac",
+    gratis: "tacGratis",
+    label: "TAC (R$)",
+  },
+] as const;
+
+function textoFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+) {
+  const value = ficha?.[key];
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+function gratisFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+) {
+  const value = ficha?.[key];
+  return value === true || value === "1" || value === "true";
+}
+
+function rotuloDespesaUsado(valor: string, gratis: boolean) {
+  if (gratis) {
+    const numero = parseOptionalMoneyInput(valor);
+    return numero != null && numero > 0 ? `${brl(numero)} · Gratuito` : "Gratuito";
+  }
+  if (!valor.trim()) return "—";
+  const numero = parseOptionalMoneyInput(valor);
+  return numero != null ? brl(numero) : valor;
+}
 
 function formularioDoUsado(u: ReturnType<typeof usadoFormVazio>): FormState {
   const observacao = [
@@ -1282,6 +1358,17 @@ function formularioDoUsado(u: ReturnType<typeof usadoFormVazio>): FormState {
     sinaisDatas: [u.parcelaData || ""],
     financiamento: u.parcelaValor,
     observacao,
+    itbi: u.itbi,
+    itbiGratis: u.itbiGratis,
+    registro: u.registro,
+    registroGratis: u.registroGratis,
+    tac: u.tac,
+    tacGratis: u.tacGratis,
+    escritura: u.escritura,
+    escrituraGratis: u.escrituraGratis,
+    taxaEngenharia: u.taxaEngenharia,
+    taxaEngenhariaGratis: u.taxaEngenhariaGratis,
+    propostaUsado: true,
   };
 }
 
@@ -1328,6 +1415,16 @@ function usadoFormVazio(responsavelId = "") {
     observacoes: "",
     corretorCreci: "",
     localData: "",
+    escritura: "",
+    escrituraGratis: false,
+    itbi: "",
+    itbiGratis: false,
+    registro: "",
+    registroGratis: false,
+    taxaEngenharia: "",
+    taxaEngenhariaGratis: false,
+    tac: "",
+    tacGratis: false,
   };
 }
 
@@ -2100,6 +2197,17 @@ export function PropostasPage() {
       parcelaCaixa: null,
       financiamento: parseMoney(usadoForm.parcelaValor),
       desconto: null,
+      itbi: parseMoney(usadoForm.itbi),
+      itbiGratis: usadoForm.itbiGratis,
+      registro: parseMoney(usadoForm.registro),
+      registroGratis: usadoForm.registroGratis,
+      tac: parseMoney(usadoForm.tac),
+      tacGratis: usadoForm.tacGratis,
+      escritura: parseMoney(usadoForm.escritura),
+      escrituraGratis: usadoForm.escrituraGratis,
+      taxaEngenharia: parseMoney(usadoForm.taxaEngenharia),
+      taxaEngenhariaGratis: usadoForm.taxaEngenhariaGratis,
+      propostaUsado: true,
       status: "rascunho",
       validade: null,
       enviadaEm: null,
@@ -2154,8 +2262,14 @@ export function PropostasPage() {
         leadId: _lead,
         responsavelId: _resp,
         valor: _valor,
-        ...ficha
+        ...fichaBruta
       } = usadoForm;
+      const ficha = Object.fromEntries(
+        Object.entries(fichaBruta).map(([chave, valor]) => [
+          chave,
+          typeof valor === "boolean" ? (valor ? "1" : "") : valor,
+        ]),
+      );
       await createPropostaUsado(usadoForm.vendaId || null, {
         interessadoId,
         responsavelId: usadoForm.responsavelId,
@@ -2322,6 +2436,13 @@ export function PropostasPage() {
       registro: p.registro != null ? formatMoneyInput(p.registro) : "",
       registroGratis: !!p.registroGratis,
       tac: p.tac != null ? formatMoneyInput(p.tac) : "",
+      tacGratis: !!p.tacGratis,
+      escritura: p.escritura != null ? formatMoneyInput(p.escritura) : "",
+      escrituraGratis: !!p.escrituraGratis,
+      taxaEngenharia:
+        p.taxaEngenharia != null ? formatMoneyInput(p.taxaEngenharia) : "",
+      taxaEngenhariaGratis: !!p.taxaEngenhariaGratis,
+      propostaUsado: !!p.propostaUsado,
       evolucaoParcelas:
         p.evolucaoParcelas != null && p.evolucaoParcelas > 0
           ? String(p.evolucaoParcelas)
@@ -3677,12 +3798,11 @@ export function PropostasPage() {
             className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin] lg:h-full"
             onSubmit={onSubmit}
           >
-            <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-2 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="flex flex-wrap gap-1.5 rounded-xl border bg-muted/30 p-2">
               {(
                 [
                   ["usuario", "Usuário"],
-                  ["endereco", "Endereço"],
-                  ["profissional", "Profissional"],
+                  ["endereco", "Endereço e trabalho"],
                   ["imovel", "Imóvel"],
                   ["valores", "Valores"],
                   ["despesas", "Despesas"],
@@ -3693,7 +3813,7 @@ export function PropostasPage() {
                   type="button"
                   size="sm"
                   variant={formSection === id ? "default" : "ghost"}
-                  className="justify-center"
+                  className="h-auto min-h-9 min-w-[6.75rem] flex-1 basis-[calc(50%-0.375rem)] justify-center whitespace-normal px-2.5 py-1.5 text-center leading-tight sm:basis-[calc(33.333%-0.375rem)]"
                   onClick={() => setFormSection(id)}
                 >
                   {label}
@@ -3941,6 +4061,7 @@ export function PropostasPage() {
             ) : null}
 
             {formSection === "endereco" ? (
+              <>
               <FormSection title="Endereço residencial (opcional)">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <OptionalField
@@ -4021,9 +4142,6 @@ export function PropostasPage() {
                   </div>
                 </div>
               </FormSection>
-            ) : null}
-
-            {formSection === "profissional" ? (
               <FormSection title="Dados profissionais (opcional)">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <OptionalField
@@ -4149,6 +4267,7 @@ export function PropostasPage() {
                   </div>
                 </div>
               </FormSection>
+              </>
             ) : null}
 
             {formSection === "imovel" ? (
@@ -5082,14 +5201,14 @@ export function PropostasPage() {
       >
           <FormDialogBody className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:h-full lg:grid-cols-[minmax(28rem,1fr)_minmax(28rem,1.25fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5 lg:space-y-0">
           <form id="proposta-usado-form" className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin] lg:h-full" onSubmit={(e) => void salvarPropostaUsado(e)}>
-            <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-2 sm:grid-cols-4">
+            <div className="flex flex-wrap gap-1.5 rounded-xl border bg-muted/30 p-2">
               {USADO_SECOES.map((item) => (
                 <Button
                   key={item.id}
                   type="button"
                   size="sm"
                   variant={usadoSecao === item.id ? "default" : "ghost"}
-                  className="justify-center"
+                  className="h-auto min-h-9 min-w-[6.75rem] flex-1 basis-[calc(50%-0.375rem)] justify-center whitespace-normal px-2.5 py-1.5 text-center leading-tight sm:basis-[calc(33.333%-0.375rem)]"
                   onClick={() => setUsadoSecao(item.id)}
                 >
                   {item.label}
@@ -5152,6 +5271,10 @@ export function PropostasPage() {
                   <CampoUsado label="Estado civil" value={usadoForm.estadoCivil} onChange={(estadoCivil) => setUsadoForm((f) => ({ ...f, estadoCivil }))} />
                   <CampoUsado label="Profissão" value={usadoForm.profissao} onChange={(profissao) => setUsadoForm((f) => ({ ...f, profissao }))} />
                   <CampoUsado label="Renda" value={usadoForm.renda} onChange={(renda) => setUsadoForm((f) => ({ ...f, renda: maskMoneyInput(renda) }))} />
+                  <CampoUsado label="Endereço residencial" value={usadoForm.endereco} onChange={(endereco) => setUsadoForm((f) => ({ ...f, endereco }))} className="sm:col-span-2" />
+                  <CampoUsado label="Bairro" value={usadoForm.bairro} onChange={(bairro) => setUsadoForm((f) => ({ ...f, bairro }))} />
+                  <CampoUsado label="Cidade" value={usadoForm.cidade} onChange={(cidade) => setUsadoForm((f) => ({ ...f, cidade }))} />
+                  <CampoUsado label="CEP" value={usadoForm.cep} onChange={(cep) => setUsadoForm((f) => ({ ...f, cep }))} />
                   <div className="space-y-1.5">
                     <Label>Responsável *</Label>
                     <Select
@@ -5222,10 +5345,6 @@ export function PropostasPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <CampoUsado label="Endereço residencial" value={usadoForm.endereco} onChange={(endereco) => setUsadoForm((f) => ({ ...f, endereco }))} className="sm:col-span-2" />
-                  <CampoUsado label="Bairro" value={usadoForm.bairro} onChange={(bairro) => setUsadoForm((f) => ({ ...f, bairro }))} />
-                  <CampoUsado label="Cidade" value={usadoForm.cidade} onChange={(cidade) => setUsadoForm((f) => ({ ...f, cidade }))} />
-                  <CampoUsado label="CEP" value={usadoForm.cep} onChange={(cep) => setUsadoForm((f) => ({ ...f, cep }))} />
                   <CampoUsado label="Corretor e CRECI" value={usadoForm.corretorCreci} onChange={(corretorCreci) => setUsadoForm((f) => ({ ...f, corretorCreci }))} />
                   <CampoUsado label="Local e data" value={usadoForm.localData} onChange={(localData) => setUsadoForm((f) => ({ ...f, localData }))} />
                 </div>
@@ -5251,10 +5370,37 @@ export function PropostasPage() {
                 </div>
               </FormSection>
             ) : null}
+            {usadoSecao === "despesas" ? (
+              <div className="space-y-5">
+                <FormSection title="Despesas da aquisição">
+                  <p className="text-[11px] text-muted-foreground">
+                    Opcional. A proposta pode ser salva sem nenhum destes campos.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {USADO_DESPESAS.map((item) => (
+                      <DespesaGratisField
+                        key={item.valor}
+                        id={`usado-${item.valor}`}
+                        label={item.label}
+                        value={usadoForm[item.valor]}
+                        gratis={usadoForm[item.gratis]}
+                        onValue={(valor) =>
+                          setUsadoForm((f) => ({ ...f, [item.valor]: valor }))
+                        }
+                        onGratis={(gratis) =>
+                          setUsadoForm((f) => ({ ...f, [item.gratis]: gratis }))
+                        }
+                      />
+                    ))}
+                  </div>
+                </FormSection>
+              </div>
+            ) : null}
           </form>
             <div className="hidden min-h-0 lg:block lg:h-full">
               <PropostaFormPreview
                 form={formularioDoUsado(usadoForm)}
+                usado
                 total={moneyOrZero(usadoForm.valor)}
                 companyName={tenant?.name?.trim() || "Imobiliária"}
                 logoUrl={logoUrl}
@@ -5370,6 +5516,20 @@ export function PropostasPage() {
                 />
               </div>
             </FormSection>
+            <FormSection title="Despesas">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {USADO_DESPESAS.map((item) => (
+                  <DetailField
+                    key={item.valor}
+                    label={item.label.replace(" (R$)", "")}
+                    value={rotuloDespesaUsado(
+                      textoFichaUsado(usadoAberto.ficha, item.valor),
+                      gratisFichaUsado(usadoAberto.ficha, item.gratis),
+                    )}
+                  />
+                ))}
+              </div>
+            </FormSection>
             <FormSection title="Negociação">
               <div className="space-y-2">
                 {(usadoAberto.negociacao?.movimentos ?? []).length === 0 ? (
@@ -5456,6 +5616,8 @@ export function PropostasPage() {
 function DespesaGratisField({
   id,
   label,
+  hint,
+  gratisLabel = "Grátis",
   value,
   gratis,
   onValue,
@@ -5463,6 +5625,8 @@ function DespesaGratisField({
 }: {
   id: string;
   label: string;
+  hint?: string;
+  gratisLabel?: string;
   value: string;
   gratis: boolean;
   onValue: (value: string) => void;
@@ -5478,12 +5642,15 @@ function DespesaGratisField({
         onChange={(e) => onValue(maskMoneyInput(e.target.value))}
         placeholder="0,00"
       />
+      {hint ? (
+        <p className="text-[11px] leading-relaxed text-muted-foreground">{hint}</p>
+      ) : null}
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
         <Checkbox
           checked={gratis}
           onCheckedChange={(checked) => onGratis(checked === true)}
         />
-        Grátis
+        {gratisLabel}
       </label>
     </div>
   );

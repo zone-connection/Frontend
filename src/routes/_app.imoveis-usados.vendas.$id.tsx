@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -219,6 +220,16 @@ function VendaUsadoDetalhePage() {
     entrada: "",
     valorFinanciamento: "",
     observacoes: "",
+    escritura: "",
+    escrituraGratis: false,
+    itbi: "",
+    itbiGratis: false,
+    registro: "",
+    registroGratis: false,
+    taxaEngenharia: "",
+    taxaEngenhariaGratis: false,
+    tac: "",
+    tacGratis: false,
   });
   const [feedbackForm, setFeedbackForm] = useState({
     avaliacao: "4",
@@ -859,6 +870,16 @@ function VendaUsadoDetalhePage() {
                   entrada: "",
                   valorFinanciamento: "",
                   observacoes: "",
+                  escritura: "",
+                  escrituraGratis: false,
+                  itbi: "",
+                  itbiGratis: false,
+                  registro: "",
+                  registroGratis: false,
+                  taxaEngenharia: "",
+                  taxaEngenhariaGratis: false,
+                  tac: "",
+                  tacGratis: false,
                 });
                 setPropostaOpen(true);
               }}
@@ -2241,6 +2262,42 @@ function VendaUsadoDetalhePage() {
                 }
               />
             </div>
+            {(
+              [
+                ["escritura", "escrituraGratis", "Escritura"],
+                ["itbi", "itbiGratis", "ITBI"],
+                ["registro", "registroGratis", "Registro"],
+                ["taxaEngenharia", "taxaEngenhariaGratis", "Taxa de engenharia"],
+                ["tac", "tacGratis", "TAC"],
+              ] as const
+            ).map(([valorKey, gratisKey, label]) => (
+              <div key={valorKey}>
+                <Label>{label}</Label>
+                <Input
+                  inputMode="numeric"
+                  value={propostaForm[valorKey]}
+                  onChange={(e) =>
+                    setPropostaForm({
+                      ...propostaForm,
+                      [valorKey]: maskMoneyInput(e.target.value),
+                    })
+                  }
+                  placeholder="0,00"
+                />
+                <label className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Checkbox
+                    checked={propostaForm[gratisKey]}
+                    onCheckedChange={(checked) =>
+                      setPropostaForm({
+                        ...propostaForm,
+                        [gratisKey]: checked === true,
+                      })
+                    }
+                  />
+                  Gratuito
+                </label>
+              </div>
+            ))}
           </div>
           </FormDialogBody>
           <FormDialogActions>
@@ -2264,6 +2321,20 @@ function VendaUsadoDetalhePage() {
                     parseOptionalMoneyInput(propostaForm.valorFinanciamento) ??
                     undefined,
                   observacoes: propostaForm.observacoes,
+                  ficha: {
+                    escritura: propostaForm.escritura,
+                    escrituraGratis: propostaForm.escrituraGratis ? "1" : "",
+                    itbi: propostaForm.itbi,
+                    itbiGratis: propostaForm.itbiGratis ? "1" : "",
+                    registro: propostaForm.registro,
+                    registroGratis: propostaForm.registroGratis ? "1" : "",
+                    taxaEngenharia: propostaForm.taxaEngenharia,
+                    taxaEngenhariaGratis: propostaForm.taxaEngenhariaGratis
+                      ? "1"
+                      : "",
+                    tac: propostaForm.tac,
+                    tacGratis: propostaForm.tacGratis ? "1" : "",
+                  },
                 })
                   .then(() => {
                     toast.success("Proposta criada.");
@@ -2306,6 +2377,42 @@ function VendaUsadoDetalhePage() {
               </p>
               <p>Status: {PROPOSTA_STATUS_LABEL[propostaAberta.status]}</p>
               <p>Observações: {propostaAberta.observacoes || "—"}</p>
+              <div className="grid gap-1 sm:grid-cols-2">
+                {(
+                  [
+                    ["escritura", "escrituraGratis", "Escritura"],
+                    ["itbi", "itbiGratis", "ITBI"],
+                    ["registro", "registroGratis", "Registro"],
+                    ["taxaEngenharia", "taxaEngenhariaGratis", "Taxa de engenharia"],
+                    ["tac", "tacGratis", "TAC"],
+                  ] as const
+                ).map(([valorKey, gratisKey, label]) => {
+                  const ficha = propostaAberta.ficha ?? {};
+                  const gratis =
+                    ficha[gratisKey] === true ||
+                    ficha[gratisKey] === "1" ||
+                    ficha[gratisKey] === "true";
+                  const bruto =
+                    typeof ficha[valorKey] === "string"
+                      ? ficha[valorKey]
+                      : typeof ficha[valorKey] === "number"
+                        ? String(ficha[valorKey])
+                        : "";
+                  const numero = parseOptionalMoneyInput(bruto);
+                  const valor = gratis
+                    ? numero != null && numero > 0
+                      ? `${formatBrl(numero)} · Gratuito`
+                      : "Gratuito"
+                    : numero != null
+                      ? formatBrl(numero)
+                      : "—";
+                  return (
+                    <p key={valorKey}>
+                      {label}: {valor}
+                    </p>
+                  );
+                })}
+              </div>
               <div>
                 <p className="mb-2 font-medium">Histórico da negociação</p>
                 <ul className="space-y-2">

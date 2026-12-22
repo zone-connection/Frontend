@@ -101,6 +101,12 @@ export type Proposta = {
   registro?: number | null;
   registroGratis?: boolean;
   tac?: number | null;
+  tacGratis?: boolean;
+  escritura?: number | null;
+  escrituraGratis?: boolean;
+  taxaEngenharia?: number | null;
+  taxaEngenhariaGratis?: boolean;
+  propostaUsado?: boolean;
   incc?: number | null;
   evolucaoParcelas?: number | null;
   evolucaoInicial?: number | null;
@@ -286,20 +292,73 @@ export type PropostaDespesas = Pick<
   | "registro"
   | "registroGratis"
   | "tac"
+  | "tacGratis"
+  | "escritura"
+  | "escrituraGratis"
+  | "taxaEngenharia"
+  | "taxaEngenhariaGratis"
+  | "propostaUsado"
   | "incc"
   | "evolucaoParcelas"
   | "evolucaoInicial"
   | "evolucaoFinal"
 >;
 
+export const PROPOSTA_DESPESA_DESCRICAO = {
+  escritura:
+    "Em compras à vista, é o documento lavrado no cartório de notas que formaliza a transferência do imóvel do vendedor para o comprador.",
+  itbi: "Imposto de Transmissão de Bens Imóveis, pago diretamente à prefeitura do município onde o imóvel está localizado. Sem o pagamento, a transferência não é registrada.",
+  registro:
+    "Valor pago ao cartório de registro de imóveis para registrar a compra em seu nome. É o registro que torna você, oficialmente, o proprietário do imóvel.",
+  taxaEngenharia:
+    "Cobrada apenas em compras financiadas, pela avaliação técnica do imóvel feita pelo banco. Em muitos casos não está embutida no financiamento e é paga à parte.",
+  tac: "Taxa de Abertura de Crédito, paga ao banco no dia da assinatura do contrato de financiamento.",
+} as const;
+
+export function itensDespesasProposta(p: PropostaDespesas) {
+  const itens: Array<{
+    label: string;
+    descricao: string;
+    gratis: boolean;
+    valor: number | null | undefined;
+  }> = [];
+  const incluir = (
+    label: string,
+    descricao: string,
+    gratis: boolean | undefined,
+    valor: number | null | undefined,
+  ) => {
+    if (gratis || (valor != null && valor > 0)) {
+      itens.push({ label, descricao, gratis: !!gratis, valor });
+    }
+  };
+  incluir(
+    "Escritura",
+    PROPOSTA_DESPESA_DESCRICAO.escritura,
+    p.escrituraGratis,
+    p.escritura,
+  );
+  incluir("ITBI", PROPOSTA_DESPESA_DESCRICAO.itbi, p.itbiGratis, p.itbi);
+  incluir(
+    "Registro",
+    PROPOSTA_DESPESA_DESCRICAO.registro,
+    p.registroGratis,
+    p.registro,
+  );
+  incluir(
+    "Taxa de engenharia",
+    PROPOSTA_DESPESA_DESCRICAO.taxaEngenharia,
+    p.taxaEngenhariaGratis,
+    p.taxaEngenharia,
+  );
+  incluir("TAC", PROPOSTA_DESPESA_DESCRICAO.tac, p.tacGratis, p.tac);
+  return itens;
+}
+
 export function propostaTemDespesas(p: PropostaDespesas): boolean {
   const preenchido = (n?: number | null) => n != null && n > 0;
   return (
-    !!p.itbiGratis ||
-    !!p.registroGratis ||
-    preenchido(p.itbi) ||
-    preenchido(p.registro) ||
-    preenchido(p.tac) ||
+    itensDespesasProposta(p).length > 0 ||
     preenchido(p.evolucaoParcelas) ||
     preenchido(p.evolucaoInicial) ||
     preenchido(p.evolucaoFinal)
@@ -383,6 +442,12 @@ export type CreatePropostaInput = {
   registro?: number | null;
   registroGratis?: boolean;
   tac?: number | null;
+  tacGratis?: boolean;
+  escritura?: number | null;
+  escrituraGratis?: boolean;
+  taxaEngenharia?: number | null;
+  taxaEngenhariaGratis?: boolean;
+  propostaUsado?: boolean;
   incc?: number | null;
   evolucaoParcelas?: number | null;
   evolucaoInicial?: number | null;

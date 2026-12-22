@@ -307,6 +307,7 @@ export type PropostaUsado = {
     status: string;
     movimentos: NegociacaoMovimento[];
   } | null;
+  ficha?: Record<string, unknown> | null;
 };
 
 export function fetchVisitasUsado(vendaId: string) {
