@@ -100,6 +100,7 @@ import {
   type PeriodoFiltro,
 } from "@/lib/financeiro-mock";
 import { canViewTeamData, isCorretorLike } from "@/lib/permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -1449,11 +1450,14 @@ export function PropostasPage() {
     user?.role === "corretor" ||
     user?.role === "treinee" ||
     user?.role === "analista";
-  const canQuickCreateEmpreendimento =
-    user?.role === "admin" ||
-    user?.role === "gerente" ||
-    user?.role === "analista" ||
-    user?.role === "treinee";
+  const canCreateProposta = sessionHasModuleVerb(user, "propostas", "create");
+  const canEditProposta = sessionHasModuleVerb(user, "propostas", "edit");
+  const canDeleteProposta = sessionHasModuleVerb(user, "propostas", "delete");
+  const canQuickCreateEmpreendimento = sessionHasModuleVerb(
+    user,
+    "imoveis",
+    "create",
+  );
   const { logoUrl, tenant } = useTenantTheme();
   const pdfBrand = useMemo<PropostaPdfBrand>(
     () => ({
@@ -2746,6 +2750,7 @@ export function PropostasPage() {
         title="Propostas"
         description="Lançamentos e vendas de usados no mesmo pipeline"
         actions={
+          canCreateProposta ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button>
@@ -2762,6 +2767,7 @@ export function PropostasPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          ) : null
         }
       />
 
@@ -3243,8 +3249,10 @@ export function PropostasPage() {
                       brand={pdfBrand}
                       compact
                       onView={() => setSelected(p)}
-                      onEdit={() => openEdit(p)}
-                      onDelete={() => setDeleteId(p.id)}
+                      onEdit={canEditProposta ? () => openEdit(p) : undefined}
+                      onDelete={
+                        canDeleteProposta ? () => setDeleteId(p.id) : undefined
+                      }
                       onVincular={() => setVinculoTarget(p)}
                       onRequestWhatsAppPhone={(item) => {
                         setWhatsAppTarget(item);

@@ -28,6 +28,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getSession } from "@/lib/auth";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import {
   createTreinamentoLink,
   createTreinamentoSecao,
@@ -67,13 +68,6 @@ export const Route = createFileRoute("/_app/treinamento")({
   component: TreinamentoPage,
 });
 
-const MANAGE_ROLES = new Set([
-  "super_admin",
-  "admin",
-  "gerente",
-  "analista",
-  "treinee",
-]);
 const MAX_DEPTH = 4;
 
 function secaoMatches(secao: TreinamentoSecao, query: string): boolean {
@@ -91,7 +85,9 @@ function secaoMatches(secao: TreinamentoSecao, query: string): boolean {
 
 function TreinamentoPage() {
   const user = getSession();
-  const canManage = Boolean(user && MANAGE_ROLES.has(user.role));
+  const canManage =
+    sessionHasModuleVerb(user, "treinamento", "create") ||
+    sessionHasModuleVerb(user, "treinamento", "edit");
   const [secoes, setSecoes] = useState<TreinamentoSecao[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");

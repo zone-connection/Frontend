@@ -135,7 +135,7 @@ import {
   canSeeRetrabalhoLead,
   isCorretorLike,
 } from "@/lib/permissions";
-import { canUserAction } from "@/lib/user-permissions";
+import { canUserAction, sessionHasModuleVerb } from "@/lib/user-permissions";
 import { leadPodeRedistribuir } from "@/lib/documentacao-status";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
@@ -751,6 +751,8 @@ function LeadsPage() {
   const canDeleteLeads = user
     ? canUserAction(user.role, user.permissions, "leads.delete")
     : false;
+  const canCreateLeads =
+    user?.role === "super_admin" || sessionHasModuleVerb(user, "leads", "create");
   const isCorretor = !canSeeTeam && !canViewOthers;
   const canWriteTriagem = roleCanWriteTriagem(user?.role);
   const { isModuleEnabled, modules } = useTenantTheme();
@@ -2284,6 +2286,7 @@ function LeadsPage() {
                 </Link>
               </Button>
             ) : null}
+            {canCreateLeads ? (
             <Button
               size="sm"
               onClick={openCreate}
@@ -2293,6 +2296,7 @@ function LeadsPage() {
               <Plus className="mr-1.5 size-3.5" />
               {isPlatformAdmin ? "Nova empresa" : "Novo lead"}
             </Button>
+            ) : null}
           </div>
         }
       />

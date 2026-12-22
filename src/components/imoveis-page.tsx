@@ -71,6 +71,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { canAccessRoute } from "@/lib/permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   Table,
@@ -743,13 +744,10 @@ export function ImoveisPage({
   const user = getSession();
   const mostrarPrevisao = useMostrarDatasPrevisao();
   const esconderPrazo = ocultarPrazoEntrega || !mostrarPrevisao;
-  const isAdmin = user?.role === "admin";
-  const isAnalista = user?.role === "analista";
-  const isTreinee = user?.role === "treinee";
-  const canManage =
-    isAdmin || user?.role === "gerente" || isAnalista || isTreinee;
-  const canCreate = canManage;
-  const canDelete = isAdmin || isAnalista || isTreinee;
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
+  const canCreate = sessionHasModuleVerb(user, "imoveis", "create");
+  const canManage = sessionHasModuleVerb(user, "imoveis", "edit");
+  const canDelete = sessionHasModuleVerb(user, "imoveis", "delete");
   const canOpenFunil = Boolean(
     user &&
       canAccessRoute(
@@ -760,7 +758,7 @@ export function ImoveisPage({
         user.permissions,
       ),
   );
-  const canCreateCatalog = canManage;
+  const canCreateCatalog = canCreate || canManage;
   const { catalog, addItem, updateItem, removeItem, colorByLabel } =
     useCatalog();
   const { loading: cepLoading, buscar: buscarCep } = useConsultaCep();

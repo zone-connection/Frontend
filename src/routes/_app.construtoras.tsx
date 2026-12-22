@@ -44,6 +44,7 @@ import {
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { canViewRankingVendas, isCorretorLike } from "@/lib/permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -323,17 +324,11 @@ function ConstrutorasPage() {
   const routeSearch = Route.useSearch();
   const navigate = Route.useNavigate();
   const user = getSession();
-  const isAdmin = user?.role === "admin";
   const canViewVendas = canViewRankingVendas(user);
   const showVgvTotal = canViewVendas && !isCorretorLike(user?.role);
-  const canManage =
-    isAdmin ||
-    user?.role === "gerente" ||
-    user?.role === "analista" ||
-    user?.role === "treinee" ||
-    user?.role === "corretor";
-  const canDelete = isAdmin || user?.role === "treinee";
-  const canCreate = canManage;
+  const canCreate = sessionHasModuleVerb(user, "construtoras", "create");
+  const canManage = sessionHasModuleVerb(user, "construtoras", "edit");
+  const canDelete = sessionHasModuleVerb(user, "construtoras", "delete");
   const canSeeViabilizadorContato = user?.role !== "corretor";
   const { catalog } = useCatalog();
   const ccas = catalog.cca ?? [];

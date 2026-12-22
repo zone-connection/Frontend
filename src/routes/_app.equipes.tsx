@@ -45,6 +45,7 @@ import { TABLE_LUX, TABLE_SHELL } from "@/lib/filter-bar";
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { isCorretorLike } from "@/lib/permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import {
   createEquipe,
   deleteEquipe,
@@ -208,7 +209,10 @@ function MemberTableRow({
 
 function EquipesPage() {
   const session = getSession();
-  const canManage = session?.role === "admin";
+  const canManage =
+    session?.role === "super_admin" ||
+    sessionHasModuleVerb(session, "equipes", "create") ||
+    sessionHasModuleVerb(session, "equipes", "edit");
   const canResetMemberPassword =
     session?.role === "admin" || session?.role === "gerente";
 

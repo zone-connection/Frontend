@@ -95,6 +95,7 @@ import {
   isGerenteAllowed,
 } from "@/lib/tenant-modules";
 import { canViewTeamData, isCorretorLike } from "@/lib/permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -477,11 +478,11 @@ function Usuarios() {
   const isGerente = session?.role === "gerente";
   const isManager = session ? canViewTeamData(session.role) : false;
   const canCreateBroker =
-    isAdmin ||
-    isPlatformAdmin ||
-    isGerente ||
-    session?.role === "analista";
-  const canManageUsers = isAdmin || isPlatformAdmin;
+    isPlatformAdmin || sessionHasModuleVerb(session, "usuarios", "create");
+  const canManageUsers =
+    isPlatformAdmin || sessionHasModuleVerb(session, "usuarios", "edit");
+  const canDeleteUsers =
+    isPlatformAdmin || sessionHasModuleVerb(session, "usuarios", "delete");
   const canUseAnalista = isAnalistaAllowed(
     session?.tenant?.plano,
     session?.tenant?.modules ?? null,
@@ -800,8 +801,18 @@ function Usuarios() {
       toast.error("Na plataforma só é possível cadastrar super admins.");
       return;
     }
-    if (!isPlatformAdmin && !isAdmin && !isSolo && form.role !== "corretor") {
+    if (
+      !isPlatformAdmin &&
+      !isAdmin &&
+      !isSolo &&
+      form.role !== "corretor" &&
+      !sessionHasModuleVerb(session, "usuarios", "create")
+    ) {
       toast.error("Gerentes e analistas podem cadastrar somente corretores.");
+      return;
+    }
+    if (!isPlatformAdmin && !isAdmin && form.role === "admin") {
+      toast.error("Somente administradores podem cadastrar outro administrador.");
       return;
     }
     if (
@@ -1647,7 +1658,7 @@ function Usuarios() {
                             )}
                           </DropdownMenuItem>
                         )}
-                        {(canManageUsers ||
+                        {(canDeleteUsers ||
                           (isGerente && isCorretorLike(u.role))) && (
                           <>
                             <DropdownMenuSeparator />
