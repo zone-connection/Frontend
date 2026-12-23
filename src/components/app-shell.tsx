@@ -945,7 +945,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (to === "/captacao" || to.startsWith("/captacao/")) {
       return isModuleEnabled("captacao");
     }
-    if (to.startsWith("/imoveis-usados")) return false;
+    if (to.startsWith("/imoveis-usados")) return isModuleEnabled("imoveisUsados");
     if (to.startsWith("/locacao")) return isModuleEnabled("locacao");
     if (to.startsWith("/parcerias")) return isModuleEnabled("parcerias");
     if (to === "/rh" || to.startsWith("/rh/")) return isModuleEnabled("rh");
@@ -955,7 +955,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   function groupMenuAllows(id: string) {
     if (id === "captacao") return isModuleEnabled("captacao");
     if (id === "imoveis-usados" || id === "venda-usados" || id === "usados") {
-      return false;
+      return isModuleEnabled("imoveisUsados");
     }
     if (id === "parcerias") return isModuleEnabled("parcerias");
     if (id === "locacao") return isModuleEnabled("locacao");
