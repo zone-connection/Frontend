@@ -160,6 +160,7 @@ import {
   fetchCaptacaoImoveis,
   formatBrl,
   imovelCapaUrl,
+  updateCaptacaoImovel,
   IMOVEL_CARACTERISTICAS_DIFERENCIAIS,
   IMOVEL_DETALHES_IMOVEL,
   IMOVEL_LOCALIZACAO_INFRA,
@@ -1041,6 +1042,31 @@ export function ImoveisPage({
       );
       toast.success(
         next ? "Empreendimento visível no site." : "Empreendimento oculto do site.",
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível atualizar a visibilidade no site.",
+      );
+    }
+  }
+
+  async function toggleCaptacaoVisivelNoSite(item: Imovel, next: boolean) {
+    if (!isAdmin) return;
+    try {
+      const updated = await updateCaptacaoImovel(item.id, {
+        visivelNoSite: next,
+      });
+      setCaptacaoImoveis((rows) =>
+        rows.map((row) =>
+          row.id === item.id
+            ? { ...row, visivelNoSite: updated.visivelNoSite }
+            : row,
+        ),
+      );
+      toast.success(
+        next ? "Imóvel visível no site." : "Imóvel oculto do site.",
       );
     } catch (err) {
       toast.error(
@@ -2523,6 +2549,17 @@ export function ImoveisPage({
                       <span className="min-w-0 flex-1 truncate">{item.titulo}</span>
                       <ArrowRight className="size-3.5 shrink-0" />
                     </p>
+                    {isAdmin ? (
+                      <label className="flex items-center gap-2 text-xs text-[#5C6B76]">
+                        <Switch
+                          checked={item.visivelNoSite === true}
+                          onCheckedChange={(checked) =>
+                            void toggleCaptacaoVisivelNoSite(item, checked)
+                          }
+                        />
+                        Exibir no site
+                      </label>
+                    ) : null}
                     <div className="flex items-center gap-2 pt-1">
                       <Button type="button" variant="outline" size="sm" className="flex-1 rounded-full" asChild>
                         <Link to="/captacao/imoveis/$id" params={{ id: item.id }}>

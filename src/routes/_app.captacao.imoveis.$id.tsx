@@ -28,6 +28,8 @@ import { PropostaLinkPublicoButton } from "@/components/proposta-link-publico-bu
 import { BRAND_GRADIENT_BTN } from "@/lib/brand-gradient";
 import { ArrowLeft, Building2, Loader2, Pencil, Trash2 } from "lucide-react";
 import { PropostasDoAlvo } from "@/components/propostas-do-alvo";
+import { Switch } from "@/components/ui/switch";
+import { getSession } from "@/lib/auth";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/captacao/imoveis/$id")({
@@ -45,6 +47,9 @@ function ImovelDetalhePage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [fotoBusy, setFotoBusy] = useState(false);
+  const [savingSite, setSavingSite] = useState(false);
+  const user = getSession();
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
 
   useEffect(() => {
     void fetchCaptacaoImovel(id)
@@ -108,7 +113,36 @@ function ImovelDetalhePage() {
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin ? (
+            <label className="flex items-center gap-2 rounded-full border border-border/80 bg-card px-3 py-1.5 text-xs font-medium">
+              <Switch
+                checked={item.visivelNoSite === true}
+                disabled={savingSite}
+                onCheckedChange={(checked) => {
+                  setSavingSite(true);
+                  void updateCaptacaoImovel(item.id, { visivelNoSite: checked })
+                    .then((next) => {
+                      setItem(next);
+                      toast.success(
+                        checked
+                          ? "Imóvel visível no site."
+                          : "Imóvel oculto do site.",
+                      );
+                    })
+                    .catch((err) => {
+                      toast.error(
+                        err instanceof ApiError
+                          ? err.message
+                          : "Não foi possível atualizar a visibilidade no site.",
+                      );
+                    })
+                    .finally(() => setSavingSite(false));
+                }}
+              />
+              <span>Exibir no site</span>
+            </label>
+          ) : null}
           <Button size="sm" variant="outline" onClick={() => { setFicha(imovelToFicha(item)); setOpen(true); }}>
             <Pencil className="mr-1 h-3.5 w-3.5" />
             Editar ficha
