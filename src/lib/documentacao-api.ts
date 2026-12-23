@@ -178,6 +178,7 @@ export async function abrirFichaGuiada(input: {
   nome: string;
   construtoraId?: string | null;
   empreendimentoId?: string | null;
+  imovelId?: string | null;
   fonte: string;
   origem?: "lancamento" | "usado";
 }): Promise<Documentacao> {

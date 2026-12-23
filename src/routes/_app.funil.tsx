@@ -118,6 +118,7 @@ import {
   DetailField,
 } from "@/components/form-dialog";
 import { fetchConstrutoras, type Construtora } from "@/lib/construtoras-api";
+import { fetchCaptacaoImoveis, type Imovel } from "@/lib/captacao-api";
 import {
   createEmpreendimento,
   fetchEmpreendimentos,
@@ -595,6 +596,8 @@ export function ComercialFunilBoard({
   const [fichaSaving, setFichaSaving] = useState(false);
   const [construtoras, setConstrutoras] = useState<Construtora[]>([]);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
+  const [imoveisCatalogo, setImoveisCatalogo] = useState<Imovel[]>([]);
+  const [catalogoFichaPronto, setCatalogoFichaPronto] = useState(false);
   const [vendaConferencia, setVendaConferencia] = useState<{
     lead: Lead;
     stage: StageId;
@@ -1512,21 +1515,63 @@ export function ComercialFunilBoard({
   }
 
   async function loadCatalogoFicha() {
-    if (construtoras.length > 0 && empreendimentos.length > 0) return;
+    if (catalogoFichaPronto) return;
     try {
-      const [c, e] = await Promise.all([
+      const [c, e, imoveis] = await Promise.all([
         fetchConstrutoras(),
         fetchEmpreendimentos(),
+        fetchCaptacaoImoveis().catch(() => [] as Imovel[]),
       ]);
       setConstrutoras(c);
       setEmpreendimentos(e);
+      setImoveisCatalogo(imoveis);
+      setCatalogoFichaPronto(true);
     } catch (err) {
       toast.error(
         err instanceof ApiError
           ? err.message
-          : "Não foi possível carregar construtoras e empreendimentos.",
+          : "Não foi possível carregar o catálogo de imóveis.",
       );
     }
+  }
+
+  const catalogoFicha = useMemo(() => {
+    const idsEspelho = new Set(
+      empreendimentos
+        .map((item) => item.imovelId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const idsEmpreendimento = new Set(empreendimentos.map((item) => item.id));
+    const itens = [
+      ...empreendimentos.map((item) => ({
+        value: item.id,
+        nome: item.nome,
+        usado: Boolean(item.imovelId),
+        empreendimentoId: item.id,
+        imovelId: item.imovelId ?? null,
+        construtoraId: item.construtoraId,
+      })),
+      ...imoveisCatalogo
+        .filter(
+          (item) =>
+            !idsEspelho.has(item.id) &&
+            !(item.empreendimentoId && idsEmpreendimento.has(item.empreendimentoId)),
+        )
+        .map((item) => ({
+          value: `imovel:${item.id}`,
+          nome: item.titulo || "Imóvel usado",
+          usado: true,
+          empreendimentoId: item.empreendimentoId ?? null,
+          imovelId: item.id,
+          construtoraId: null as string | null,
+        })),
+    ];
+    itens.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return itens;
+  }, [empreendimentos, imoveisCatalogo]);
+
+  function itemCatalogoFicha(value: string) {
+    return catalogoFicha.find((item) => item.value === value) ?? null;
   }
 
   async function carregarPropostasDoLead(leadId: string) {
@@ -1764,9 +1809,14 @@ export function ComercialFunilBoard({
 
   async function confirmarEntradaAnalise() {
     if (!fichaEntrada) return;
-    if (!fichaFonte || (!fichaUsado && (!fichaConstrutoraId || !fichaEmpreendimentoId))) {
+    const itemCatalogo = itemCatalogoFicha(fichaEmpreendimentoId);
+    const usado = fichaUsado || Boolean(itemCatalogo?.usado);
+    if (
+      !fichaFonte ||
+      (!usado && (!fichaConstrutoraId || !itemCatalogo?.empreendimentoId))
+    ) {
       toast.error(
-        fichaUsado
+        usado
           ? "Informe a fonte."
           : "Informe a construtora, o empreendimento e a fonte.",
       );
@@ -1781,12 +1831,15 @@ export function ComercialFunilBoard({
       const doc = await abrirFichaGuiada({
         leadId: fichaEntrada.lead.id,
         nome: fichaEntrada.lead.nome,
-        construtoraId: fichaUsado ? fichaConstrutoraId || null : fichaConstrutoraId,
-        empreendimentoId: fichaUsado
-          ? fichaEmpreendimentoId || null
-          : fichaEmpreendimentoId,
+        construtoraId: usado
+          ? itemCatalogo?.construtoraId || fichaConstrutoraId || null
+          : fichaConstrutoraId,
+        empreendimentoId: usado
+          ? itemCatalogo?.empreendimentoId || null
+          : itemCatalogo?.empreendimentoId || fichaEmpreendimentoId,
+        imovelId: itemCatalogo?.imovelId || null,
         fonte: fichaFonte,
-        origem: fichaUsado ? "usado" : "lancamento",
+        origem: usado ? "usado" : "lancamento",
       });
       const destino = fichaEntrada.comStatus
         ? etapaDoStatus(statusEtapa1, fichaEntrada.stage)
@@ -3394,14 +3447,22 @@ export function ComercialFunilBoard({
               <Label>
                 Empreendimento{fichaUsado ? " (opcional)" : ""}
               </Label>
-              <Select value={fichaEmpreendimentoId} onValueChange={setFichaEmpreendimentoId}>
+              <Select
+                value={fichaEmpreendimentoId}
+                onValueChange={(id) => {
+                  const item = itemCatalogoFicha(id);
+                  setFichaEmpreendimentoId(id);
+                  setFichaUsado(Boolean(item?.usado));
+                  if (item?.construtoraId) setFichaConstrutoraId(item.construtoraId);
+                }}
+              >
                 <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                 <SelectContent>
-                  {empreendimentos
-                    .filter((item) => !fichaConstrutoraId || item.construtoraId === fichaConstrutoraId)
-                    .map((item) => (
-                      <SelectItem key={item.id} value={item.id}>{item.nome}</SelectItem>
-                    ))}
+                  {catalogoFicha.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.nome}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
