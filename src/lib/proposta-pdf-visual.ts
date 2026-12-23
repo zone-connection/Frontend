@@ -449,7 +449,8 @@ export async function buildPropostaPdfVisual(
     doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
     doc.setCharSpace(1.1);
-    doc.text("PROPONENTE", rightX, lineY + 18);
+    const segundoNome = p.proponente2?.nome?.trim();
+    doc.text(segundoNome ? "PROPONENTE 01" : "PROPONENTE", rightX, lineY + 18);
     doc.setCharSpace(0);
     doc.setFontSize(7);
     doc.text("NOME DO CLIENTE", rightX, lineY + 32);
@@ -461,6 +462,20 @@ export async function buildPropostaPdfVisual(
       colW,
     );
     doc.text(client.slice(0, 2), rightX, lineY + 48);
+    if (segundoNome) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(...MUTED);
+      doc.setCharSpace(1.1);
+      doc.text("PROPONENTE 02", rightX, lineY + 68);
+      doc.setCharSpace(0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(...INK);
+      const segundo = doc.splitTextToSize(segundoNome.toUpperCase(), colW);
+      doc.text(segundo.slice(0, 2), rightX, lineY + 84);
+      return Math.max(afterName + 52, lineY + 84 + 20);
+    }
     return Math.max(afterName + 52, lineY + 48 + 20);
   }
 

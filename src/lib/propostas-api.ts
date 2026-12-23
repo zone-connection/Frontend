@@ -107,6 +107,24 @@ export type Proposta = {
   taxaEngenharia?: number | null;
   taxaEngenhariaGratis?: boolean;
   propostaUsado?: boolean;
+  /** Segundo proponente (cônjuge), quando houver. */
+  proponente2?: {
+    nome: string | null;
+    cpf: string | null;
+    rg: string | null;
+    rgOrgaoEmissor: string | null;
+    dataNascimento: string | null;
+    nacionalidade: string | null;
+    estadoCivil: string | null;
+    renda: number | null;
+    telefone: string | null;
+    email: string | null;
+    profissao: string | null;
+    endereco: string | null;
+    bairro: string | null;
+    cidade: string | null;
+    cep: string | null;
+  } | null;
   incc?: number | null;
   evolucaoParcelas?: number | null;
   evolucaoInicial?: number | null;

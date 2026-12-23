@@ -47,6 +47,7 @@ export function PropostaRelatorioSheet({
   codigo,
   data,
   clienteNome,
+  segundoProponente,
   subtituloImobiliaria,
   linhas,
   total,
@@ -60,6 +61,7 @@ export function PropostaRelatorioSheet({
   codigo: string;
   data: string;
   clienteNome: string;
+  segundoProponente?: string | null;
   subtituloImobiliaria: string;
   linhas: RelatorioLinha[];
   total: number;
@@ -184,7 +186,7 @@ export function PropostaRelatorioSheet({
             </p>
             <span className="mt-4 block h-px w-full bg-[var(--pv-line)]" />
             <p className="mt-4 text-[10px] tracking-[0.18em] text-[var(--pv-muted)]">
-              PROPONENTE
+              {segundoProponente?.trim() ? "PROPONENTE 01" : "PROPONENTE"}
             </p>
             <p className="mt-1 text-[9px] tracking-[0.12em] text-[var(--pv-muted)]">
               NOME DO CLIENTE
@@ -192,6 +194,16 @@ export function PropostaRelatorioSheet({
             <p className="mt-1 text-[14px] font-semibold uppercase">
               {clienteNome.trim() || "----"}
             </p>
+            {segundoProponente?.trim() ? (
+              <>
+                <p className="mt-3 text-[10px] tracking-[0.18em] text-[var(--pv-muted)]">
+                  PROPONENTE 02
+                </p>
+                <p className="mt-1 text-[14px] font-semibold uppercase">
+                  {segundoProponente.trim()}
+                </p>
+              </>
+            ) : null}
           </div>
         </div>
 

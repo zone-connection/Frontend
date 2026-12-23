@@ -655,6 +655,7 @@ function PropostaFormPreview({
   subtitulo,
   accent,
   usado,
+  segundoProponente,
 }: {
   form: FormState;
   total: number;
@@ -665,6 +666,7 @@ function PropostaFormPreview({
   subtitulo: string;
   accent?: string | null;
   usado?: boolean;
+  segundoProponente?: string | null;
 }) {
   const desconto = moneyOrZero(form.desconto);
   const negociado = Math.max(0, moneyOrZero(form.valor) - desconto);
@@ -684,6 +686,7 @@ function PropostaFormPreview({
         codigo={codigo}
         data={data}
         clienteNome={form.clienteNome}
+        segundoProponente={segundoProponente}
         subtituloImobiliaria={subtitulo}
         linhas={linhasDoFormulario(form)}
         total={total}
@@ -1263,8 +1266,8 @@ function CampoUsado({
 type UsadoSecao = "proponente" | "conjuge" | "imovel" | "valores" | "despesas";
 
 const USADO_SECOES: { id: UsadoSecao; label: string }[] = [
-  { id: "proponente", label: "Proponente" },
-  { id: "conjuge", label: "Cônjuge" },
+  { id: "proponente", label: "Proponente 01" },
+  { id: "conjuge", label: "Proponente 02" },
   { id: "imovel", label: "Imóvel" },
   { id: "valores", label: "Valores" },
   { id: "despesas", label: "Despesas" },
@@ -1431,6 +1434,7 @@ function usadoFormVazio(responsavelId = "") {
     estadoCivil: "",
     profissao: "",
     conjugeNome: "",
+    conjugeIdentidade: "",
     conjugeEndereco: "",
     conjugeBairro: "",
     conjugeCidade: "",
@@ -2202,7 +2206,26 @@ export function PropostasPage() {
       clienteRegimeBens: null,
       clienteDataCasamento: null,
       clienteNomePai: null,
-      clienteNomeMae: usadoForm.conjugeNome.trim() || null,
+      clienteNomeMae: null,
+      proponente2: usadoForm.conjugeNome.trim() || usadoForm.conjugeCpf.trim()
+        ? {
+            nome: usadoForm.conjugeNome.trim() || null,
+            cpf: usadoForm.conjugeCpf.trim() || null,
+            rg: usadoForm.conjugeIdentidade.trim() || null,
+            rgOrgaoEmissor: usadoForm.conjugeOrgao.trim() || null,
+            dataNascimento: usadoForm.conjugeNascimento.trim() || null,
+            nacionalidade: usadoForm.conjugeNacionalidade.trim() || null,
+            estadoCivil: usadoForm.conjugeEstadoCivil.trim() || null,
+            renda: parseMoney(usadoForm.conjugeRenda),
+            telefone: usadoForm.conjugeTelefone.trim() || null,
+            email: usadoForm.conjugeEmail.trim() || null,
+            profissao: usadoForm.conjugeProfissao.trim() || null,
+            endereco: usadoForm.conjugeEndereco.trim() || null,
+            bairro: usadoForm.conjugeBairro.trim() || null,
+            cidade: usadoForm.conjugeCidade.trim() || null,
+            cep: usadoForm.conjugeCep.trim() || null,
+          }
+        : null,
       clienteRenda: parseMoney(base.clienteRenda),
       clienteTelefoneFixo: null,
       clienteEmail: texto(base.clienteEmail),
@@ -5379,9 +5402,10 @@ export function PropostasPage() {
               </FormSection>
             ) : null}
             {usadoSecao === "conjuge" ? (
-              <FormSection title="Cônjuge">
+              <FormSection title="Proponente 02">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <CampoUsado label="Nome" value={usadoForm.conjugeNome} onChange={(conjugeNome) => setUsadoForm((f) => ({ ...f, conjugeNome }))} className="sm:col-span-2" />
+                  <CampoUsado label="Identidade" value={usadoForm.conjugeIdentidade} onChange={(conjugeIdentidade) => setUsadoForm((f) => ({ ...f, conjugeIdentidade }))} />
                   <CampoUsado label="Endereço" value={usadoForm.conjugeEndereco} onChange={(conjugeEndereco) => setUsadoForm((f) => ({ ...f, conjugeEndereco }))} className="sm:col-span-2" />
                   <CampoUsado label="Bairro" value={usadoForm.conjugeBairro} onChange={(conjugeBairro) => setUsadoForm((f) => ({ ...f, conjugeBairro }))} />
                   <CampoUsado label="Cidade" value={usadoForm.conjugeCidade} onChange={(conjugeCidade) => setUsadoForm((f) => ({ ...f, conjugeCidade }))} />
@@ -5699,6 +5723,7 @@ export function PropostasPage() {
               <PropostaFormPreview
                 form={formularioDoUsado(usadoForm)}
                 usado
+                segundoProponente={usadoForm.conjugeNome}
                 total={moneyOrZero(usadoForm.valor)}
                 companyName={tenant?.name?.trim() || "Imobiliária"}
                 logoUrl={logoUrl}
