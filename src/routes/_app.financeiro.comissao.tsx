@@ -1017,6 +1017,24 @@ function Page() {
                       label="Comissão bruta"
                       value={brl(numberValue(detail.comissaoBruta))}
                     />
+                    {(detail.parcelas?.length ?? 0) > 1
+                      ? detail.parcelas?.map((parcela) => (
+                          <DetailField
+                            key={`parcela-${parcela.numero}`}
+                            label={`Parcela ${parcela.numero}`}
+                            value={
+                              parcela.percentualImobiliaria
+                                ? `${brl(numberValue(parcela.valor))} · imobiliária ${numberValue(parcela.percentualImobiliaria).toLocaleString("pt-BR")}%`
+                                : `${numberValue(parcela.percentual).toLocaleString("pt-BR")}% · ${brl(numberValue(parcela.valor))}`
+                            }
+                          />
+                        ))
+                      : (
+                          <DetailField
+                            label="Recebimento"
+                            value="1 parcela · 100%"
+                          />
+                        )}
                     <DetailField
                       label="ISS"
                       value={brl(numberValue(detail.valorIss))}

@@ -127,6 +127,21 @@ export type Comissao = {
   percentualPremiacaoGerente?: number;
   valorPremiacaoGerente?: number;
   valorPremiacaoRestante?: number;
+  quantidadeParcelas?: number;
+  parcelas?: Array<{
+    numero: number;
+    percentual: number;
+    valor: number;
+    percentualImobiliaria?: number;
+    percentualIss?: number;
+    percentualTributos?: number;
+    percentualCorretor?: number;
+    percentualGerente?: number;
+    percentualCaixa?: number;
+    percentualSocios?: number;
+    valorCaixa?: number;
+    valorSocios?: number;
+  }>;
   status: ComissaoStatus;
   observacao?: string;
   createdAt: string;
@@ -169,8 +184,23 @@ export type ComissaoPremiacao = {
   valorPremiacaoRestante?: number;
 };
 
+export type ComissaoParcelasInput = {
+  quantidadeParcelas?: number;
+  parcelas?: Array<{
+    percentual?: number;
+    percentualImobiliaria?: number;
+    percentualIss?: number;
+    percentualTributos?: number;
+    percentualCorretor?: number;
+    percentualGerente?: number;
+    percentualCaixa?: number;
+    percentualSocios?: number;
+  }>;
+};
+
 export type CreateComissaoInput = ComissaoPercentuais &
-  ComissaoPremiacao & {
+  ComissaoPremiacao &
+  ComissaoParcelasInput & {
     documentacaoId: string;
     dataPrevistaRecebimento: string;
     status?: ComissaoStatus;
@@ -178,7 +208,8 @@ export type CreateComissaoInput = ComissaoPercentuais &
   };
 
 export type CreateComissaoVendaAvulsaInput = ComissaoPercentuais &
-  ComissaoPremiacao & {
+  ComissaoPremiacao &
+  ComissaoParcelasInput & {
     clienteNome: string;
     vgv: number;
     dataVenda: string;
@@ -197,7 +228,8 @@ export type CreateTituloComissaoResponse = {
 };
 
 export type UpdateComissaoInput = Partial<ComissaoPercentuais> &
-  Partial<ComissaoPremiacao> & {
+  Partial<ComissaoPremiacao> &
+  ComissaoParcelasInput & {
     dataPrevistaRecebimento?: string;
     status?: ComissaoStatus;
     observacao?: string;

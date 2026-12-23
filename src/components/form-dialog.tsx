@@ -138,6 +138,7 @@ export function FormSection({
   icon,
   title,
   description,
+  action,
   children,
   className,
   iconClassName,
@@ -145,6 +146,7 @@ export function FormSection({
   icon?: ReactNode;
   title: string;
   description?: ReactNode;
+  action?: ReactNode;
   children: ReactNode;
   className?: string;
   iconClassName?: string;
@@ -156,25 +158,28 @@ export function FormSection({
         className,
       )}
     >
-      <div className="flex items-start gap-2.5">
-        {icon ? (
-          <span
-            className={cn(
-              "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#079ED4] text-white shadow-[0_6px_14px_rgba(7,158,212,0.28)]",
-              iconClassName,
-            )}
-          >
-            {icon}
-          </span>
-        ) : null}
-        <div className="min-w-0 space-y-0.5">
-          <div className="text-sm font-medium">{title}</div>
-          {description ? (
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {description}
-            </p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          {icon ? (
+            <span
+              className={cn(
+                "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#079ED4] text-white shadow-[0_6px_14px_rgba(7,158,212,0.28)]",
+                iconClassName,
+              )}
+            >
+              {icon}
+            </span>
           ) : null}
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-sm font-medium">{title}</div>
+            {description ? (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {description}
+              </p>
+            ) : null}
+          </div>
         </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
       </div>
       {children}
     </section>

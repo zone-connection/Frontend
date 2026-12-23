@@ -63,6 +63,10 @@ import {
 } from "@/lib/financeiro-api";
 import { BRAND_GRADIENT_BTN, BRAND_GRADIENT_STYLE } from "@/lib/brand-gradient";
 import { brl, formatDate } from "@/lib/financeiro-mock";
+import {
+  MAX_PARCELAS_COMISSAO,
+  quantidadeParcelasNumero,
+} from "@/lib/comissao-parcelas";
 import { formatMoneyInput, maskMoneyInput, parseOptionalMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
 import {
@@ -101,8 +105,21 @@ export type ComissaoFormState = {
   percentualPremiacaoImposto: string;
   percentualPremiacaoImobiliaria: string;
   percentualPremiacaoGerente: string;
+  quantidadeParcelas: string;
+  percentualComissao: string;
+  parcelasComissao: ParcelaComissaoForm[];
   status: ComissaoStatus;
   observacao: string;
+};
+
+export type ParcelaComissaoForm = {
+  percentualImobiliaria: string;
+  percentualIss: string;
+  percentualTributos: string;
+  percentualCorretor: string;
+  percentualGerente: string;
+  percentualCaixa: string;
+  percentualSocios: string;
 };
 
 const EMPTY_FORM: ComissaoFormState = {
@@ -127,9 +144,130 @@ const EMPTY_FORM: ComissaoFormState = {
   percentualPremiacaoImposto: "",
   percentualPremiacaoImobiliaria: "",
   percentualPremiacaoGerente: "",
+  quantidadeParcelas: "1",
+  percentualComissao: "",
+  parcelasComissao: [parcelaComissaoVazia()],
   status: "pendente",
   observacao: "",
 };
+
+function percentualTexto(value: number) {
+  const rounded = Math.round(value * 10000) / 10000;
+  return String(rounded);
+}
+
+function aplicarPercentualComissaoNasParcelas(
+  parcelas: ParcelaComissaoForm[],
+  total: number,
+  quantidade: number,
+): ParcelaComissaoForm[] {
+  if (quantidade <= 1 || total <= 0) {
+    return Array.from({ length: Math.max(1, quantidade) }, (_, index) =>
+      parcelas[index] ?? parcelaComissaoVazia(),
+    );
+  }
+  const percentuais = Array.from({ length: quantidade }, () =>
+    Math.round((total / quantidade) * 10000) / 10000,
+  );
+  const somaAnterior = percentuais
+    .slice(0, -1)
+    .reduce((acc, percentual) => Math.round((acc + percentual) * 10000) / 10000, 0);
+  percentuais[quantidade - 1] =
+    Math.round((total - somaAnterior) * 10000) / 10000;
+  return percentuais.map((percentual, index) => ({
+    ...(parcelas[index] ?? parcelaComissaoVazia()),
+    percentualImobiliaria: percentualTexto(percentual),
+  }));
+}
+
+function parcelaComissaoVazia(
+  origem?: Partial<ParcelaComissaoForm>,
+): ParcelaComissaoForm {
+  return {
+    percentualImobiliaria: origem?.percentualImobiliaria ?? "",
+    percentualIss: origem?.percentualIss ?? "",
+    percentualTributos: origem?.percentualTributos ?? "",
+    percentualCorretor: origem?.percentualCorretor ?? "",
+    percentualGerente: origem?.percentualGerente ?? "",
+    percentualCaixa: origem?.percentualCaixa ?? "",
+    percentualSocios: origem?.percentualSocios ?? "",
+  };
+}
+
+function parcelaTemPercentuais(parcela: {
+  percentualImobiliaria?: number;
+}) {
+  return Number(parcela.percentualImobiliaria) > 0;
+}
+
+function percentuaisDaParcela(
+  parcela: ParcelaComissaoForm,
+  isSolo: boolean,
+) {
+  const base = {
+    percentualImobiliaria: numberValue(parcela.percentualImobiliaria),
+    percentualIss: numberValue(parcela.percentualIss),
+    percentualTributos: numberValue(parcela.percentualTributos),
+    percentualCorretor: numberValue(parcela.percentualCorretor),
+    percentualGerente: numberValue(parcela.percentualGerente),
+    percentualCaixa: numberValue(parcela.percentualCaixa),
+    percentualSocios: numberValue(parcela.percentualSocios),
+  };
+  if (!isSolo) return base;
+  return {
+    ...base,
+    percentualGerente: 0,
+    percentualSocios: 0,
+  };
+}
+
+function previewDaComissao(
+  vgv: number,
+  percentages: ReturnType<typeof percentuaisDaParcela>,
+) {
+  const gross = (vgv * percentages.percentualImobiliaria) / 100;
+  const iss = (gross * percentages.percentualIss) / 100;
+  const afterIss = gross - iss;
+  const taxes = (afterIss * percentages.percentualTributos) / 100;
+  const net = afterIss - taxes;
+  return {
+    gross,
+    iss,
+    taxes,
+    net,
+    broker: (net * percentages.percentualCorretor) / 100,
+    manager: (net * percentages.percentualGerente) / 100,
+    cash: (net * percentages.percentualCaixa) / 100,
+    partners: (net * percentages.percentualSocios) / 100,
+  };
+}
+
+function somarPreviews(
+  itens: Array<ReturnType<typeof previewDaComissao>>,
+) {
+  return itens.reduce(
+    (acc, item) => ({
+      gross: acc.gross + item.gross,
+      iss: acc.iss + item.iss,
+      taxes: acc.taxes + item.taxes,
+      net: acc.net + item.net,
+      broker: acc.broker + item.broker,
+      manager: acc.manager + item.manager,
+      cash: acc.cash + item.cash,
+      partners: acc.partners + item.partners,
+    }),
+    {
+      gross: 0,
+      iss: 0,
+      taxes: 0,
+      net: 0,
+      broker: 0,
+      manager: 0,
+      cash: 0,
+      partners: 0,
+    },
+  );
+}
 
 const REGISTRAR_DOC_KEY = "crm_comissao_registrar_documentacao";
 
@@ -227,6 +365,53 @@ function toForm(comissao: Comissao): ComissaoFormState {
     percentualPremiacaoGerente: String(
       comissao.percentualPremiacaoGerente ?? "",
     ),
+    quantidadeParcelas: String(
+      comissao.quantidadeParcelas ?? comissao.parcelas?.length ?? 1,
+    ),
+    percentualComissao:
+      (comissao.quantidadeParcelas ?? comissao.parcelas?.length ?? 1) > 1
+        ? percentualTexto(
+            (comissao.parcelas ?? []).reduce(
+              (acc, parcela) =>
+                acc + Number(parcela.percentualImobiliaria ?? 0),
+              0,
+            ) || Number(comissao.percentualImobiliaria ?? 0),
+          )
+        : "",
+    parcelasComissao:
+      comissao.parcelas && comissao.parcelas.length > 0
+        ? comissao.parcelas.map((parcela) =>
+            parcelaTemPercentuais(parcela)
+              ? parcelaComissaoVazia({
+                  percentualImobiliaria: String(parcela.percentualImobiliaria ?? ""),
+                  percentualIss: String(parcela.percentualIss ?? ""),
+                  percentualTributos: String(parcela.percentualTributos ?? ""),
+                  percentualCorretor: String(parcela.percentualCorretor ?? ""),
+                  percentualGerente: String(parcela.percentualGerente ?? ""),
+                  percentualCaixa: String(parcela.percentualCaixa ?? ""),
+                  percentualSocios: String(parcela.percentualSocios ?? ""),
+                })
+              : parcelaComissaoVazia({
+                  percentualImobiliaria: String(comissao.percentualImobiliaria ?? ""),
+                  percentualIss: String(comissao.percentualIss ?? ""),
+                  percentualTributos: String(comissao.percentualTributos ?? ""),
+                  percentualCorretor: String(comissao.percentualCorretor ?? ""),
+                  percentualGerente: String(comissao.percentualGerente ?? ""),
+                  percentualCaixa: String(comissao.percentualCaixa ?? ""),
+                  percentualSocios: String(comissao.percentualSocios ?? ""),
+                }),
+          )
+        : [
+            parcelaComissaoVazia({
+              percentualImobiliaria: String(comissao.percentualImobiliaria ?? ""),
+              percentualIss: String(comissao.percentualIss ?? ""),
+              percentualTributos: String(comissao.percentualTributos ?? ""),
+              percentualCorretor: String(comissao.percentualCorretor ?? ""),
+              percentualGerente: String(comissao.percentualGerente ?? ""),
+              percentualCaixa: String(comissao.percentualCaixa ?? ""),
+              percentualSocios: String(comissao.percentualSocios ?? ""),
+            }),
+          ],
     status: comissao.status,
     observacao: comissao.observacao ?? "",
   };
@@ -319,6 +504,10 @@ export function ComissaoLancamentoDialog({
               : {
                   ...current,
                   percentualCorretor: String(Number(me.comissaoPercentual)),
+                  parcelasComissao: current.parcelasComissao.map((parcela) => ({
+                    ...parcela,
+                    percentualCorretor: String(Number(me.comissaoPercentual)),
+                  })),
                 },
           );
         }
@@ -369,6 +558,25 @@ export function ComissaoLancamentoDialog({
   const saleSummary = selectedSale ?? editing ?? null;
   const avulsoVgv = parseOptionalMoneyInput(form.vgv) ?? 0;
   const previewVgv = isAvulsa ? avulsoVgv : numberValue(saleSummary?.vgv);
+  useEffect(() => {
+    const quantidade = quantidadeParcelasNumero(form.quantidadeParcelas);
+    const total = numberValue(form.percentualComissao);
+    if (quantidade <= 1 || total <= 0) return;
+    const parcelas = form.parcelasComissao.slice(0, quantidade);
+    if (parcelas.some((parcela) => parcela.percentualImobiliaria)) return;
+    setForm((current) => ({
+      ...current,
+      parcelasComissao: aplicarPercentualComissaoNasParcelas(
+        current.parcelasComissao,
+        total,
+        quantidade,
+      ),
+    }));
+  }, [
+    form.parcelasComissao,
+    form.percentualComissao,
+    form.quantidadeParcelas,
+  ]);
   function dadosNotaDoLancamento() {
     const nome = (value?: string | ComissaoRelacionamento | null) => {
       const text = relationName(value, "");
@@ -404,48 +612,44 @@ export function ComissaoLancamentoDialog({
     );
   }, [empreendimentos, form.construtoraId]);
 
+  const quantidadeParcelas = quantidadeParcelasNumero(form.quantidadeParcelas);
+  const parcelasAtivas = useMemo(() => {
+    const origem = parcelaComissaoVazia(form);
+    return Array.from({ length: quantidadeParcelas }, (_, index) =>
+      form.parcelasComissao[index] ?? origem,
+    );
+  }, [form, quantidadeParcelas]);
   const percentages = useMemo(() => {
-    const base = {
-      percentualImobiliaria: numberValue(form.percentualImobiliaria),
-      percentualIss: numberValue(form.percentualIss),
-      percentualTributos: numberValue(form.percentualTributos),
-      percentualCorretor: numberValue(form.percentualCorretor),
-      percentualGerente: numberValue(form.percentualGerente),
-      percentualCaixa: numberValue(form.percentualCaixa),
-      percentualSocios: numberValue(form.percentualSocios),
-    };
-    if (!isSolo) return base;
-    // Solo: só caixa + uso pessoal no rateio da líquida.
-    return {
-      ...base,
-      percentualGerente: 0,
-      percentualSocios: 0,
-    };
-  }, [form, isSolo]);
+    if (quantidadeParcelas > 1) {
+      return percentuaisDaParcela(parcelasAtivas[0] ?? parcelaComissaoVazia(form), isSolo);
+    }
+    return percentuaisDaParcela(parcelaComissaoVazia(form), isSolo);
+  }, [form, isSolo, parcelasAtivas, quantidadeParcelas]);
   const splitTotal = isSolo
     ? percentages.percentualCorretor + percentages.percentualCaixa
     : percentages.percentualCorretor +
       percentages.percentualGerente +
       percentages.percentualCaixa +
       percentages.percentualSocios;
-  const preview = useMemo(() => {
-    const vgv = previewVgv;
-    const gross = (vgv * percentages.percentualImobiliaria) / 100;
-    const iss = (gross * percentages.percentualIss) / 100;
-    const afterIss = gross - iss;
-    const taxes = (afterIss * percentages.percentualTributos) / 100;
-    const net = afterIss - taxes;
-    return {
-      gross,
-      iss,
-      taxes,
-      net,
-      broker: (net * percentages.percentualCorretor) / 100,
-      manager: (net * percentages.percentualGerente) / 100,
-      cash: (net * percentages.percentualCaixa) / 100,
-      partners: (net * percentages.percentualSocios) / 100,
-    };
-  }, [percentages, previewVgv]);
+  const previewParcelas = useMemo(
+    () =>
+      parcelasAtivas.map((parcela) =>
+        previewDaComissao(
+          previewVgv,
+          quantidadeParcelas > 1
+            ? percentuaisDaParcela(parcela, isSolo)
+            : percentages,
+        ),
+      ),
+    [isSolo, parcelasAtivas, percentages, previewVgv, quantidadeParcelas],
+  );
+  const preview = useMemo(
+    () =>
+      quantidadeParcelas > 1
+        ? somarPreviews(previewParcelas)
+        : previewDaComissao(previewVgv, percentages),
+    [percentages, previewParcelas, previewVgv, quantidadeParcelas],
+  );
   const premiacaoValor = parseOptionalMoneyInput(form.valorPremiacao) ?? 0;
   const premiacaoPerc = {
     corretor: numberValue(form.percentualPremiacaoCorretor),
@@ -467,6 +671,18 @@ export function ComissaoLancamentoDialog({
     percentualPremiacaoImobiliaria: premiacaoPerc.imobiliaria,
     percentualPremiacaoGerente: premiacaoPerc.gerente,
   };
+  const parcelasPayload =
+    quantidadeParcelas > 1
+      ? {
+          quantidadeParcelas,
+          parcelas: parcelasAtivas.map((parcela) =>
+            percentuaisDaParcela(parcela, isSolo),
+          ),
+        }
+      : {
+          quantidadeParcelas: 1,
+          parcelas: [{ percentual: 100 }],
+        };
 
   function setField<K extends keyof ComissaoFormState>(
     key: K,
@@ -499,32 +715,50 @@ export function ComissaoLancamentoDialog({
         return;
       }
     }
-    if (percentages.percentualImobiliaria <= 0) {
-      toast.error(
-        isSolo
-          ? "Informe o percentual de comissão sobre o VGV."
-          : "Informe o percentual da imobiliária.",
-      );
-      return;
+    const gruposPercentuais =
+      quantidadeParcelas > 1
+        ? parcelasAtivas.map((parcela) => percentuaisDaParcela(parcela, isSolo))
+        : [percentages];
+    for (const [index, grupo] of gruposPercentuais.entries()) {
+      const prefixo =
+        quantidadeParcelas > 1 ? `Parcela ${index + 1}: ` : "";
+      if (grupo.percentualImobiliaria <= 0) {
+        toast.error(
+          `${prefixo}${
+            isSolo
+              ? "Informe o percentual de comissão sobre o VGV."
+              : "Informe o percentual da imobiliária."
+          }`,
+        );
+        return;
+      }
+      if (
+        Object.values(grupo).some(
+          (value) => !Number.isFinite(value) || value < 0 || value > 100,
+        )
+      ) {
+        toast.error(`${prefixo}Os percentuais devem estar entre 0 e 100.`);
+        return;
+      }
+      const somaGrupo = isSolo
+        ? grupo.percentualCorretor + grupo.percentualCaixa
+        : grupo.percentualCorretor +
+          grupo.percentualGerente +
+          grupo.percentualCaixa +
+          grupo.percentualSocios;
+      if (Math.abs(somaGrupo - 100) > 0.001) {
+        toast.error(
+          `${prefixo}${
+            isSolo
+              ? "Caixa e uso pessoal devem somar 100%."
+              : "Corretor, gerente, caixa e sócios devem somar 100%."
+          }`,
+        );
+        return;
+      }
     }
     if (!form.dataPrevistaRecebimento) {
       toast.error("Informe a data prevista de recebimento.");
-      return;
-    }
-    if (
-      Object.values(percentages).some(
-        (value) => !Number.isFinite(value) || value < 0 || value > 100,
-      )
-    ) {
-      toast.error("Os percentuais devem estar entre 0 e 100.");
-      return;
-    }
-    if (Math.abs(splitTotal - 100) > 0.001) {
-      toast.error(
-        isSolo
-          ? "Caixa e uso pessoal devem somar 100%."
-          : "Corretor, gerente, caixa e sócios devem somar 100%.",
-      );
       return;
     }
     if (
@@ -542,7 +776,6 @@ export function ComissaoLancamentoDialog({
       toast.error("O valor da premiação não pode ser negativo.");
       return;
     }
-
     setSaving(true);
     try {
       let notaId = notaFiscalId;
@@ -583,6 +816,7 @@ export function ComissaoLancamentoDialog({
         dataPrevistaRecebimento: form.dataPrevistaRecebimento,
         ...percentages,
         ...premiacaoPayload,
+        ...parcelasPayload,
       };
       const observacao = form.observacao.trim();
       const saved =
@@ -590,6 +824,7 @@ export function ComissaoLancamentoDialog({
               ? await updateComissao(editing.id, {
               ...percentages,
               ...premiacaoPayload,
+              ...parcelasPayload,
               dataPrevistaRecebimento: form.dataPrevistaRecebimento,
               status: form.status,
               observacao,
@@ -616,6 +851,7 @@ export function ComissaoLancamentoDialog({
                     dataPrevistaRecebimento: form.dataPrevistaRecebimento,
                     ...percentages,
                     ...premiacaoPayload,
+                    ...parcelasPayload,
                     observacao,
                     ...(notaId ? { notaFiscalId: notaId } : {}),
                   })
@@ -625,6 +861,7 @@ export function ComissaoLancamentoDialog({
                   dataPrevistaRecebimento: form.dataPrevistaRecebimento,
                   ...percentages,
                   ...premiacaoPayload,
+                  ...parcelasPayload,
                   observacao,
                   ...(notaId ? { notaFiscalId: notaId } : {}),
                 });
@@ -931,6 +1168,25 @@ export function ComissaoLancamentoDialog({
                                 ),
                               }
                             : {}),
+                          parcelasComissao: current.parcelasComissao.map(
+                            (parcela) => ({
+                              ...parcela,
+                              ...(pessoa?.comissaoPercentual != null
+                                ? {
+                                    percentualCorretor: String(
+                                      Number(pessoa.comissaoPercentual),
+                                    ),
+                                  }
+                                : {}),
+                              ...(pessoa?.gerente?.comissaoPercentual != null
+                                ? {
+                                    percentualGerente: String(
+                                      Number(pessoa.gerente.comissaoPercentual),
+                                    ),
+                                  }
+                                : {}),
+                            }),
+                          ),
                         }));
                       }}
                       placeholder="Selecione o corretor"
@@ -1123,9 +1379,137 @@ export function ComissaoLancamentoDialog({
           )}
 
           {passo === 0 && (
-          <>
-          <FormSection title="Comissão" icon={<Percent className="size-4 text-[#079ED4]" />} description="Imobiliária sobre o VGV, depois ISS, depois tributos. A líquida é rateada abaixo.">
-            {isSolo ? (
+          <FormSection
+            title="Comissão"
+            icon={<Percent className="size-4 text-[#079ED4]" />}
+            description="Imobiliária sobre o VGV, depois ISS, depois tributos. A líquida é rateada abaixo."
+            action={
+              <div className="flex items-end gap-3">
+                <div className="w-36 space-y-1.5">
+                  <Label htmlFor="comissao-quantidade-parcelas">
+                    Quantidade de parcelas
+                  </Label>
+                  <Input
+                    id="comissao-quantidade-parcelas"
+                    type="number"
+                    min={1}
+                    max={MAX_PARCELAS_COMISSAO}
+                    step={1}
+                    value={form.quantidadeParcelas}
+                    onChange={(event) => {
+                      const quantidade = quantidadeParcelasNumero(event.target.value);
+                      setForm((current) => {
+                        const origem = parcelaComissaoVazia(current);
+                        const parcelasBase = Array.from({ length: quantidade }, (_, index) =>
+                          current.parcelasComissao[index] ?? origem,
+                        );
+                        const total = numberValue(current.percentualComissao);
+                        const parcelas =
+                          quantidade > 1 && total > 0
+                            ? aplicarPercentualComissaoNasParcelas(
+                                parcelasBase,
+                                total,
+                                quantidade,
+                              )
+                            : parcelasBase;
+                        const primeira = parcelas[0] ?? origem;
+                        return {
+                          ...current,
+                          quantidadeParcelas: event.target.value,
+                          parcelasComissao: parcelas,
+                          ...(quantidade === 1 ? primeira : {}),
+                        };
+                      });
+                    }}
+                  />
+                </div>
+                {quantidadeParcelas > 1 ? (
+                  <div className="w-52 space-y-1.5">
+                    <Label htmlFor="comissao-percentual-total">
+                      Percentual da comissão
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id="comissao-percentual-total"
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        value={form.percentualComissao}
+                        onChange={(event) => {
+                          const percentualComissao = event.target.value;
+                          const total = numberValue(percentualComissao);
+                          setForm((current) => ({
+                            ...current,
+                            percentualComissao,
+                            parcelasComissao:
+                              total > 0
+                                ? aplicarPercentualComissaoNasParcelas(
+                                    current.parcelasComissao,
+                                    total,
+                                    quantidadeParcelas,
+                                  )
+                                : current.parcelasComissao,
+                          }));
+                        }}
+                        className="pr-8"
+                        placeholder="0"
+                      />
+                      <Percent className="absolute right-2.5 top-2.5 size-4 text-muted-foreground" />
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            }
+          >
+            {quantidadeParcelas > 1 ? (
+              <div className="space-y-5">
+                {parcelasAtivas.map((parcela, index) => {
+                  const grupo = percentuaisDaParcela(parcela, isSolo);
+                  const somaGrupo = isSolo
+                    ? grupo.percentualCorretor + grupo.percentualCaixa
+                    : grupo.percentualCorretor +
+                      grupo.percentualGerente +
+                      grupo.percentualCaixa +
+                      grupo.percentualSocios;
+                  return (
+                    <div
+                      key={`comissao-parcela-${index + 1}`}
+                      className={cn(
+                        "space-y-3",
+                        index > 0 && "border-t border-[#E2E8EC] pt-5",
+                      )}
+                    >
+                      <p className="text-sm font-medium">Parcela {index + 1}</p>
+                      <CamposPercentuaisComissao
+                        isSolo={isSolo}
+                        values={parcela}
+                        splitTotal={somaGrupo}
+                        onChange={(campo, value) =>
+                          setForm((current) => ({
+                            ...current,
+                            parcelasComissao: Array.from(
+                              { length: quantidadeParcelas },
+                              (_, itemIndex) => {
+                                const atual =
+                                  current.parcelasComissao[itemIndex] ??
+                                  parcelaComissaoVazia(current);
+                                const devePreencher =
+                                  itemIndex === index ||
+                                  (index === 0 && itemIndex > 0);
+                                return devePreencher
+                                  ? { ...atual, [campo]: value }
+                                  : atual;
+                              },
+                            ),
+                          }))
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : isSolo ? (
               <>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <PercentField
@@ -1247,7 +1631,9 @@ export function ComissaoLancamentoDialog({
               </div>
             )}
           </FormSection>
+          )}
 
+          {passo === 0 && (
           <FormSection
             title="Premiação"
             icon={<Trophy className="size-4 text-[#079ED4]" />}
@@ -1381,7 +1767,6 @@ export function ComissaoLancamentoDialog({
             </>
             )}
           </FormSection>
-          </>
           )}
           </div>
 
@@ -1391,6 +1776,15 @@ export function ComissaoLancamentoDialog({
             preview={preview}
             premiacao={premiacaoValor}
             premiacaoPreview={premiacaoPreview}
+            parcelas={
+              quantidadeParcelas > 1
+                ? previewParcelas.map((parcela, index) => ({
+                    numero: index + 1,
+                    percentual: parcela.gross,
+                    valor: parcela.gross,
+                  }))
+                : []
+            }
           />
         </FormDialogBody>
       </form>
@@ -1454,6 +1848,7 @@ function ResumoComissaoPainel({
   preview,
   premiacao,
   premiacaoPreview,
+  parcelas,
 }: {
   isSolo: boolean;
   vgv: number;
@@ -1468,6 +1863,7 @@ function ResumoComissaoPainel({
     partners: number;
   };
   premiacao: number;
+  parcelas: Array<{ numero: number; percentual: number; valor: number }>;
   premiacaoPreview: {
     corretor: number;
     imposto: number;
@@ -1519,6 +1915,13 @@ function ResumoComissaoPainel({
           <LinhaResumo label="ISS" value={brl(preview.iss)} />
           <LinhaResumo label="Tributos" value={brl(preview.taxes)} />
           <LinhaResumo label="Comissão líquida" value={brl(preview.net)} />
+          {parcelas.map((parcela) => (
+            <LinhaResumo
+              key={`resumo-parcela-${parcela.numero}`}
+              label={`Parcela ${parcela.numero}`}
+              value={brl(parcela.valor)}
+            />
+          ))}
           <LinhaResumo label="Premiação restante" value={brl(premiacaoPreview.restante)} />
         </dl>
         <div className="mt-4 flex items-center justify-between rounded-xl bg-[#E7F6FC] px-3 py-3 dark:bg-[#132833]">
@@ -1539,16 +1942,129 @@ function LinhaResumo({ label, value }: { label: string; value: string }) {
   );
 }
 
+function CamposPercentuaisComissao({
+  isSolo,
+  values,
+  splitTotal,
+  onChange,
+}: {
+  isSolo: boolean;
+  values: ParcelaComissaoForm;
+  splitTotal: number;
+  onChange: (campo: keyof ParcelaComissaoForm, value: string) => void;
+}) {
+  if (isSolo) {
+    return (
+      <>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <PercentField
+            label="Comissão (% sobre o VGV)"
+            value={values.percentualImobiliaria}
+            onChange={(value) => onChange("percentualImobiliaria", value)}
+          />
+          <PercentField
+            label="ISS"
+            value={values.percentualIss}
+            onChange={(value) => onChange("percentualIss", value)}
+          />
+          <PercentField
+            label="Tributos"
+            value={values.percentualTributos}
+            onChange={(value) => onChange("percentualTributos", value)}
+          />
+          <PercentField
+            label="Caixa"
+            value={values.percentualCaixa}
+            onChange={(value) => onChange("percentualCaixa", value)}
+          />
+          <PercentField
+            label="Uso pessoal"
+            value={values.percentualCorretor}
+            onChange={(value) => onChange("percentualCorretor", value)}
+          />
+        </div>
+        <p
+          className={cn(
+            "text-xs",
+            Math.abs(splitTotal - 100) < 0.001
+              ? "text-emerald-600"
+              : "text-destructive",
+          )}
+        >
+          Caixa + uso pessoal: {splitTotal.toLocaleString("pt-BR")}%
+          (deve somar 100% da líquida)
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <PercentField
+          label="Imobiliária"
+          value={values.percentualImobiliaria}
+          onChange={(value) => onChange("percentualImobiliaria", value)}
+        />
+        <PercentField
+          label="ISS"
+          value={values.percentualIss}
+          onChange={(value) => onChange("percentualIss", value)}
+        />
+        <PercentField
+          label="Tributos"
+          value={values.percentualTributos}
+          onChange={(value) => onChange("percentualTributos", value)}
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <PercentField
+          label="Corretor"
+          value={values.percentualCorretor}
+          onChange={(value) => onChange("percentualCorretor", value)}
+        />
+        <PercentField
+          label="Gerente"
+          value={values.percentualGerente}
+          onChange={(value) => onChange("percentualGerente", value)}
+        />
+        <PercentField
+          label="Caixa"
+          value={values.percentualCaixa}
+          onChange={(value) => onChange("percentualCaixa", value)}
+        />
+        <PercentField
+          label="Sócios"
+          value={values.percentualSocios}
+          onChange={(value) => onChange("percentualSocios", value)}
+        />
+      </div>
+      <p
+        className={cn(
+          "text-xs",
+          Math.abs(splitTotal - 100) < 0.001
+            ? "text-emerald-600"
+            : "text-destructive",
+        )}
+      >
+        Corretor + gerente + caixa + sócios: {splitTotal.toLocaleString("pt-BR")}%
+        (deve somar 100%)
+      </p>
+    </>
+  );
+}
+
 function PercentField({
   label,
   value,
   onChange,
   required = true,
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -1563,6 +2079,7 @@ function PercentField({
           onChange={(event) => onChange(event.target.value)}
           className="pr-8"
           required={required}
+          disabled={disabled}
         />
         <Percent className="absolute right-2.5 top-2.5 size-4 text-muted-foreground" />
       </div>
