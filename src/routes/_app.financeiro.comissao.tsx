@@ -5,7 +5,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Banknote, Building2, CalendarDays, CheckCircle2, Clock3, Eye, FileText, LayoutList, Loader2, Pencil, Percent, Plus, Trash2 } from "lucide-react";
+import { Banknote, Building2, CalendarDays, CalendarX, CheckCircle2, Clock3, Eye, FileText, LayoutList, Loader2, Pencil, Percent, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import { HideFinanceValuesButton } from "@/components/hide-finance-values-button";
@@ -290,6 +290,9 @@ function Page() {
       caixaPago: source
         .filter((item) => item.status === "paga")
         .reduce((total, item) => total + caixaDe(item), 0),
+      semPrevisao: source
+        .filter((item) => !item.dataPrevistaRecebimento && item.status !== "paga")
+        .reduce((total, item) => total + numberValue(commissionValue(item)), 0),
       vgv: source.reduce((total, item) => total + numberValue(item.vgv), 0),
     };
   }, [rows, calendarRows, vista, commissionValue]);
@@ -490,7 +493,7 @@ function Page() {
         title="Pipeline de comissões"
         description="Valores no recorte filtrado."
       >
-      <section className={cn("grid grid-cols-2 gap-3", isFinanceTeam ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+      <section className={cn("grid grid-cols-2 gap-3", isFinanceTeam ? "xl:grid-cols-6" : "xl:grid-cols-5")}>
         <FinanceKpiCard
           label={
             recebimento === "nao_recebidas"
@@ -533,6 +536,14 @@ function Page() {
           icon={CheckCircle2}
           variant="dash"
           tone="teal"
+          blurValue={hideValues}
+        />
+        <FinanceKpiCard
+          label="Comissão sem previsão"
+          value={kpis.semPrevisao}
+          icon={CalendarX}
+          variant="dash"
+          tone="red"
           blurValue={hideValues}
         />
         {isFinanceTeam ? (
