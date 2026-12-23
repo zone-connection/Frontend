@@ -504,7 +504,7 @@ const emptyForm = (): FormState => ({
 function rotuloImovelForm(imovel: Imovel) {
   const endereco = [imovel.logradouro, imovel.numero].filter(Boolean).join(", ");
   const local = [imovel.bairro, imovel.cidade].filter(Boolean).join(" · ");
-  return [endereco || "Imóvel", local].filter(Boolean).join(" — ");
+  return [endereco || imovel.titulo || "Imóvel", local].filter(Boolean).join(" — ");
 }
 
 function OptionalField({
@@ -1308,6 +1308,39 @@ function textoFichaUsado(
   return "";
 }
 
+function listaFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+): unknown[] {
+  const value = ficha?.[key];
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return value.split(",").map((item) => item.trim());
+  }
+}
+
+function listaNumeroFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+) {
+  return listaFichaUsado(ficha, key)
+    .map((item) => (typeof item === "number" ? item : Number(item)))
+    .filter((item) => Number.isFinite(item) && item > 0);
+}
+
+function listaTextoFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+) {
+  return listaFichaUsado(ficha, key).map((item) =>
+    typeof item === "string" ? item : "",
+  );
+}
+
 function gratisFichaUsado(
   ficha: Record<string, unknown> | null | undefined,
   key: string,
@@ -1329,6 +1362,7 @@ function rotuloDespesaUsado(valor: string, gratis: boolean) {
 function formularioDoUsado(u: ReturnType<typeof usadoFormVazio>): FormState {
   const observacao = [
     u.observacoes,
+    u.imovelDescricao ? `Imóvel: ${u.imovelDescricao}` : "",
     u.conjugeNome ? `Cônjuge: ${u.conjugeNome}` : "",
     u.corretorCreci ? `Corretor e CRECI: ${u.corretorCreci}` : "",
     u.localData ? `Local e data: ${u.localData}` : "",
@@ -1354,10 +1388,12 @@ function formularioDoUsado(u: ReturnType<typeof usadoFormVazio>): FormState {
     clienteCidadeResidencial: u.cidade,
     clienteCepResidencial: u.cep,
     valor: u.valor,
-    sinais: [u.sinal || ""],
-    sinaisNomes: [u.sinalDescricao || "Sinal"],
-    sinaisDatas: [u.parcelaData || ""],
-    financiamento: u.parcelaValor,
+    sinais: u.sinais,
+    sinaisNomes: u.sinaisNomes,
+    sinaisDatas: u.sinaisDatas,
+    financiamento: u.financiamento,
+    intercaladas: u.intercaladas,
+    intercaladasTipo: u.intercaladasTipo,
     observacao,
     itbi: u.itbi,
     itbiGratis: u.itbiGratis,
@@ -1408,10 +1444,13 @@ function usadoFormVazio(responsavelId = "") {
     conjugeNacionalidade: "",
     conjugeEstadoCivil: "",
     conjugeProfissao: "",
-    sinal: "",
-    sinalDescricao: "",
-    parcelaData: "",
-    parcelaValor: "",
+    imovelDescricao: "",
+    sinais: [""] as string[],
+    sinaisNomes: [""] as string[],
+    sinaisDatas: [""] as string[],
+    financiamento: "",
+    intercaladas: emptyParcelas(),
+    intercaladasTipo: "",
     valor: "",
     observacoes: "",
     corretorCreci: "",
@@ -1494,6 +1533,7 @@ export function PropostasPage() {
   >([]);
   const [usadoSecao, setUsadoSecao] = useState<UsadoSecao>("proponente");
   const [usadoForm, setUsadoForm] = useState(usadoFormVazio);
+  const [usadoImovelPickerOpen, setUsadoImovelPickerOpen] = useState(false);
   const [contraForm, setContraForm] = useState({
     valor: "",
     origem: "corretor" as NegociacaoOrigem,
@@ -2089,18 +2129,23 @@ export function PropostasPage() {
   async function openUsadoCreate() {
     setUsadoSecao("proponente");
     setUsadoForm(usadoFormVazio(user?.id ?? ""));
+    setUsadoImovelPickerOpen(false);
     setUsadoCreateOpen(true);
-    const [leads, responsaveis] = await Promise.all([
+    const [leads, responsaveis, captacoes, usados] = await Promise.all([
       fetchLeads({ tipo: "lead", page: 1, limit: 200, sort: "created_desc" }).catch(
         () => ({ data: [] as ApiLead[] }),
       ),
       fetchUsadosResponsaveis().catch(() => [] as Array<{ id: string; name: string }>),
+      fetchCaptacoes().catch(() => [] as Captacao[]),
+      fetchVendasUsado().catch(() => [] as VendaUsado[]),
     ]);
     const contatos = [...leads.data].sort((a, b) =>
       a.nome.localeCompare(b.nome, "pt-BR"),
     );
     setContatosProposta(contatos);
     setResponsaveisUsado(responsaveis);
+    setCaptacoesCatalogo(captacoes);
+    setUsadosCatalogo(usados);
   }
 
   async function interessadoDaPessoa(pessoa: {
@@ -2184,22 +2229,24 @@ export function PropostasPage() {
       corretorId: usadoForm.responsavelId || null,
       autorId: user?.id ?? "preview",
       valor: moneyOrZero(base.valor),
-      entrada: parseMoney(usadoForm.sinal),
-      sinais: parseMoney(usadoForm.sinal) ? [moneyOrZero(usadoForm.sinal)] : [],
-      sinaisDatas: usadoForm.parcelaData ? [usadoForm.parcelaData] : [],
-      sinaisNomes: usadoForm.sinalDescricao.trim()
-        ? [usadoForm.sinalDescricao.trim()]
-        : [],
+      entrada: (() => {
+        const total = sinaisNumeros(usadoForm.sinais).reduce((sum, n) => sum + n, 0);
+        return total > 0 ? total : null;
+      })(),
+      sinais: sinaisPreenchidos(base).valores,
+      sinaisDatas: sinaisPreenchidos(base).datas,
+      sinaisNomes: sinaisPreenchidos(base).nomes,
       apartado: null,
       preChaves: [],
       posChaves: [],
-      intercaladas: [],
-      intercaladasTipo: "",
+      intercaladas: expandParcelas(usadoForm.intercaladas),
+      intercaladasDatas: expandDatas(usadoForm.intercaladas),
+      intercaladasTipo: usadoForm.intercaladasTipo,
       fgts: null,
       moraBem: null,
       mcmv: null,
       parcelaCaixa: null,
-      financiamento: parseMoney(usadoForm.parcelaValor),
+      financiamento: parseMoney(usadoForm.financiamento),
       desconto: null,
       itbi: parseMoney(usadoForm.itbi),
       itbiGratis: usadoForm.itbiGratis,
@@ -2229,7 +2276,13 @@ export function PropostasPage() {
             nome: rotuloImovelForm(venda.imovel),
             cidade: venda.imovel.cidade || null,
           }
-        : null,
+        : usadoForm.imovelDescricao.trim()
+          ? {
+              id: "preview-imovel",
+              nome: usadoForm.imovelDescricao.trim(),
+              cidade: null,
+            }
+          : null,
       lead: null,
     };
   }
@@ -2268,19 +2321,38 @@ export function PropostasPage() {
         valor: _valor,
         ...fichaBruta
       } = usadoForm;
+      const sinais = sinaisPreenchidos(formularioDoUsado(usadoForm));
+      const entrada = sinais.valores.reduce((sum, item) => sum + item, 0);
       const ficha = Object.fromEntries(
-        Object.entries(fichaBruta).map(([chave, valor]) => [
-          chave,
-          typeof valor === "boolean" ? (valor ? "1" : "") : valor,
-        ]),
+        Object.entries(fichaBruta).flatMap(([chave, valor]) => {
+          if (
+            chave === "sinais" ||
+            chave === "sinaisNomes" ||
+            chave === "sinaisDatas" ||
+            chave === "intercaladas" ||
+            chave === "intercaladasTipo" ||
+            chave === "financiamento"
+          ) {
+            return [];
+          }
+          if (typeof valor === "boolean") return [[chave, valor ? "1" : ""]];
+          return [[chave, valor]];
+        }),
       );
+      ficha.sinais = JSON.stringify(sinais.valores);
+      ficha.sinaisNomes = JSON.stringify(sinais.nomes);
+      ficha.sinaisDatas = JSON.stringify(sinais.datas);
+      ficha.intercaladas = JSON.stringify(expandParcelas(usadoForm.intercaladas));
+      ficha.intercaladasDatas = JSON.stringify(expandDatas(usadoForm.intercaladas));
+      ficha.intercaladasTipo = usadoForm.intercaladasTipo;
+      ficha.financiamento = usadoForm.financiamento;
       await createPropostaUsado(usadoForm.vendaId || null, {
         interessadoId,
         responsavelId: usadoForm.responsavelId,
         valor,
-        entrada: parseOptionalMoneyInput(usadoForm.sinal) ?? undefined,
+        entrada: entrada > 0 ? entrada : undefined,
         valorFinanciamento:
-          parseOptionalMoneyInput(usadoForm.parcelaValor) ?? undefined,
+          parseOptionalMoneyInput(usadoForm.financiamento) ?? undefined,
         observacoes: usadoForm.observacoes,
         ficha,
       });
@@ -5330,43 +5402,261 @@ export function PropostasPage() {
               <FormSection title="Imóvel">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label>Imóvel</Label>
-                    <Select
-                      value={usadoForm.vendaId || "nenhum"}
-                      onValueChange={(vendaId) =>
-                        setUsadoForm((f) => ({
-                          ...f,
-                          vendaId: vendaId === "nenhum" ? "" : vendaId,
-                        }))
-                      }
+                    <Label>Imóvel da proposta</Label>
+                    <Popover
+                      modal
+                      open={usadoImovelPickerOpen}
+                      onOpenChange={setUsadoImovelPickerOpen}
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione a venda" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="nenhum">Sem imóvel</SelectItem>
-                        {usadosCatalogo.map((venda) => (
-                          <SelectItem key={venda.id} value={venda.id}>
-                            {rotuloImovelForm(venda.imovel)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          role="combobox"
+                          aria-expanded={usadoImovelPickerOpen}
+                          className="h-10 w-full justify-between font-normal"
+                        >
+                          <span className="truncate">
+                            {usadoForm.imovelDescricao.trim() ||
+                              "Buscar captação ou usado, ou descrever abaixo..."}
+                          </span>
+                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        className="w-(--radix-popover-trigger-width) p-0"
+                        align="start"
+                        onWheel={(e) => e.stopPropagation()}
+                      >
+                        <Command>
+                          <CommandInput placeholder="Rua, bairro, título ou proprietário..." />
+                          <CommandList>
+                            <CommandEmpty>Nenhum imóvel encontrado.</CommandEmpty>
+                            <CommandGroup>
+                              <CommandItem
+                                value="nenhum imovel"
+                                onSelect={() => {
+                                  setUsadoForm((f) => ({
+                                    ...f,
+                                    vendaId: "",
+                                    imovelDescricao: "",
+                                  }));
+                                  setUsadoImovelPickerOpen(false);
+                                }}
+                              >
+                                <Check
+                                  className={cn(
+                                    "mr-2 h-4 w-4",
+                                    !usadoForm.vendaId && !usadoForm.imovelDescricao
+                                      ? "opacity-100"
+                                      : "opacity-0",
+                                  )}
+                                />
+                                Sem imóvel vinculado
+                              </CommandItem>
+                            </CommandGroup>
+                            <CommandGroup heading="Vendas de usados">
+                              {usadosCatalogo.map((venda) => {
+                                const label = rotuloImovelForm(venda.imovel);
+                                return (
+                                  <CommandItem
+                                    key={`usado-${venda.id}`}
+                                    value={`usado ${label} ${venda.imovel.titulo} ${venda.imovel.proprietario?.nome ?? ""} ${venda.status}`}
+                                    onSelect={() => {
+                                      setUsadoForm((f) => ({
+                                        ...f,
+                                        vendaId: venda.id,
+                                        imovelDescricao: label,
+                                        valor:
+                                          f.valor ||
+                                          (venda.precoVenda != null
+                                            ? formatMoneyInput(venda.precoVenda)
+                                            : venda.imovel.valor != null
+                                              ? formatMoneyInput(venda.imovel.valor)
+                                              : f.valor),
+                                      }));
+                                      setUsadoImovelPickerOpen(false);
+                                    }}
+                                  >
+                                    <Check
+                                      className={cn(
+                                        "mr-2 h-4 w-4",
+                                        usadoForm.vendaId === venda.id
+                                          ? "opacity-100"
+                                          : "opacity-0",
+                                      )}
+                                    />
+                                    <span className="truncate">
+                                      {label}
+                                      <span className="block text-[11px] text-muted-foreground">
+                                        {[
+                                          VENDA_STATUS_LABEL[venda.status] ?? venda.status,
+                                          venda.imovel.proprietario?.nome,
+                                        ]
+                                          .filter(Boolean)
+                                          .join(" · ")}
+                                      </span>
+                                    </span>
+                                  </CommandItem>
+                                );
+                              })}
+                            </CommandGroup>
+                            <CommandGroup heading="Captações">
+                              {captacoesUnicas
+                                .filter(
+                                  (item) =>
+                                    !usadosCatalogo.some(
+                                      (venda) => venda.imovel.id === item.imovelId,
+                                    ),
+                                )
+                                .map((item) => {
+                                  const label = rotuloImovelForm(item.imovel);
+                                  const tipo =
+                                    CAPTACAO_IMOVEL_TIPO_LABEL[
+                                      item.imovel.tipo as CaptacaoImovelTipo
+                                    ] ?? item.imovel.tipo;
+                                  return (
+                                    <CommandItem
+                                      key={`cap-${item.imovelId}`}
+                                      value={`captacao ${label} ${item.imovel.titulo} ${tipo} ${item.imovel.proprietario?.nome ?? ""}`}
+                                      onSelect={() => {
+                                        setUsadoForm((f) => ({
+                                          ...f,
+                                          vendaId: "",
+                                          imovelDescricao: label,
+                                          valor:
+                                            f.valor ||
+                                            (item.imovel.valor != null
+                                              ? formatMoneyInput(item.imovel.valor)
+                                              : f.valor),
+                                        }));
+                                        setUsadoImovelPickerOpen(false);
+                                      }}
+                                    >
+                                      <Check
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          !usadoForm.vendaId &&
+                                            usadoForm.imovelDescricao === label
+                                            ? "opacity-100"
+                                            : "opacity-0",
+                                        )}
+                                      />
+                                      <span className="truncate">
+                                        {label}
+                                        <span className="block text-[11px] text-muted-foreground">
+                                          {[tipo, item.funilEtapa?.label, item.imovel.proprietario?.nome]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                        </span>
+                                      </span>
+                                    </CommandItem>
+                                  );
+                                })}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
                   </div>
+                  <CampoUsado
+                    label="Descrição do imóvel"
+                    value={usadoForm.imovelDescricao}
+                    onChange={(imovelDescricao) =>
+                      setUsadoForm((f) => ({ ...f, imovelDescricao }))
+                    }
+                    className="sm:col-span-2"
+                  />
+                  <p className="sm:col-span-2 text-[11px] text-muted-foreground">
+                    Se o imóvel ainda não estiver na lista, descreva o endereço ou o nome da negociação.
+                  </p>
                   <CampoUsado label="Corretor e CRECI" value={usadoForm.corretorCreci} onChange={(corretorCreci) => setUsadoForm((f) => ({ ...f, corretorCreci }))} />
                   <CampoUsado label="Local e data" value={usadoForm.localData} onChange={(localData) => setUsadoForm((f) => ({ ...f, localData }))} />
                 </div>
               </FormSection>
             ) : null}
             {usadoSecao === "valores" ? (
-              <FormSection title="Condições de pagamento">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <CampoUsado label="Valor total do imóvel *" value={usadoForm.valor} onChange={(valor) => setUsadoForm((f) => ({ ...f, valor: maskMoneyInput(valor) }))} />
-                  <CampoUsado label="Sinal" value={usadoForm.sinal} onChange={(sinal) => setUsadoForm((f) => ({ ...f, sinal: maskMoneyInput(sinal) }))} />
-                  <CampoUsado label="Descrição do sinal" value={usadoForm.sinalDescricao} onChange={(sinalDescricao) => setUsadoForm((f) => ({ ...f, sinalDescricao }))} />
-                  <CampoUsado label="Data da parcela" type="date" value={usadoForm.parcelaData} onChange={(parcelaData) => setUsadoForm((f) => ({ ...f, parcelaData }))} />
-                  <CampoUsado label="Valor da parcela" value={usadoForm.parcelaValor} onChange={(parcelaValor) => setUsadoForm((f) => ({ ...f, parcelaValor: maskMoneyInput(parcelaValor) }))} />
-                  <div className="space-y-1.5 sm:col-span-2">
+              <FormSection title="Composição financeira">
+                <div className="space-y-4">
+                  <CampoUsado
+                    label="Valor total do imóvel *"
+                    value={usadoForm.valor}
+                    onChange={(valor) =>
+                      setUsadoForm((f) => ({ ...f, valor: maskMoneyInput(valor) }))
+                    }
+                  />
+                  <ValoresVariaveisEditor
+                    id="usado-sinais"
+                    title="Sinal"
+                    valores={usadoForm.sinais}
+                    datas={usadoForm.sinaisDatas}
+                    nomes={usadoForm.sinaisNomes}
+                    onChange={(sinais, sinaisDatas, sinaisNomes) =>
+                      setUsadoForm((f) => ({
+                        ...f,
+                        sinais,
+                        sinaisDatas,
+                        sinaisNomes,
+                      }))
+                    }
+                  />
+                  <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
+                    <MoneyField
+                      id="usado-financiamento"
+                      label="Financiamento (R$)"
+                      value={usadoForm.financiamento}
+                      onChange={(financiamento) =>
+                        setUsadoForm((f) => ({ ...f, financiamento }))
+                      }
+                    />
+                  </div>
+                  <ParcelasQtyValueEditor
+                    allowExtras
+                    id="usado-intercaladas"
+                    title={labelValorProposta(
+                      "intercaladas",
+                      usadoForm.intercaladasTipo,
+                    )}
+                    value={usadoForm.intercaladas}
+                    onChange={(intercaladas) =>
+                      setUsadoForm((f) => ({ ...f, intercaladas }))
+                    }
+                  >
+                    <div className="mt-3 space-y-1.5">
+                      <Label>Nome das parcelas</Label>
+                      <Input
+                        value={usadoForm.intercaladasTipo}
+                        placeholder="Ex.: Parcelas com o proprietário"
+                        onChange={(e) =>
+                          setUsadoForm((f) => ({
+                            ...f,
+                            intercaladasTipo: e.target.value.slice(0, 80),
+                          }))
+                        }
+                      />
+                    </div>
+                  </ParcelasQtyValueEditor>
+                  <div className="grid gap-2 rounded-lg border border-border/60 bg-muted/30 p-3 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-muted-foreground">Total</span>
+                      <span className="font-semibold tabular-nums">
+                        {brl(formComposicaoTotal(formularioDoUsado(usadoForm)))}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-muted-foreground">Diferença</span>
+                      <span className="font-semibold tabular-nums">
+                        {brl(
+                          moneyOrZero(usadoForm.valor) -
+                            formComposicaoTotal(formularioDoUsado(usadoForm)),
+                        )}
+                      </span>
+                    </div>
+                    <p className="sm:col-span-2 text-[11px] text-muted-foreground">
+                      Use intercaladas para parcelas combinadas direto com o proprietário.
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
                     <Label>Observações</Label>
                     <Textarea
                       value={usadoForm.observacoes}
@@ -5416,11 +5706,12 @@ export function PropostasPage() {
                 codigo="NOVA PROPOSTA"
                 data={new Date().toLocaleDateString("pt-BR")}
                 subtitulo={
-                  usadosCatalogo.find((item) => item.id === usadoForm.vendaId)
+                  usadoForm.imovelDescricao.trim() ||
+                  (usadosCatalogo.find((item) => item.id === usadoForm.vendaId)
                     ? rotuloImovelForm(
                         usadosCatalogo.find((item) => item.id === usadoForm.vendaId)!.imovel,
                       )
-                    : "IMÓVEL PRONTO"
+                    : "IMÓVEL PRONTO")
                 }
               />
             </div>
@@ -5492,7 +5783,11 @@ export function PropostasPage() {
                 <DetailField label="Corretor" value={usadoAberto.responsavel.name} />
                 <DetailField
                   label="Imóvel"
-                  value={usadoAberto.vendaUsado?.imovel.titulo || "Imóvel usado"}
+                  value={
+                    usadoAberto.vendaUsado?.imovel.titulo ||
+                    textoFichaUsado(usadoAberto.ficha, "imovelDescricao") ||
+                    "Imóvel usado"
+                  }
                 />
                 <DetailField
                   label="Cidade"
@@ -5523,6 +5818,29 @@ export function PropostasPage() {
                   }
                 />
               </div>
+              {listaNumeroFichaUsado(usadoAberto.ficha, "sinais").length > 0 ? (
+                <div className="mt-3 space-y-1">
+                  <div className="text-xs text-muted-foreground">Sinais</div>
+                  {listaNumeroFichaUsado(usadoAberto.ficha, "sinais").map((valor, index) => (
+                    <div key={`sinal-${index}`} className="text-sm">
+                      {(listaTextoFichaUsado(usadoAberto.ficha, "sinaisNomes")[index] || "Sinal") +
+                        " · " +
+                        brl(valor)}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {listaNumeroFichaUsado(usadoAberto.ficha, "intercaladas").length > 0 ? (
+                <DetailField
+                  label={labelValorProposta(
+                    "intercaladas",
+                    textoFichaUsado(usadoAberto.ficha, "intercaladasTipo"),
+                  )}
+                  value={`${listaNumeroFichaUsado(usadoAberto.ficha, "intercaladas").length} × ${brl(
+                    listaNumeroFichaUsado(usadoAberto.ficha, "intercaladas")[0] ?? 0,
+                  )}`}
+                />
+              ) : null}
             </FormSection>
             <FormSection title="Despesas">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -5670,7 +5988,7 @@ function MoneyField({
   value,
   onChange,
 }: {
-  id: PropostaSimplesKey;
+  id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;

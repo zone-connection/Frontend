@@ -104,6 +104,8 @@ export function labelIntercaladas(tipo?: string | null) {
   ) {
     return INTERCALADAS_TIPO_LABEL[tipo as IntercaladasTipo];
   }
+  const custom = tipo?.trim();
+  if (custom && custom.toLowerCase() !== "intercaladas") return custom;
   return PROPOSTA_VALOR_LABEL.intercaladas;
 }
 
