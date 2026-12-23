@@ -674,7 +674,17 @@ function Page() {
                       {relationName(item.empreendimento)}
                     </TableCell>
                     <TableCell className="py-2">
-                      {relationName(item.cliente)}
+                      <div className="flex flex-col items-start gap-1">
+                        <span>{relationName(item.cliente)}</span>
+                        {(item.quantidadeParcelas ?? item.parcelas?.length ?? 1) > 1 ? (
+                          <Badge
+                            variant="outline"
+                            className="border-sky-200 bg-sky-50 text-[10px] font-semibold text-sky-800"
+                          >
+                            {item.quantidadeParcelas ?? item.parcelas?.length} parcelas
+                          </Badge>
+                        ) : null}
+                      </div>
                     </TableCell>
                     <TableCell className="py-2 whitespace-nowrap tabular-nums">
                       {formatDate(item.dataVenda)}
