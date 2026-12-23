@@ -323,24 +323,34 @@ function roundMoney(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-function calculatePremiacaoCascata(input: {
+function calculatePremiacaoRateio(input: {
   valor: number;
   percentualCorretor: number;
   percentualImposto: number;
   percentualImobiliaria: number;
   percentualGerente: number;
 }) {
-  let restante = roundMoney(Math.max(0, input.valor));
-  const corretor = roundMoney(restante * (input.percentualCorretor / 100));
-  restante = roundMoney(restante - corretor);
-  const imposto = roundMoney(restante * (input.percentualImposto / 100));
-  restante = roundMoney(restante - imposto);
-  const imobiliaria = roundMoney(
-    restante * (input.percentualImobiliaria / 100),
-  );
-  restante = roundMoney(restante - imobiliaria);
-  const gerente = roundMoney(restante * (input.percentualGerente / 100));
-  restante = roundMoney(restante - gerente);
+  const total = roundMoney(Math.max(0, input.valor));
+  const fatia = (percentual: number) =>
+    roundMoney(total * (percentual / 100));
+  let corretor = fatia(input.percentualCorretor);
+  let imposto = fatia(input.percentualImposto);
+  let imobiliaria = fatia(input.percentualImobiliaria);
+  let gerente = fatia(input.percentualGerente);
+  const somaPercentual =
+    input.percentualCorretor +
+    input.percentualImposto +
+    input.percentualImobiliaria +
+    input.percentualGerente;
+  let restante = roundMoney(total - corretor - imposto - imobiliaria - gerente);
+  if (Math.abs(somaPercentual - 100) < 0.001 && restante !== 0) {
+    if (input.percentualGerente > 0) gerente = roundMoney(gerente + restante);
+    else if (input.percentualImobiliaria > 0)
+      imobiliaria = roundMoney(imobiliaria + restante);
+    else if (input.percentualImposto > 0) imposto = roundMoney(imposto + restante);
+    else corretor = roundMoney(corretor + restante);
+    restante = 0;
+  }
   return { corretor, imposto, imobiliaria, gerente, restante };
 }
 
@@ -668,7 +678,12 @@ export function ComissaoLancamentoDialog({
     imobiliaria: numberValue(form.percentualPremiacaoImobiliaria),
     gerente: isSolo ? 0 : numberValue(form.percentualPremiacaoGerente),
   };
-  const premiacaoPreview = calculatePremiacaoCascata({
+  const premiacaoSplitTotal =
+    premiacaoPerc.corretor +
+    premiacaoPerc.imposto +
+    premiacaoPerc.imobiliaria +
+    premiacaoPerc.gerente;
+  const premiacaoPreview = calculatePremiacaoRateio({
     valor: premiacaoValor,
     percentualCorretor: premiacaoPerc.corretor,
     percentualImposto: premiacaoPerc.imposto,
@@ -781,6 +796,14 @@ export function ComissaoLancamentoDialog({
     }
     if (premiacaoValor < 0) {
       toast.error("O valor da premiação não pode ser negativo.");
+      return;
+    }
+    if (premiacaoValor > 0 && Math.abs(premiacaoSplitTotal - 100) > 0.001) {
+      toast.error(
+        isSolo
+          ? "Uso pessoal, tributos e caixa da premiação devem somar 100%."
+          : "Corretor, imposto, imobiliária e gerente da premiação devem somar 100%.",
+      );
       return;
     }
     setSaving(true);
@@ -1693,8 +1716,8 @@ export function ComissaoLancamentoDialog({
             <>
             <p className="text-xs text-muted-foreground">
               {isSolo
-                ? "Valor à parte da comissão. Cada percentual incide sobre o saldo da etapa anterior (uso pessoal → tributos → caixa)."
-                : "Valor à parte da comissão. Cada percentual incide sobre o saldo da etapa anterior (corretor → imposto → imobiliária → gerente) e não entra no rateio de 100% da líquida."}
+                ? "Valor à parte da comissão. Uso pessoal, tributos e caixa incidem sobre o valor total e devem somar 100%."
+                : "Valor à parte da comissão. Corretor, imposto, imobiliária e gerente incidem sobre o valor total e devem somar 100%. Não entra no rateio da líquida."}
             </p>
             <div className="max-w-xs space-y-2">
               <Label htmlFor="comissao-premiacao">Valor total da premiação</Label>
@@ -1798,6 +1821,21 @@ export function ComissaoLancamentoDialog({
                 />
               </div>
             )}
+            {premiacaoValor > 0 ? (
+              <p
+                className={cn(
+                  "text-xs",
+                  Math.abs(premiacaoSplitTotal - 100) < 0.001
+                    ? "text-emerald-600"
+                    : "text-destructive",
+                )}
+              >
+                {isSolo
+                  ? "Uso pessoal + tributos + caixa: "
+                  : "Corretor + imposto + imobiliária + gerente: "}
+                {premiacaoSplitTotal.toLocaleString("pt-BR")}% (deve somar 100%)
+              </p>
+            ) : null}
             </>
             )}
           </FormSection>
