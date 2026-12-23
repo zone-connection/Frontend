@@ -65,6 +65,8 @@ import {
   interessesAtivos,
   rendaExibicao,
   rendaParaTotal,
+  vgvVendaExibicao,
+  vgvVendaLead,
   isLeadCarteiraPropria,
   type AnaliseStatus,
   type Lead,
@@ -2576,7 +2578,12 @@ export function ComercialFunilBoard({
             visibleByStage[stage.id] ?? FUNIL_CARDS_PER_COLUMN;
           const visibleLeads = stageLeads.slice(0, cap);
           const hiddenCount = stageLeads.length - visibleLeads.length;
-          const total = stageLeads.reduce((s, l) => s + rendaParaTotal(l.renda), 0);
+          const etapaVendidos = stage.papel === "venda";
+          const total = stageLeads.reduce(
+            (s, l) =>
+              s + (etapaVendidos ? vgvVendaLead(l) : rendaParaTotal(l.renda)),
+            0,
+          );
           return (
             <FunilColumnShell
               key={stage.id}
@@ -2752,8 +2759,11 @@ export function ComercialFunilBoard({
                         className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                         aria-hidden
                       />
-                      <span className="text-sm font-semibold leading-tight text-primary">
-                        {rendaExibicao(l)}
+                      <span
+                        className="text-sm font-semibold leading-tight text-primary"
+                        title={etapaVendidos ? "VGV da venda" : "Renda"}
+                      >
+                        {etapaVendidos ? vgvVendaExibicao(l) : rendaExibicao(l)}
                       </span>
                     </div>
                     <EmpreendimentosInteresseChips interesses={l.interesses} />

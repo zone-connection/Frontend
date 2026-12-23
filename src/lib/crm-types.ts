@@ -324,6 +324,19 @@ export function rendaExibicao(lead: { renda?: number | null; tags?: string[] | n
   );
 }
 
+/** VGV da venda ligada ao lead, em reais. */
+export function vgvVendaLead(lead: { documentacaoVgv?: number | string | null }) {
+  const n = Number(lead.documentacaoVgv);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+export function vgvVendaExibicao(lead: {
+  documentacaoVgv?: number | string | null;
+}) {
+  const n = vgvVendaLead(lead);
+  return n > 0 ? brl(n) : "—";
+}
+
 /** Classes Tailwind para badge/chip de prioridade do lead. */
 export function prioridadeBadgeClass(prioridade: Lead["prioridade"]): string {
   const size = STATUS_CHIP_CLASS;
