@@ -693,7 +693,7 @@ function Page() {
                     <TableCell className="py-2 whitespace-nowrap tabular-nums">
                       {item.dataPrevistaRecebimento
                         ? formatDate(item.dataPrevistaRecebimento)
-                        : "—"}
+                        : "Sem previsão"}
                     </TableCell>
                     ) : null}
                     <TableCell className="py-2 text-right tabular-nums">
@@ -896,7 +896,7 @@ function Page() {
                   value={
                     detail.dataPrevistaRecebimento
                       ? formatDate(detail.dataPrevistaRecebimento)
-                      : "—"
+                      : "Sem previsão"
                   }
                 />
                 ) : null}

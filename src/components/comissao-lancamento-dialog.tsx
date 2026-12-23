@@ -93,6 +93,7 @@ export type ComissaoFormState = {
   construtoraId: string;
   empreendimentoId: string;
   dataPrevistaRecebimento: string;
+  semPrevisao: boolean;
   percentualImobiliaria: string;
   percentualIss: string;
   percentualTributos: string;
@@ -132,6 +133,7 @@ const EMPTY_FORM: ComissaoFormState = {
   construtoraId: "",
   empreendimentoId: "",
   dataPrevistaRecebimento: "",
+  semPrevisao: false,
   percentualImobiliaria: "",
   percentualIss: "",
   percentualTributos: "",
@@ -150,6 +152,14 @@ const EMPTY_FORM: ComissaoFormState = {
   status: "pendente",
   observacao: "",
 };
+
+function previsaoPayload(form: ComissaoFormState) {
+  if (form.semPrevisao) return { semPrevisao: true };
+  if (form.dataPrevistaRecebimento) {
+    return { dataPrevistaRecebimento: form.dataPrevistaRecebimento };
+  }
+  return {};
+}
 
 function percentualTexto(value: number) {
   const rounded = Math.round(value * 10000) / 10000;
@@ -342,6 +352,7 @@ function toForm(comissao: Comissao): ComissaoFormState {
       0,
       10,
     ),
+    semPrevisao: !comissao.dataPrevistaRecebimento,
     percentualImobiliaria: String(comissao.percentualImobiliaria ?? ""),
     percentualIss: String(comissao.percentualIss ?? ""),
     percentualTributos: String(comissao.percentualTributos ?? ""),
@@ -757,10 +768,6 @@ export function ComissaoLancamentoDialog({
         return;
       }
     }
-    if (!form.dataPrevistaRecebimento) {
-      toast.error("Informe a data prevista de recebimento.");
-      return;
-    }
     if (
       [
         premiacaoPerc.corretor,
@@ -813,7 +820,7 @@ export function ComissaoLancamentoDialog({
         ...(form.empreendimentoId
           ? { empreendimentoId: form.empreendimentoId }
           : {}),
-        dataPrevistaRecebimento: form.dataPrevistaRecebimento,
+        ...previsaoPayload(form),
         ...percentages,
         ...premiacaoPayload,
         ...parcelasPayload,
@@ -825,7 +832,7 @@ export function ComissaoLancamentoDialog({
               ...percentages,
               ...premiacaoPayload,
               ...parcelasPayload,
-              dataPrevistaRecebimento: form.dataPrevistaRecebimento,
+              ...previsaoPayload(form),
               status: form.status,
               observacao,
               notaFiscalId: notaId || null,
@@ -848,7 +855,7 @@ export function ComissaoLancamentoDialog({
               ? (
                   await createTituloComissao({
                     documentacaoId: form.documentacaoId,
-                    dataPrevistaRecebimento: form.dataPrevistaRecebimento,
+                    ...previsaoPayload(form),
                     ...percentages,
                     ...premiacaoPayload,
                     ...parcelasPayload,
@@ -858,7 +865,7 @@ export function ComissaoLancamentoDialog({
                 ).comissao
               : await createComissao({
                   documentacaoId: form.documentacaoId,
-                  dataPrevistaRecebimento: form.dataPrevistaRecebimento,
+                  ...previsaoPayload(form),
                   ...percentages,
                   ...premiacaoPayload,
                   ...parcelasPayload,
@@ -1288,20 +1295,47 @@ export function ComissaoLancamentoDialog({
 
           {passo === 1 && (
           <FormSection title="Recebimento" icon={<CalendarDays className="size-4 text-[#079ED4]" />}>
-            <div className="max-w-xs space-y-2">
-              <Label htmlFor="comissao-data-prevista">
-                Data prevista de recebimento
-              </Label>
-              <Input
-                id="comissao-data-prevista"
-                type="date"
-                value={form.dataPrevistaRecebimento}
-                onChange={(event) =>
-                  setField("dataPrevistaRecebimento", event.target.value)
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="max-w-xs space-y-2">
+                <Label htmlFor="comissao-data-prevista">
+                  Data prevista de recebimento
+                </Label>
+                <Input
+                  id="comissao-data-prevista"
+                  type="date"
+                  value={form.dataPrevistaRecebimento}
+                  disabled={form.semPrevisao}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      dataPrevistaRecebimento: event.target.value,
+                      semPrevisao: false,
+                    }))
+                  }
+                />
+              </div>
+              <Button
+                type="button"
+                variant={form.semPrevisao ? "default" : "outline"}
+                onClick={() =>
+                  setForm((current) => ({
+                    ...current,
+                    semPrevisao: !current.semPrevisao,
+                    dataPrevistaRecebimento: current.semPrevisao
+                      ? current.dataPrevistaRecebimento
+                      : "",
+                  }))
                 }
-                required
-              />
+              >
+                Sem previsão
+              </Button>
             </div>
+            {form.semPrevisao ? (
+              <p className="text-xs text-muted-foreground">
+                Esta comissão fica sem data prevista e entra no card Comissão
+                sem previsão.
+              </p>
+            ) : null}
             <div className="space-y-1.5">
               <Label htmlFor="comissao-comprovante">Comprovante</Label>
               <input

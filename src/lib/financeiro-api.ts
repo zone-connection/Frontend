@@ -98,7 +98,7 @@ export type Comissao = {
   gerente?: string | ComissaoRelacionamento | null;
   equipe?: string | ComissaoRelacionamento | null;
   dataVenda: string;
-  dataPrevistaRecebimento?: string;
+  dataPrevistaRecebimento?: string | null;
   vgv: number;
   percentualImobiliaria?: number;
   comissaoBruta?: number;
@@ -202,7 +202,8 @@ export type CreateComissaoInput = ComissaoPercentuais &
   ComissaoPremiacao &
   ComissaoParcelasInput & {
     documentacaoId: string;
-    dataPrevistaRecebimento: string;
+    dataPrevistaRecebimento?: string;
+    semPrevisao?: boolean;
     status?: ComissaoStatus;
     observacao?: string;
   };
@@ -216,7 +217,8 @@ export type CreateComissaoVendaAvulsaInput = ComissaoPercentuais &
     corretorId: string;
     construtoraId?: string;
     empreendimentoId?: string;
-    dataPrevistaRecebimento: string;
+    dataPrevistaRecebimento?: string;
+    semPrevisao?: boolean;
     status?: ComissaoStatus;
     observacao?: string;
     registrarDocumentacao?: boolean;
@@ -231,6 +233,7 @@ export type UpdateComissaoInput = Partial<ComissaoPercentuais> &
   Partial<ComissaoPremiacao> &
   ComissaoParcelasInput & {
     dataPrevistaRecebimento?: string;
+    semPrevisao?: boolean;
     status?: ComissaoStatus;
     observacao?: string;
     notaFiscalId?: string | null;

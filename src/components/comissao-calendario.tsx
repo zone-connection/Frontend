@@ -23,8 +23,8 @@ import { cn } from "@/lib/utils";
 
 const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
-function dayKey(iso: string | undefined) {
-  return parseFinanceiroDay(iso) ? String(iso).slice(0, 10) : null;
+function dayKey(iso: string | null | undefined) {
+  return parseFinanceiroDay(iso ?? undefined) ? String(iso).slice(0, 10) : null;
 }
 
 function toneFor(item: Comissao, todayKey: string) {
@@ -273,6 +273,7 @@ export function ComissaoCalendario({
                     className={statusBadgeClass(item.status)}
                   >
                     {item.status !== "paga" &&
+                    Boolean(dayKey(item.dataPrevistaRecebimento)) &&
                     (dayKey(item.dataPrevistaRecebimento) ?? "") < todayKey
                       ? "Atrasada"
                       : statusLabel(item.status)}
