@@ -72,6 +72,19 @@ import {
   type Lead,
   type StageId,
 } from "@/lib/crm-types";
+import {
+  FUNIL_PERIODO_OPTIONS,
+  FUNIL_PERIODO_RECORTE_LABEL,
+  currentYearMonth,
+  isRecorteFunilPeriodo,
+  leadNoPeriodoFunil,
+  listRecorteFunilOptions,
+  periodoFunilAtivo,
+  periodoFunilVazio,
+  resolveFunilPeriodo,
+  snapYearMonth,
+  type FunilPeriodo,
+} from "@/lib/funil-periodo";
 import { getSession } from "@/lib/auth";
 import { getAdminVerClientesCorretor } from "@/lib/clientes-nav-prefs";
 import {
@@ -177,6 +190,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CalendarClock,
+  CalendarDays,
   Bot,
   ClipboardList,
   UserRoundCog,
@@ -562,6 +576,7 @@ export function ComercialFunilBoard({
   const [filterMeusLeads, setFilterMeusLeads] = useState(false);
   const [filterMonitoramento, setFilterMonitoramento] =
     useState<MonitoramentoFiltro>("todos");
+  const [filterPeriodo, setFilterPeriodo] = useState(periodoFunilVazio);
   const [corretorFilterOpen, setCorretorFilterOpen] = useState(false);
   const [recoveringStages, setRecoveringStages] = useState(false);
   const fichaGuiada =
@@ -700,6 +715,22 @@ export function ComercialFunilBoard({
         : (corretorOptions.find((c) => c.id === filterCorretorId)?.name ??
           "Corretor");
 
+  const recortePeriodoOptions = useMemo(
+    () =>
+      isRecorteFunilPeriodo(filterPeriodo.periodo)
+        ? listRecorteFunilOptions(
+            filterPeriodo.periodo,
+            allLeads.map((lead) => lead.createdAt ?? lead.updatedAtIso),
+          )
+        : [],
+    [allLeads, filterPeriodo.periodo],
+  );
+
+  const intervaloPeriodo = useMemo(
+    () => resolveFunilPeriodo(filterPeriodo),
+    [filterPeriodo],
+  );
+
   const teamScope = useMemo(() => {
     const memberIds = new Set<string>();
     const equipeIds = new Set<string>();
@@ -782,6 +813,12 @@ export function ComercialFunilBoard({
       list = list.filter((l) => isLeadCarteiraPropria(l, user.id));
     }
 
+    if (intervaloPeriodo) {
+      list = list.filter((l) =>
+        leadNoPeriodoFunil(l.createdAt, l.updatedAtIso, intervaloPeriodo),
+      );
+    }
+
     if (filterMonitoramento !== "todos") {
       list = list.filter((l) => {
         const mon = l.monitoramento;
@@ -815,6 +852,7 @@ export function ComercialFunilBoard({
     filterEquipeId,
     filterMeusLeads,
     filterMonitoramento,
+    intervaloPeriodo,
     funilAtivo,
     isAdmin,
     isClientesFunil,
@@ -2318,7 +2356,7 @@ export function ComercialFunilBoard({
               )}
               <FiltrosPainel
                 kicker={isClientesFunil ? "Clientes" : "Funil"}
-                description="Escolha equipe, corretor e prazo."
+                description="Escolha equipe, corretor, prazo e período."
                 confirmLabel="Ver funil"
                 resultCount={leads.length}
                 activeCount={
@@ -2327,6 +2365,7 @@ export function ComercialFunilBoard({
                     showTeamFilters && isManager && filterCorretorId !== "__all__",
                     !isClientesFunil && isGerente && filterMeusLeads,
                     filterMonitoramento !== "todos",
+                    periodoFunilAtivo(filterPeriodo),
                   ].filter(Boolean).length
                 }
                 onClear={() => {
@@ -2334,6 +2373,7 @@ export function ComercialFunilBoard({
                   setFilterCorretorId("__all__");
                   setFilterMeusLeads(false);
                   setFilterMonitoramento("todos");
+                  setFilterPeriodo(periodoFunilVazio());
                 }}
               >
               {showTeamFilters && isAdmin && (
@@ -2500,6 +2540,113 @@ export function ComercialFunilBoard({
                   ))}
                 </SelectContent>
               </Select>
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+              <Label className="flex items-center gap-1.5">
+                <CalendarDays className="size-3.5 text-[#079ED4]" />
+                Período
+              </Label>
+              <Select
+                value={filterPeriodo.periodo}
+                onValueChange={(value) => {
+                  const periodo = value as FunilPeriodo;
+                  setFilterPeriodo((atual) => ({
+                    periodo,
+                    recorte: isRecorteFunilPeriodo(periodo)
+                      ? snapYearMonth(
+                          atual.recorte || currentYearMonth(),
+                          periodo,
+                        )
+                      : atual.recorte,
+                    data: periodo === "data" ? atual.data : "",
+                    de: periodo === "personalizado" ? atual.de : "",
+                    ate: periodo === "personalizado" ? atual.ate : "",
+                  }));
+                }}
+              >
+                <SelectTrigger className={FILTRO_CAMPO}>
+                  <SelectValue placeholder="Período" />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {FUNIL_PERIODO_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {isRecorteFunilPeriodo(filterPeriodo.periodo) ? (
+                <Select
+                  value={snapYearMonth(
+                    filterPeriodo.recorte,
+                    filterPeriodo.periodo,
+                  )}
+                  onValueChange={(recorte) =>
+                    setFilterPeriodo((atual) => ({ ...atual, recorte }))
+                  }
+                >
+                  <SelectTrigger className={FILTRO_CAMPO}>
+                    <SelectValue
+                      placeholder={
+                        FUNIL_PERIODO_RECORTE_LABEL[filterPeriodo.periodo] ??
+                        "Recorte"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-72">
+                    {recortePeriodoOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+              {filterPeriodo.periodo === "data" ? (
+                <Input
+                  type="date"
+                  className={FILTRO_CAMPO}
+                  value={filterPeriodo.data}
+                  aria-label="Data específica"
+                  onChange={(e) =>
+                    setFilterPeriodo((atual) => ({
+                      ...atual,
+                      data: e.target.value,
+                    }))
+                  }
+                />
+              ) : null}
+              {filterPeriodo.periodo === "personalizado" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    type="date"
+                    className={FILTRO_CAMPO}
+                    value={filterPeriodo.de}
+                    aria-label="Início do período"
+                    onChange={(e) =>
+                      setFilterPeriodo((atual) => ({
+                        ...atual,
+                        de: e.target.value,
+                      }))
+                    }
+                  />
+                  <Input
+                    type="date"
+                    className={FILTRO_CAMPO}
+                    value={filterPeriodo.ate}
+                    aria-label="Fim do período"
+                    onChange={(e) =>
+                      setFilterPeriodo((atual) => ({
+                        ...atual,
+                        ate: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              ) : null}
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                Leads que chegaram no período escolhido.
+              </p>
               </div>
               </FiltrosPainel>
               {isPlatformAdmin ? (
