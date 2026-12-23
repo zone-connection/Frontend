@@ -122,6 +122,7 @@ export function ConstrutorasImportDialog({
           nome: linha.nome,
           cca: linha.cca || undefined,
           telefone: linha.telefone || undefined,
+          email: linha.email || undefined,
           endereco: linha.endereco || undefined,
           cep: linha.cep || undefined,
           viabilizador: linha.viabilizador || undefined,
@@ -196,6 +197,7 @@ export function ConstrutorasImportDialog({
                     <td className="px-3 py-2.5">Construtora Exemplo</td>
                     <td className="px-3 py-2.5">CCA Norte</td>
                     <td className="px-3 py-2.5">(81) 99999-9999</td>
+                    <td className="px-3 py-2.5">contato@exemplo.com</td>
                     <td className="px-3 py-2.5">Rua das Flores, Recife-PE</td>
                     <td className="px-3 py-2.5">50000-000</td>
                     <td className="px-3 py-2.5">Maria Silva</td>

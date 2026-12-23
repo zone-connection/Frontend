@@ -7,6 +7,7 @@ export type Construtora = {
   codigo?: string;
   cor: string | null;
   contato: string | null;
+  email?: string | null;
   endereco: string | null;
   cep?: string | null;
   viabilizadorNome: string | null;
@@ -46,6 +47,7 @@ export type CreateConstrutoraInput = {
   nome: string;
   cor?: string | null;
   contato?: string;
+  email?: string | null;
   endereco?: string;
   cep?: string | null;
   viabilizadorNome?: string;
@@ -59,6 +61,7 @@ export type UpdateConstrutoraInput = {
   nome?: string;
   cor?: string | null;
   contato?: string | null;
+  email?: string | null;
   endereco?: string | null;
   cep?: string | null;
   viabilizadorNome?: string | null;
@@ -113,6 +116,7 @@ export async function importarConstrutorasPlanilha(
     nome: string;
     cca?: string;
     telefone?: string;
+    email?: string;
     endereco?: string;
     cep?: string;
     viabilizador?: string;

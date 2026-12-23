@@ -225,6 +225,7 @@ type FormState = {
   nome: string;
   cor: string;
   contato: string;
+  email: string;
   endereco: string;
   cep: string;
   viabilizadorNome: string;
@@ -237,6 +238,7 @@ const emptyForm = (): FormState => ({
   nome: "",
   cor: "",
   contato: "",
+  email: "",
   endereco: "",
   cep: "",
   viabilizadorNome: "",
@@ -617,6 +619,7 @@ function ConstrutorasPage() {
       nome: item.nome,
       cor: item.cor ?? "",
       contato: item.contato ? formatPhone(item.contato) : "",
+      email: item.email ?? "",
       endereco: item.endereco ?? "",
       cep: item.cep ? formatCep(item.cep) : "",
       viabilizadorNome: item.viabilizadorNome ?? "",
@@ -676,6 +679,11 @@ function ConstrutorasPage() {
       toast.error(PHONE_INVALID_MESSAGE);
       return;
     }
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setFormTab("contato");
+      toast.error("Informe um e-mail válido ou deixe em branco.");
+      return;
+    }
     if (
       form.viabilizadorContato.trim() &&
       !isValidPhone(form.viabilizadorContato)
@@ -701,6 +709,7 @@ function ConstrutorasPage() {
       nome: form.nome.trim(),
       cor: form.cor.trim() || null,
       contato: form.contato.trim() || null,
+      email: form.email.trim() || null,
       endereco: form.endereco.trim() || null,
       cep: form.cep.trim() || null,
       viabilizadorNome: form.viabilizadorNome.trim() || null,
@@ -719,6 +728,7 @@ function ConstrutorasPage() {
           nome: payload.nome,
           cor: payload.cor,
           contato: payload.contato ?? undefined,
+          email: payload.email,
           endereco: payload.endereco ?? undefined,
           cep: payload.cep,
           viabilizadorNome: payload.viabilizadorNome ?? undefined,
@@ -1968,49 +1978,6 @@ function ConstrutorasPage() {
                     onChange={(hex) => setField("cor", hex)}
                     disabled={readOnly}
                   />
-                  <div className="space-y-2">
-                    <Label>CCA</Label>
-                    <Select
-                      value={form.cca || "__none__"}
-                      onValueChange={(value) =>
-                        setField("cca", value === "__none__" ? "" : value)
-                      }
-                      disabled={readOnly}
-                    >
-                      <SelectTrigger className="h-10">
-                        <SelectValue placeholder="Selecione o CCA" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">Sem CCA</SelectItem>
-                        {form.cca && !ccas.some((c) => c.label === form.cca) ? (
-                          <SelectItem value={form.cca}>{form.cca}</SelectItem>
-                        ) : null}
-                        {ccas.map((item) => (
-                          <SelectItem key={item.id} value={item.label}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {form.cca ? (
-                      <Badge
-                        className={catalogColorBadgeClass(
-                          ccas.find((c) => c.label === form.cca)?.color,
-                        )}
-                        style={catalogColorBadgeStyle(
-                          ccas.find((c) => c.label === form.cca)?.color,
-                        )}
-                        title={form.cca}
-                      >
-                        {form.cca}
-                      </Badge>
-                    ) : null}
-                    {!readOnly && ccas.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        Cadastre CCAs em Configurações para selecionar aqui.
-                      </p>
-                    ) : null}
-                  </div>
                 </div>
               </div>
             </FormSection>
@@ -2020,7 +1987,7 @@ function ConstrutorasPage() {
             <FormSection
               icon={<Phone className="h-4 w-4" />}
               title="Contato"
-              description="Telefone e endereço da construtora."
+              description="Telefone, e-mail e endereço da construtora."
             >
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -2036,6 +2003,20 @@ function ConstrutorasPage() {
                     }
                     disabled={readOnly}
                     maxLength={15}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="email">E-mail</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    placeholder="contato@construtora.com"
+                    value={form.email}
+                    onChange={(e) => setField("email", e.target.value)}
+                    disabled={readOnly}
+                    maxLength={255}
                   />
                 </div>
                 <CampoCep
@@ -2065,46 +2046,91 @@ function ConstrutorasPage() {
             <FormSection
               icon={<User className="h-4 w-4" />}
               title="Viabilizador"
-              description="Pessoa de referência para viabilizar propostas nesta construtora."
+              description="CCA e pessoa de referência para viabilizar propostas nesta construtora."
             >
-              <div
-                className={
-                  canSeeViabilizadorContato
-                    ? "grid gap-4 sm:grid-cols-2"
-                    : "grid gap-4"
-                }
-              >
+              <div className="grid gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="viabilizadorNome">Nome</Label>
-                  <Input
-                    id="viabilizadorNome"
-                    value={form.viabilizadorNome}
-                    onChange={(e) =>
-                      setField("viabilizadorNome", e.target.value)
+                  <Label>CCA</Label>
+                  <Select
+                    value={form.cca || "__none__"}
+                    onValueChange={(value) =>
+                      setField("cca", value === "__none__" ? "" : value)
                     }
                     disabled={readOnly}
-                  />
+                  >
+                    <SelectTrigger className="h-10">
+                      <SelectValue placeholder="Selecione o CCA" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Sem CCA</SelectItem>
+                      {form.cca && !ccas.some((c) => c.label === form.cca) ? (
+                        <SelectItem value={form.cca}>{form.cca}</SelectItem>
+                      ) : null}
+                      {ccas.map((item) => (
+                        <SelectItem key={item.id} value={item.label}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {form.cca ? (
+                    <Badge
+                      className={catalogColorBadgeClass(
+                        ccas.find((c) => c.label === form.cca)?.color,
+                      )}
+                      style={catalogColorBadgeStyle(
+                        ccas.find((c) => c.label === form.cca)?.color,
+                      )}
+                      title={form.cca}
+                    >
+                      {form.cca}
+                    </Badge>
+                  ) : null}
+                  {!readOnly && ccas.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Cadastre CCAs em Configurações para selecionar aqui.
+                    </p>
+                  ) : null}
                 </div>
-                {canSeeViabilizadorContato ? (
+                <div
+                  className={
+                    canSeeViabilizadorContato
+                      ? "grid gap-4 sm:grid-cols-2"
+                      : "grid gap-4"
+                  }
+                >
                   <div className="space-y-2">
-                    <Label htmlFor="viabilizadorContato">Telefone</Label>
+                    <Label htmlFor="viabilizadorNome">Nome</Label>
                     <Input
-                      id="viabilizadorContato"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      placeholder={PHONE_PLACEHOLDER}
-                      value={form.viabilizadorContato}
+                      id="viabilizadorNome"
+                      value={form.viabilizadorNome}
                       onChange={(e) =>
-                        setField(
-                          "viabilizadorContato",
-                          formatPhone(e.target.value),
-                        )
+                        setField("viabilizadorNome", e.target.value)
                       }
                       disabled={readOnly}
-                      maxLength={15}
                     />
                   </div>
-                ) : null}
+                  {canSeeViabilizadorContato ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="viabilizadorContato">Telefone</Label>
+                      <Input
+                        id="viabilizadorContato"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        placeholder={PHONE_PLACEHOLDER}
+                        value={form.viabilizadorContato}
+                        onChange={(e) =>
+                          setField(
+                            "viabilizadorContato",
+                            formatPhone(e.target.value),
+                          )
+                        }
+                        disabled={readOnly}
+                        maxLength={15}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               </div>
             </FormSection>
               </TabsContent>

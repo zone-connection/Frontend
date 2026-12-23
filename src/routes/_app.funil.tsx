@@ -62,6 +62,7 @@ import {
 import { DocumentacoesLeadPanel } from "@/components/documentacoes-lead-panel";
 import {
   brl,
+  interessesAtivos,
   rendaExibicao,
   rendaParaTotal,
   isLeadCarteiraPropria,
@@ -3710,7 +3711,12 @@ export function ComercialFunilBoard({
               cpf: arquivosLead.cpf,
               telefone: arquivosLead.telefone,
               email: arquivosLead.email,
-              empreendimento: arquivosLead.empreendimento?.nome ?? null,
+              empreendimento:
+                arquivosLead.empreendimento?.nome ??
+                interessesAtivos(arquivosLead.interesses).find(
+                  (item) => item.empreendimento?.nome,
+                )?.empreendimento?.nome ??
+                null,
             }}
           />
         ) : null}

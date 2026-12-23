@@ -61,8 +61,10 @@ import {
   corpoAnaliseLead,
   type DocumentoLinkFuturo,
 } from "@/lib/lead-mailto";
-import { fetchLeadById } from "@/lib/leads-api";
-import { cn } from "@/lib/utils";
+import { fetchLeadById, type ApiLead } from "@/lib/leads-api";
+import { useCatalog } from "@/lib/catalog-store";
+import { DEFAULT_CCA_COLOR } from "@/lib/catalog-colors";
+import { cn, formatCpfCnpj } from "@/lib/utils";
 import { SOFT_BTN } from "@/lib/soft-btn";
 import {
   FILTER_CONTROL,
@@ -100,6 +102,28 @@ function formatWhen(iso: string) {
     minute: "2-digit",
   });
   return `${day} · ${time}`;
+}
+
+function empreendimentoDoLead(lead: ApiLead) {
+  const principal = lead.empreendimento?.nome?.trim();
+  if (principal) return principal;
+  const interesse = (lead.interessesEmpreendimento ?? []).find(
+    (item) =>
+      !item.removidoEm &&
+      item.status !== "descartado" &&
+      Boolean(item.empreendimento?.nome?.trim()),
+  );
+  return interesse?.empreendimento?.nome?.trim() ?? "";
+}
+
+function resumoEmailDoLead(lead: ApiLead): LeadEmailResumo {
+  return {
+    nome: lead.nome,
+    cpf: lead.cpf,
+    telefone: lead.telefone,
+    email: lead.email,
+    empreendimento: empreendimentoDoLead(lead) || null,
+  };
 }
 
 function fileKind(item: ArquivoDocumento) {
@@ -160,6 +184,13 @@ export function DocumentacoesLeadPanel({
   const [email, setEmail] = useState("");
   const [emailAssunto, setEmailAssunto] = useState("");
   const [emailCorpo, setEmailCorpo] = useState("");
+  const [ccaId, setCcaId] = useState("");
+  const [ccaCreateOpen, setCcaCreateOpen] = useState(false);
+  const [ccaNome, setCcaNome] = useState("");
+  const [ccaEmail, setCcaEmail] = useState("");
+  const [ccaSaving, setCcaSaving] = useState(false);
+  const { catalog, addItem } = useCatalog();
+  const ccas = catalog.cca ?? [];
   const [uploadNonce, setUploadNonce] = useState(0);
   const fluxoMailto = entityType === "lead" && Boolean(alvoId);
 
@@ -290,7 +321,8 @@ export function DocumentacoesLeadPanel({
   function mensagemDoLead(resumo: LeadEmailResumo) {
     const session = getSession();
     const nome = resumo.nome?.trim() ?? "";
-    const cpf = resumo.cpf?.trim() ?? "";
+    const cpfBruto = resumo.cpf?.trim() ?? "";
+    const cpf = cpfBruto ? formatCpfCnpj(cpfBruto) : "";
     const empreendimento = resumo.empreendimento?.trim() ?? "";
     const base = {
       empreendimento,
@@ -322,22 +354,65 @@ export function DocumentacoesLeadPanel({
       return;
     }
     try {
-      const resumo = leadResumo?.nome
-        ? leadResumo
-        : await fetchLeadById(alvoId).then((lead) => ({
-            nome: lead.nome,
-            cpf: lead.cpf,
-            telefone: lead.telefone,
-            email: lead.email,
-            empreendimento: lead.empreendimento?.nome ?? null,
-          }));
+      let resumo: LeadEmailResumo;
+      try {
+        resumo = resumoEmailDoLead(await fetchLeadById(alvoId));
+      } catch (err) {
+        if (!leadResumo?.nome) throw err;
+        resumo = leadResumo;
+      }
       const mensagem = mensagemDoLead(resumo);
       setEmailAssunto(mensagem.subject);
       setEmailCorpo(mensagem.text);
       setEmail(emailDestino(resumo.email));
+      setCcaId("");
       setShareOpen(true);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Não foi possível ler o cadastro do lead.");
+    }
+  }
+
+  function aplicarCca(id: string) {
+    setCcaId(id);
+    if (!id) return;
+    const escolhido = ccas.find((item) => item.id === id);
+    const emailCca = escolhido?.email?.trim() ?? "";
+    if (emailCca) {
+      setEmail(emailCca);
+      return;
+    }
+    toast.error("Este CCA ainda não tem e-mail. Informe o e-mail ou cadastre outro CCA.");
+  }
+
+  async function criarCca() {
+    const nome = ccaNome.trim();
+    const emailNovo = ccaEmail.trim();
+    if (!nome) {
+      toast.error("Informe o nome do CCA.");
+      return;
+    }
+    if (!emailNovo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNovo)) {
+      toast.error("Informe um e-mail válido para o CCA.");
+      return;
+    }
+    setCcaSaving(true);
+    try {
+      const criado = await addItem({
+        type: "cca",
+        label: nome,
+        color: DEFAULT_CCA_COLOR,
+        email: emailNovo,
+      });
+      setCcaId(criado.id);
+      setEmail(criado.email?.trim() || emailNovo);
+      setCcaCreateOpen(false);
+      setCcaNome("");
+      setCcaEmail("");
+      toast.success("CCA cadastrado.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível cadastrar o CCA.");
+    } finally {
+      setCcaSaving(false);
     }
   }
 
@@ -607,6 +682,48 @@ export function DocumentacoesLeadPanel({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            {fluxoMailto ? (
+              <div className="space-y-1.5">
+                <Label>CCA</Label>
+                <div className="flex gap-2">
+                  <Select
+                    value={ccaId || "__none__"}
+                    onValueChange={(value) =>
+                      aplicarCca(value === "__none__" ? "" : value)
+                    }
+                  >
+                    <SelectTrigger className="h-10 flex-1">
+                      <SelectValue placeholder="Selecionar CCA" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Sem CCA</SelectItem>
+                      {ccas.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.label}
+                          {item.email ? ` · ${item.email}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={() => {
+                      setCcaNome("");
+                      setCcaEmail("");
+                      setCcaCreateOpen(true);
+                    }}
+                  >
+                    <Plus className="mr-1 h-3.5 w-3.5" />
+                    Novo CCA
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Opcional. Ao selecionar o CCA, o e-mail dele preenche o campo abaixo.
+                </p>
+              </div>
+            ) : null}
             <div className="space-y-1.5">
               <Label htmlFor="doc-share-email">E-mail</Label>
               <Input
@@ -647,6 +764,51 @@ export function DocumentacoesLeadPanel({
             <Button type="button" disabled={busy} onClick={() => void enviarEmail()}>
               {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
               Enviar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={ccaCreateOpen} onOpenChange={setCcaCreateOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Novo CCA</DialogTitle>
+            <DialogDescription>
+              Informe o nome e o e-mail. O e-mail entra no envio da documentação.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-share-cca-nome">Nome</Label>
+              <Input
+                id="doc-share-cca-nome"
+                value={ccaNome}
+                onChange={(event) => setCcaNome(event.target.value)}
+                placeholder="Ex.: CCA Norte"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-share-cca-email">E-mail</Label>
+              <Input
+                id="doc-share-cca-email"
+                type="email"
+                value={ccaEmail}
+                onChange={(event) => setCcaEmail(event.target.value)}
+                placeholder="cca@email.com"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCcaCreateOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button type="button" disabled={ccaSaving} onClick={() => void criarCca()}>
+              {ccaSaving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+              Salvar CCA
             </Button>
           </DialogFooter>
         </DialogContent>

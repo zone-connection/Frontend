@@ -414,16 +414,19 @@ function Config() {
   const [listKind, setListKind] = useState<ListKind>("origens");
   const [listValue, setListValue] = useState("");
   const [listColor, setListColor] = useState<string>(DEFAULT_CATALOG_COLOR);
+  const [listEmail, setListEmail] = useState("");
 
   const [editOpen, setEditOpen] = useState(false);
   const [editItem, setEditItem] = useState<CatalogItem | null>(null);
   const [editLabel, setEditLabel] = useState("");
   const [editColor, setEditColor] = useState<string>(DEFAULT_CATALOG_COLOR);
+  const [editEmail, setEditEmail] = useState("");
 
   function openAddList(kind: ListKind) {
     const count = catalog[LIST_META[kind].type].length;
     setListKind(kind);
     setListValue("");
+    setListEmail("");
     setListColor(
       kind === "cca"
         ? CONSTRUTORA_CORES_PRESET[count % CONSTRUTORA_CORES_PRESET.length]
@@ -435,6 +438,7 @@ function Config() {
   function openEditItem(item: CatalogItem) {
     setEditItem(item);
     setEditLabel(item.label);
+    setEditEmail(item.email ?? "");
     setEditColor(
       item.type === "cca"
         ? isHexColor(item.color)
@@ -459,9 +463,19 @@ function Config() {
       toast.error("Informe a cor hexadecimal do CCA (#RRGGBB).");
       return;
     }
+    const email = listEmail.trim();
+    if (listKind === "cca" && email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("Informe um e-mail válido ou deixe em branco.");
+      return;
+    }
     setSaving(true);
     try {
-      await addItem({ type: meta.type, label: value, color: listColor });
+      await addItem({
+        type: meta.type,
+        label: value,
+        color: listColor,
+        ...(listKind === "cca" ? { email: email || null } : {}),
+      });
       setListOpen(false);
       setListValue("");
       toast.success(
@@ -488,10 +502,21 @@ function Config() {
       toast.error("Informe a cor hexadecimal do CCA (#RRGGBB).");
       return;
     }
+    const email = editEmail.trim();
+    if (
+      editItem.type === "cca" &&
+      email &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      toast.error("Informe um e-mail válido ou deixe em branco.");
+      return;
+    }
     const colorChanged =
       editColor !== (editItem.color ?? DEFAULT_CATALOG_COLOR);
     const labelChanged = label !== editItem.label;
-    if (!labelChanged && !colorChanged) {
+    const emailChanged =
+      editItem.type === "cca" && email !== (editItem.email ?? "");
+    if (!labelChanged && !colorChanged && !emailChanged) {
       setEditOpen(false);
       return;
     }
@@ -500,6 +525,7 @@ function Config() {
       await updateItem(editItem.id, {
         ...(labelChanged ? { label } : {}),
         ...(colorChanged ? { color: editColor } : {}),
+        ...(emailChanged ? { email: email || null } : {}),
       });
       setEditOpen(false);
       setEditItem(null);
@@ -1041,13 +1067,25 @@ function Config() {
               />
             </div>
             {listKind === "cca" ? (
-              <CorPicker
-                id="list-cca-cor"
-                label="Cor hexadecimal"
-                value={listColor}
-                onChange={setListColor}
-                previewLabel={listValue || "Prévia"}
-              />
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="list-cca-email">E-mail</Label>
+                  <Input
+                    id="list-cca-email"
+                    type="email"
+                    value={listEmail}
+                    onChange={(e) => setListEmail(e.target.value)}
+                    placeholder="cca@email.com"
+                  />
+                </div>
+                <CorPicker
+                  id="list-cca-cor"
+                  label="Cor hexadecimal"
+                  value={listColor}
+                  onChange={setListColor}
+                  previewLabel={listValue || "Prévia"}
+                />
+              </>
             ) : (
               <ColorSwatchPicker
                 value={listColor}
@@ -1091,13 +1129,25 @@ function Config() {
               />
             </div>
             {editItem?.type === "cca" ? (
-              <CorPicker
-                id="edit-cca-cor"
-                label="Cor hexadecimal"
-                value={editColor}
-                onChange={setEditColor}
-                previewLabel={editLabel || "Prévia"}
-              />
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-cca-email">E-mail</Label>
+                  <Input
+                    id="edit-cca-email"
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="cca@email.com"
+                  />
+                </div>
+                <CorPicker
+                  id="edit-cca-cor"
+                  label="Cor hexadecimal"
+                  value={editColor}
+                  onChange={setEditColor}
+                  previewLabel={editLabel || "Prévia"}
+                />
+              </>
             ) : (
               <ColorSwatchPicker
                 value={editColor}

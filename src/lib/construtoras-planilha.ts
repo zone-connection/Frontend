@@ -7,6 +7,7 @@ export const CONSTRUTORA_IO_COLUMNS = [
   "Nome",
   "CCA",
   "Telefone",
+  "E-mail",
   "Endereço",
   "CEP",
   "Viabilizador",
@@ -19,6 +20,7 @@ export type LinhaConstrutoraPlanilha = {
   nome: string;
   cca: string;
   telefone: string;
+  email: string;
   endereco: string;
   cep: string;
   viabilizador: string;
@@ -71,6 +73,9 @@ export function validarLinhaConstrutora(
   if (linha.telefone && !isValidPhone(linha.telefone)) {
     return "Telefone inválido. Use DDD e o número.";
   }
+  if (linha.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(linha.email)) {
+    return "E-mail inválido.";
+  }
   if (linha.contato && !isValidPhone(linha.contato)) {
     return "Contato do viabilizador inválido. Use DDD e o número.";
   }
@@ -98,6 +103,7 @@ export function baixarModeloConstrutoras() {
       "Construtora Exemplo",
       "CCA Norte",
       "(81) 99999-9999",
+      "contato@exemplo.com",
       "Rua das Flores, Recife-PE",
       "50000-000",
       "Maria Silva",
@@ -115,6 +121,7 @@ export function exportarConstrutoras(items: Construtora[]) {
     item.nome || "",
     item.cca || "",
     item.contato ? formatPhone(item.contato) : "",
+    item.email || "",
     item.endereco || "",
     item.cep ? formatCep(item.cep) : "",
     item.viabilizadorNome || "",
@@ -164,6 +171,9 @@ export async function lerPlanilhaConstrutoras(
       const telefone = cell(
         by.get("telefone") ?? by.get("telefone da construtora") ?? "",
       );
+      const email = cell(
+        by.get("e-mail") ?? by.get("email") ?? by.get("e mail") ?? "",
+      );
       const contato = cell(
         by.get("contato") ??
           by.get("contato do viabilizador") ??
@@ -176,6 +186,7 @@ export async function lerPlanilhaConstrutoras(
         nome: cell(by.get("nome") ?? by.get("construtora") ?? ""),
         cca: cell(by.get("cca") ?? ""),
         telefone: telefone ? formatPhone(telefone) : "",
+        email,
         endereco: cell(by.get("endereco") ?? ""),
         cep: cepRaw
           ? formatCep(
@@ -202,6 +213,7 @@ export async function lerPlanilhaConstrutoras(
         row.nome ||
         row.cca ||
         row.telefone ||
+        row.email ||
         row.endereco ||
         row.cep ||
         row.viabilizador ||

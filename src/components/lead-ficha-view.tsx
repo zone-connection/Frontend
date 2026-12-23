@@ -1117,7 +1117,12 @@ export function LeadFichaView({
                 cpf: lead.cpf,
                 telefone: lead.telefone,
                 email: lead.email,
-                empreendimento: lead.empreendimento?.nome ?? null,
+                empreendimento:
+                  lead.empreendimento?.nome ??
+                  interessesAtivos(lead.interesses).find(
+                    (item) => item.empreendimento?.nome,
+                  )?.empreendimento?.nome ??
+                  null,
               }}
               onActivity={onArquivosActivity}
             />
