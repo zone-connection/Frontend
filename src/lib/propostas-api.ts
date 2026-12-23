@@ -265,7 +265,7 @@ export const PROPOSTA_COMPOSICAO_LABEL: Record<
   fgts: "FGTS",
   moraBem: "Morar Bem",
   mcmv: "MCMV",
-  parcelaCaixa: "Parcela Caixa (informativo)",
+  parcelaCaixa: "Parcela de Financiamento (informativo)",
   financiamento: "Financiamento",
 };
 

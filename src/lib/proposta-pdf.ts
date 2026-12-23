@@ -16,8 +16,10 @@ import {
 } from "@/lib/propostas-api";
 import {
   carregarPropostaValoresOrdem,
+  ehDestaqueComposicao,
   indiceOrdemValor,
   labelValorProposta,
+  valorParcelaCaixa,
   type PropostaValorChave,
 } from "@/lib/proposta-valores-ordem";
 
@@ -285,6 +287,7 @@ function compositionLines(p: Proposta): CompositionLine[] {
       }
       continue;
     }
+    if (key === "parcelaCaixa") continue;
     const value = p[key as PropostaSimplesKey];
     if (value == null) continue;
     lines.push({
@@ -853,7 +856,9 @@ async function buildPropostaPdfDescritivo(
       ) as CompositionLine[];
       pair.forEach((line, col) => {
         const x = margin + col * (colW + gap);
-        doc.setFillColor(...C.band);
+        doc.setFillColor(
+          ...(ehDestaqueComposicao(line.chave) ? C.goldSoft : C.band),
+        );
         roundedRect(doc, x, y, colW, rowH, 8, "F");
 
         // Ícone/marcador dourado
@@ -1472,6 +1477,10 @@ async function buildPropostaPdfFormulario(
         index === values.length - 1
           ? pageW - margin - tableX
           : Math.round(contentW * tableColumns[index]!);
+      if (ehDestaqueComposicao(line.chave)) {
+        doc.setFillColor(...C.goldSoft);
+        doc.rect(tableX, y, width, 17, "F");
+      }
       doc.setDrawColor(...C.gold);
       doc.rect(tableX, y, width, 17);
       write(
@@ -1494,6 +1503,7 @@ async function buildPropostaPdfFormulario(
   const summary = [
     ["VALOR DO IMÓVEL", brl(p.valor)],
     ["TOTAL NEGOCIADO", brl(valorLiquido)],
+    ["PARCELA DE FINANCIAMENTO", brl(valorParcelaCaixa(p.parcelaCaixa))],
     ["SITUAÇÃO", "----"],
   ];
   summary.forEach(([label, value]) => {

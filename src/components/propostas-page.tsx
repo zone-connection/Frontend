@@ -616,7 +616,7 @@ function linhasDoFormulario(form: FormState): RelatorioLinha[] {
     })(),
   );
   for (const key of PROPOSTA_SIMPLES_KEYS) {
-    if (key === "entrada") continue;
+    if (key === "entrada" || key === "parcelaCaixa") continue;
     const value = moneyOrZero(form[key]);
     if (value <= 0) continue;
     linhas.push({
@@ -692,6 +692,7 @@ function PropostaFormPreview({
         total={total}
         desconto={desconto}
         valorNegociado={negociado}
+        parcelaCaixa={moneyOrZero(form.parcelaCaixa) || null}
         despesas={{
           itbi: parseMoney(form.itbi),
           itbiGratis: form.itbiGratis,
@@ -4783,7 +4784,7 @@ export function PropostasPage() {
                   <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
                     <MoneyField
                       id="parcelaCaixa"
-                      label="Parcela Caixa (R$)"
+                      label="Parcela de Financiamento (R$)"
                       value={form.parcelaCaixa}
                       onChange={(value) =>
                         setForm((f) => ({ ...f, parcelaCaixa: value }))

@@ -35,7 +35,7 @@ export const PROPOSTA_VALOR_LABEL: Record<PropostaValorChave, string> = {
   posChaves: "Pós-chaves",
   entrada: "Sinal",
   fgts: "FGTS",
-  parcelaCaixa: "Parcela Caixa (informativo)",
+  parcelaCaixa: "Parcela de Financiamento (informativo)",
 };
 
 export const INTERCALADAS_TIPOS = [
@@ -115,6 +115,16 @@ export function labelValorProposta(
 ) {
   if (chave === "intercaladas") return labelIntercaladas(intercaladasTipo);
   return PROPOSTA_VALOR_LABEL[chave];
+}
+
+/** Sinal, MCMV e Morar Bem ganham fundo próprio no plano de pagamento. */
+export function ehDestaqueComposicao(chave?: string | null) {
+  return chave === "entrada" || chave === "mcmv" || chave === "moraBem";
+}
+
+export function valorParcelaCaixa(value: unknown) {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 function lerOrdemLocal() {

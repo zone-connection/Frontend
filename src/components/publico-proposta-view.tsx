@@ -483,7 +483,7 @@ export function PublicoPropostaView({ item }: { item: PropostaPublicaResumo }) {
                 onChange={(e) => set("mcmv", e.target.value)}
               />
             </Field>
-            <Field label="Parcela Caixa">
+            <Field label="Parcela de Financiamento">
               <Input
                 className={campo}
                 inputMode="decimal"

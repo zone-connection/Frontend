@@ -12,7 +12,11 @@ import {
   propostaTemDespesas,
   type PropostaDespesas,
 } from "@/lib/propostas-api";
-import { indiceOrdemValor } from "@/lib/proposta-valores-ordem";
+import {
+  ehDestaqueComposicao,
+  indiceOrdemValor,
+  valorParcelaCaixa,
+} from "@/lib/proposta-valores-ordem";
 
 export type RelatorioLinha = {
   qtd: string;
@@ -53,6 +57,7 @@ export function PropostaRelatorioSheet({
   total,
   desconto,
   valorNegociado,
+  parcelaCaixa,
   despesas,
   accent,
 }: {
@@ -67,10 +72,14 @@ export function PropostaRelatorioSheet({
   total: number;
   desconto: number;
   valorNegociado: number;
+  parcelaCaixa?: number | null;
   despesas?: PropostaDespesas | null;
   accent?: string | null;
 }) {
-  const visiveis = ordenarLinhasRelatorio(linhas);
+  const visiveis = ordenarLinhasRelatorio(linhas).filter(
+    (linha) => linha.chave !== "parcelaCaixa",
+  );
+  const parcelaCaixaVisivel = valorParcelaCaixa(parcelaCaixa);
   const { kicker, display } = splitAgencyName(companyName);
   const [palette, setPalette] = useState<PropostaVisualPalette | null>(null);
 
@@ -95,6 +104,7 @@ export function PropostaRelatorioSheet({
     page: "#F4F7F8",
     line: "#E2E8EC",
     divider: "#079ED4",
+    destaque: "#D6ECF6",
   };
   const style = {
     "--pv-ink": tone.ink,
@@ -107,6 +117,7 @@ export function PropostaRelatorioSheet({
     "--pv-page": tone.page,
     "--pv-line": tone.line,
     "--pv-divider": tone.divider,
+    "--pv-destaque": tone.destaque,
   } as CSSProperties;
 
   return (
@@ -240,6 +251,14 @@ export function PropostaRelatorioSheet({
                   {brl(valorNegociado)}
                 </span>
               </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[10px] tracking-[0.14em] text-[var(--pv-mist)]">
+                  PARCELA DE FINANCIAMENTO
+                </span>
+                <span className="text-[14px] font-medium tabular-nums">
+                  {brl(parcelaCaixaVisivel)}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -276,6 +295,11 @@ export function PropostaRelatorioSheet({
                   <tr
                     key={`${linha.descricao}-${linha.qtd}-${index}`}
                     className="border-t border-[var(--pv-line)]"
+                    style={
+                      ehDestaqueComposicao(linha.chave)
+                        ? { backgroundColor: "var(--pv-destaque)" }
+                        : undefined
+                    }
                   >
                     <td className="px-4 py-3 tabular-nums">{linha.qtd}</td>
                     <td className="px-3 py-3 font-semibold uppercase">

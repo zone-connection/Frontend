@@ -612,7 +612,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Montar a composição",
             detail:
-              "Sinal, apartado, pré-chaves, pós-chaves, intercaladas, FGTS, Mora Bem, MCMV, financiamento. Parcela Caixa é só informativa — não entra na soma.",
+              "Sinal, apartado, pré-chaves, pós-chaves, intercaladas, FGTS, Mora Bem, MCMV, financiamento. Parcela de Financiamento é só informativa — não entra na soma.",
           },
           {
             title: "Fechar a diferença",
@@ -640,7 +640,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
             title: "Composição",
             expression:
               "sinal + apartado + pré-chaves + pós-chaves + intercaladas + FGTS + Mora Bem + MCMV + financiamento",
-            note: "Parcela Caixa não entra na soma.",
+            note: "Parcela de Financiamento não entra na soma.",
           },
           {
             title: "Diferença (precisa ser zero)",

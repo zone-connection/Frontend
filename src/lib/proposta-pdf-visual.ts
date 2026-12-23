@@ -16,8 +16,10 @@ import {
   type PropostaSimplesKey,
 } from "@/lib/propostas-api";
 import {
+  ehDestaqueComposicao,
   indiceOrdemValor,
   labelValorProposta,
+  valorParcelaCaixa,
   type PropostaValorChave,
 } from "@/lib/proposta-valores-ordem";
 import type { TenantBranding } from "@/lib/auth";
@@ -53,6 +55,7 @@ export type PropostaVisualPalette = {
   page: string;
   line: string;
   divider: string;
+  destaque: string;
 };
 
 function clamp(n: number, min: number, max: number) {
@@ -142,6 +145,7 @@ function paletteFromSeeds(seeds: Rgb[]): PropostaVisualPalette {
     page: rgbHex(hslToRgb(hue, clamp(sat * 0.28, 0, 0.22), 0.975)),
     line: rgbHex(hslToRgb(hue, clamp(sat * 0.22, 0, 0.2), 0.88)),
     divider: rgbHex(mixRgb(header, hi, 0.55)),
+    destaque: rgbHex(mixRgb(hi, [255, 255, 255], 0.72)),
   };
 }
 
@@ -217,6 +221,7 @@ function paymentRows(p: Proposta): PayRow[] {
       });
       continue;
     }
+    if (key === "parcelaCaixa") continue;
     const value = p[key as PropostaSimplesKey];
     if (value == null) continue;
     rows.push({
@@ -315,6 +320,7 @@ export async function buildPropostaPdfVisual(
   const LINE = asRgb(palette.line, BRAND_SEED);
   const MIST = asRgb(palette.mist, [210, 220, 230]);
   const DIVIDER = asRgb(palette.divider, BRAND_SEED);
+  const DESTAQUE = asRgb(palette.destaque, [214, 236, 246]);
   const rows = paymentRows(p);
   const tableRows = rows.length
     ? rows
@@ -522,6 +528,10 @@ export async function buildPropostaPdfVisual(
 
     slice.forEach((row) => {
       x = margin;
+      if (ehDestaqueComposicao(row.chave)) {
+        doc.setFillColor(...DESTAQUE);
+        doc.rect(margin, y, contentW, rowH, "F");
+      }
         const cells = [
           row.qtd,
           row.data ? `${row.descricao}  ${row.data}` : row.descricao,
@@ -545,7 +555,8 @@ export async function buildPropostaPdfVisual(
   }
 
   function drawTotals(y: number) {
-    const barH = 86;
+    const parcelaCaixa = valorParcelaCaixa(p.parcelaCaixa);
+    const barH = 108;
     doc.setFillColor(...HEADER);
     doc.roundedRect(margin, y, contentW, barH, 10, 10, "F");
     const split = margin + contentW * 0.52;
@@ -565,7 +576,7 @@ export async function buildPropostaPdfVisual(
     doc.setFont("times", "normal");
     doc.setFontSize(26);
     doc.setTextColor(255, 255, 255);
-    doc.text(brl(propostaComposicaoTotal(p)), margin + 22, y + 64);
+    doc.text(brl(propostaComposicaoTotal(p)), margin + 22, y + 74);
 
     const desconto = p.desconto ?? 0;
     doc.setFont("helvetica", "normal");
@@ -574,6 +585,7 @@ export async function buildPropostaPdfVisual(
     doc.setCharSpace(0.8);
     doc.text("DESCONTO DO IMÓVEL", split + 22, y + 32);
     doc.text("VALOR NEGOCIADO", split + 22, y + 58);
+    doc.text("PARCELA DE FINANCIAMENTO", split + 22, y + 84);
     doc.setCharSpace(0);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(11);
@@ -581,6 +593,9 @@ export async function buildPropostaPdfVisual(
     doc.text(brl(desconto), pageW - margin - 22, y + 32, { align: "right" });
     doc.setFontSize(12);
     doc.text(brl(propostaValorLiquido(p)), pageW - margin - 22, y + 58, {
+      align: "right",
+    });
+    doc.text(brl(parcelaCaixa), pageW - margin - 22, y + 84, {
       align: "right",
     });
     return y + barH;
