@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import type { Construtora } from "@/lib/construtoras-api";
+import { construtoraCcas, type Construtora } from "@/lib/construtoras-api";
 import { formatPhone, isValidPhone } from "@/lib/phone";
 import { formatCep } from "@/lib/utils";
 
@@ -83,11 +83,18 @@ export function validarLinhaConstrutora(
     return "CEP inválido. Use 8 dígitos.";
   }
   if (linha.cca) {
-    const found = opts.ccas.some(
-      (item) => item.toLocaleLowerCase("pt-BR") === linha.cca.toLocaleLowerCase("pt-BR"),
-    );
-    if (!found) {
-      return `CCA "${linha.cca}" não encontrado. Cadastre o CCA em Configurações.`;
+    const pedidos = linha.cca
+      .split(/[;,]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    for (const pedido of pedidos) {
+      const found = opts.ccas.some(
+        (item) =>
+          item.toLocaleLowerCase("pt-BR") === pedido.toLocaleLowerCase("pt-BR"),
+      );
+      if (!found) {
+        return `CCA "${pedido}" não encontrado. Cadastre o CCA em Configurações.`;
+      }
     }
   }
   if (linha.linkBook && !/^https:\/\//i.test(linha.linkBook)) {
@@ -101,7 +108,7 @@ export function baixarModeloConstrutoras() {
     [...CONSTRUTORA_IO_COLUMNS],
     [
       "Construtora Exemplo",
-      "CCA Norte",
+      "CCA Norte; CCA Sul",
       "(81) 99999-9999",
       "contato@exemplo.com",
       "Rua das Flores, Recife-PE",
@@ -119,7 +126,7 @@ export function baixarModeloConstrutoras() {
 export function exportarConstrutoras(items: Construtora[]) {
   const rows = items.map((item) => [
     item.nome || "",
-    item.cca || "",
+    construtoraCcas(item).join("; "),
     item.contato ? formatPhone(item.contato) : "",
     item.email || "",
     item.endereco || "",

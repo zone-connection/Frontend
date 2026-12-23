@@ -87,6 +87,7 @@ import {
 } from "@/lib/catalog-colors";
 import {
   construtoraBadgeStyle,
+  construtoraCcas,
   CONSTRUTORA_CORES_PRESET,
   CONSTRUTORA_MAX_IMAGES,
   createConstrutora,
@@ -240,7 +241,7 @@ type FormState = {
   cep: string;
   viabilizadorNome: string;
   viabilizadorContato: string;
-  cca: string;
+  ccas: string[];
   driveFolderUrl: string;
 };
 
@@ -253,7 +254,7 @@ const emptyForm = (): FormState => ({
   cep: "",
   viabilizadorNome: "",
   viabilizadorContato: "",
-  cca: "",
+  ccas: [],
   driveFolderUrl: "",
 });
 
@@ -641,7 +642,7 @@ function ConstrutorasPage() {
       viabilizadorContato: item.viabilizadorContato
         ? formatPhone(item.viabilizadorContato)
         : "",
-      cca: item.cca ?? "",
+      ccas: construtoraCcas(item),
       driveFolderUrl: item.driveFolderUrl ?? "",
     });
     setCodigoVisivel(item.codigo ?? "");
@@ -731,7 +732,8 @@ function ConstrutorasPage() {
       ...(canSeeViabilizadorContato
         ? { viabilizadorContato: form.viabilizadorContato.trim() || null }
         : {}),
-      cca: form.cca.trim() || null,
+      cca: form.ccas[0] ?? null,
+      ccas: form.ccas,
       driveFolderUrl: driveFolderUrl || null,
       localidadeIds: selectedLocalidades,
     };
@@ -754,6 +756,7 @@ function ConstrutorasPage() {
               }
             : {}),
           cca: payload.cca,
+          ccas: payload.ccas,
           driveFolderUrl: payload.driveFolderUrl,
           localidadeIds: payload.localidadeIds,
         });
@@ -840,7 +843,11 @@ function ConstrutorasPage() {
         color: ccaCor,
         email,
       });
-      setField("cca", criado.label);
+      setForm((prev) =>
+        prev.ccas.includes(criado.label)
+          ? prev
+          : { ...prev, ccas: [...prev.ccas, criado.label] },
+      );
       setCcaCreateOpen(false);
       setCcaNome("");
       setCcaEmail("");
@@ -1506,21 +1513,26 @@ function ConstrutorasPage() {
                           {item.codigo || "—"}
                         </TableCell>
                         <TableCell>
-                          {item.cca ? (
-                            <Badge
-                              className={cn(
-                                catalogColorBadgeClass(
-                                  ccas.find((c) => c.label === item.cca)?.color,
-                                ),
-                                "!h-6 !w-auto max-w-[9rem] justify-center rounded-full px-2.5",
-                              )}
-                              style={catalogColorBadgeStyle(
-                                ccas.find((c) => c.label === item.cca)?.color,
-                              )}
-                              title={item.cca}
-                            >
-                              {item.cca}
-                            </Badge>
+                          {construtoraCcas(item).length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {construtoraCcas(item).map((cca) => (
+                                <Badge
+                                  key={cca}
+                                  className={cn(
+                                    catalogColorBadgeClass(
+                                      ccas.find((c) => c.label === cca)?.color,
+                                    ),
+                                    "!h-6 !w-auto max-w-[9rem] justify-center rounded-full px-2.5",
+                                  )}
+                                  style={catalogColorBadgeStyle(
+                                    ccas.find((c) => c.label === cca)?.color,
+                                  )}
+                                  title={cca}
+                                >
+                                  {cca}
+                                </Badge>
+                              ))}
+                            </div>
                           ) : (
                             "—"
                           )}
@@ -2107,32 +2119,31 @@ function ConstrutorasPage() {
             <FormSection
               icon={<User className="h-4 w-4" />}
               title="CCA e viabilizador"
-              description="CCA da construtora e pessoa de referência para viabilizar propostas."
+              description="CCAs da construtora e pessoa de referência para viabilizar propostas."
             >
               <div className="grid gap-4">
                 <div className="space-y-2">
                   <Label>CCA</Label>
                   <div className="flex gap-2">
                     <Select
-                      value={form.cca || "__none__"}
-                      onValueChange={(value) =>
-                        setField("cca", value === "__none__" ? "" : value)
-                      }
+                      key={form.ccas.join("\0")}
+                      onValueChange={(value) => {
+                        if (!value || form.ccas.includes(value)) return;
+                        setField("ccas", [...form.ccas, value]);
+                      }}
                       disabled={readOnly}
                     >
                       <SelectTrigger className="h-10 flex-1">
-                        <SelectValue placeholder="Selecione o CCA" />
+                        <SelectValue placeholder="Adicionar CCA" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="__none__">Sem CCA</SelectItem>
-                        {form.cca && !ccas.some((c) => c.label === form.cca) ? (
-                          <SelectItem value={form.cca}>{form.cca}</SelectItem>
-                        ) : null}
-                        {ccas.map((item) => (
-                          <SelectItem key={item.id} value={item.label}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
+                        {ccas
+                          .filter((item) => !form.ccas.includes(item.label))
+                          .map((item) => (
+                            <SelectItem key={item.id} value={item.label}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                     {!readOnly ? (
@@ -2147,18 +2158,41 @@ function ConstrutorasPage() {
                       </Button>
                     ) : null}
                   </div>
-                  {form.cca ? (
-                    <Badge
-                      className={catalogColorBadgeClass(
-                        ccas.find((c) => c.label === form.cca)?.color,
-                      )}
-                      style={catalogColorBadgeStyle(
-                        ccas.find((c) => c.label === form.cca)?.color,
-                      )}
-                      title={form.cca}
-                    >
-                      {form.cca}
-                    </Badge>
+                  {form.ccas.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {form.ccas.map((cca) => (
+                        <Badge
+                          key={cca}
+                          className={cn(
+                            catalogColorBadgeClass(
+                              ccas.find((c) => c.label === cca)?.color,
+                            ),
+                            "!h-6 !w-auto max-w-full justify-center gap-1 rounded-full px-2.5",
+                          )}
+                          style={catalogColorBadgeStyle(
+                            ccas.find((c) => c.label === cca)?.color,
+                          )}
+                          title={cca}
+                        >
+                          {cca}
+                          {!readOnly ? (
+                            <button
+                              type="button"
+                              className="rounded-full p-0.5 hover:bg-black/10"
+                              aria-label={`Remover ${cca}`}
+                              onClick={() =>
+                                setField(
+                                  "ccas",
+                                  form.ccas.filter((item) => item !== cca),
+                                )
+                              }
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          ) : null}
+                        </Badge>
+                      ))}
+                    </div>
                   ) : null}
                 </div>
                 <div

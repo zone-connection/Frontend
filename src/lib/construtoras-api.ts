@@ -13,6 +13,7 @@ export type Construtora = {
   viabilizadorNome: string | null;
   viabilizadorContato: string | null;
   cca: string | null;
+  ccas?: string[] | null;
   driveFolderUrl: string | null;
   logoUrl: string | null;
   createdAt: string;
@@ -53,6 +54,7 @@ export type CreateConstrutoraInput = {
   viabilizadorNome?: string;
   viabilizadorContato?: string;
   cca?: string | null;
+  ccas?: string[] | null;
   driveFolderUrl?: string | null;
   localidadeIds?: string[];
 };
@@ -67,9 +69,18 @@ export type UpdateConstrutoraInput = {
   viabilizadorNome?: string | null;
   viabilizadorContato?: string | null;
   cca?: string | null;
+  ccas?: string[] | null;
   driveFolderUrl?: string | null;
   localidadeIds?: string[];
 };
+
+export function construtoraCcas(item: {
+  cca?: string | null;
+  ccas?: string[] | null;
+}) {
+  if (item.ccas?.length) return item.ccas;
+  return item.cca ? [item.cca] : [];
+}
 
 export const CONSTRUTORA_CORES_PRESET = [
   "#3b82f6",
