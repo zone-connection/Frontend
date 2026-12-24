@@ -1608,6 +1608,13 @@ export function ComercialFunilBoard({
     return itens;
   }, [empreendimentos, imoveisCatalogo]);
 
+  const catalogoFichaDaConstrutora = useMemo(() => {
+    if (!fichaConstrutoraId) return catalogoFicha;
+    return catalogoFicha.filter(
+      (item) => item.construtoraId === fichaConstrutoraId,
+    );
+  }, [catalogoFicha, fichaConstrutoraId]);
+
   function itemCatalogoFicha(value: string) {
     return catalogoFicha.find((item) => item.value === value) ?? null;
   }
@@ -3605,11 +3612,19 @@ export function ComercialFunilBoard({
               >
                 <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                 <SelectContent>
-                  {catalogoFicha.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.nome}
+                  {catalogoFichaDaConstrutora.length === 0 ? (
+                    <SelectItem value="__none__" disabled>
+                      {fichaConstrutoraId
+                        ? "Nenhum imóvel vinculado a esta construtora"
+                        : "Nenhum imóvel disponível"}
                     </SelectItem>
-                  ))}
+                  ) : (
+                    catalogoFichaDaConstrutora.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.nome}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
