@@ -592,6 +592,9 @@ export function ComercialFunilBoard({
     lead: Lead;
     stage: StageId;
   } | null>(null);
+  const [negociacaoCriarProposta, setNegociacaoCriarProposta] = useState<
+    boolean | null
+  >(null);
   const [propostaDoFunil, setPropostaDoFunil] = useState<Lead | null>(null);
   const [negociacaoSaving, setNegociacaoSaving] = useState(false);
   const [propostaId, setPropostaId] = useState("");
@@ -609,6 +612,7 @@ export function ComercialFunilBoard({
     lead: Lead;
     stage: StageId;
     comStatus?: boolean;
+    perguntarProposta?: boolean;
   } | null>(null);
   const [fichaConstrutoraId, setFichaConstrutoraId] = useState("");
   const [fichaEmpreendimentoId, setFichaEmpreendimentoId] = useState("");
@@ -641,6 +645,7 @@ export function ComercialFunilBoard({
     lead: Lead;
     stage: StageId;
     doc: Documentacao;
+    perguntarProposta?: boolean;
   } | null>(null);
   const [statusEtapa1, setStatusEtapa1] = useState("");
   const [statusEtapa2, setStatusEtapa2] = useState("");
@@ -1873,6 +1878,7 @@ export function ComercialFunilBoard({
     setFichaUsado(false);
     setStatusEtapa1("");
     setStatusEtapa2("");
+    setNegociacaoCriarProposta(null);
   }
 
   function abrirAnaliseDireta(lead: Lead, stage: StageId) {
@@ -1891,7 +1897,61 @@ export function ComercialFunilBoard({
   }
 
   function perguntarPropostaNaNegociacao(lead: Lead, stage: StageId) {
+    setNegociacaoCriarProposta(null);
     setNegociacaoAlvo({ lead, stage });
+  }
+
+  function statusPedeProposta(status1: string) {
+    return !/reprov/i.test(status1);
+  }
+
+  async function marcarPropostasEmNegociacao(leadId: string) {
+    const doLead = (await fetchPropostas()).filter(
+      (item) => item.leadId === leadId,
+    );
+    await Promise.all(
+      doLead
+        .filter(
+          (item) => item.status === "rascunho" || item.status === "enviada",
+        )
+        .map((item) => updateProposta(item.id, { status: "negociacao" })),
+    );
+  }
+
+  async function abrirNegociacaoComStatus(lead: Lead, stage: StageId) {
+    if (!fichaGuiada) {
+      perguntarPropostaNaNegociacao(lead, stage);
+      return;
+    }
+    try {
+      const docs = await fetchDocumentacoes();
+      const doc = docs.find((item) => item.leadId === lead.id);
+      setNegociacaoCriarProposta(null);
+      if (!doc || antesDaAnalise(lead.stage)) {
+        resetFichaEntradaCampos();
+        setFichaEntrada({
+          lead,
+          stage,
+          comStatus: true,
+          perguntarProposta: true,
+        });
+        void loadCatalogoFicha();
+        return;
+      }
+      if (doc.autor.id !== getSession()?.id) {
+        toast.error("Só quem abriu a ficha pode atualizar os status.");
+        return;
+      }
+      setStatusEtapa1(doc.status1 || "");
+      setStatusEtapa2(doc.status2 || "");
+      setStatusEtapa({ lead, stage, doc, perguntarProposta: true });
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível abrir a ficha.",
+      );
+    }
   }
 
   async function confirmarNegociacao(criarPropostaAgora: boolean) {
@@ -2120,6 +2180,15 @@ export function ComercialFunilBoard({
     return indice >= 0 && indice < indiceEtapa(analise.id);
   }
 
+  function saiuDaAnaliseParaPosterior(lead: Lead, stage: StageId) {
+    const papelAtual = funnelStages.find((item) => item.id === lead.stage)?.papel;
+    if (papelAtual !== "analise") return false;
+    const analise = etapaPorPapel("analise");
+    if (!analise) return false;
+    const destino = indiceEtapa(stage);
+    return destino > indiceEtapa(analise.id);
+  }
+
   function etapaDoStatus(status1: string, escolhida: StageId) {
     if (/reprov/i.test(status1)) {
       return etapaPorPapel("reprovado")?.id ?? escolhida;
@@ -2144,6 +2213,14 @@ export function ComercialFunilBoard({
     }
     if (fichaEntrada.comStatus && (!statusEtapa1 || !statusEtapa2)) {
       toast.error("Informe o status da análise e o status do andamento.");
+      return;
+    }
+    if (
+      fichaEntrada.perguntarProposta &&
+      statusPedeProposta(statusEtapa1) &&
+      negociacaoCriarProposta == null
+    ) {
+      toast.error("Diga se quer criar a proposta agora.");
       return;
     }
     setFichaSaving(true);
@@ -2171,6 +2248,14 @@ export function ComercialFunilBoard({
         });
       }
       await updateLeadStage(fichaEntrada.lead.id, destino);
+      const papelDestino = funnelStages.find((item) => item.id === destino)?.papel;
+      const criarPropostaAgora =
+        Boolean(fichaEntrada.perguntarProposta) &&
+        papelDestino === "proposta" &&
+        negociacaoCriarProposta === true;
+      if (papelDestino === "proposta") {
+        await marcarPropostasEmNegociacao(fichaEntrada.lead.id);
+      }
       const stageName =
         funnelStages.find((item) => item.id === destino)?.name ?? destino;
       toast.success(
@@ -2178,7 +2263,13 @@ export function ComercialFunilBoard({
           ? `${fichaEntrada.lead.nome} foi para ${stageName}.`
           : `${fichaEntrada.lead.nome} entrou em análise e a ficha foi aberta.`,
       );
+      const leadMovido = fichaEntrada.lead;
       setFichaEntrada(null);
+      if (criarPropostaAgora) {
+        setPropostaDoFunil(leadMovido);
+      } else if (papelDestino === "proposta") {
+        afterStageAdvanced(leadMovido, destino);
+      }
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -2344,6 +2435,14 @@ export function ComercialFunilBoard({
       toast.error("Informe o status da análise e o status do andamento.");
       return;
     }
+    if (
+      statusEtapa.perguntarProposta &&
+      statusPedeProposta(statusEtapa1) &&
+      negociacaoCriarProposta == null
+    ) {
+      toast.error("Diga se quer criar a proposta agora.");
+      return;
+    }
     setFichaSaving(true);
     try {
       await updateDocumentacao(statusEtapa.doc.id, {
@@ -2352,21 +2451,28 @@ export function ComercialFunilBoard({
       });
       const destino = etapaDoStatus(statusEtapa1, statusEtapa.stage);
       const papelDestino = funnelStages.find((s) => s.id === destino)?.papel;
-      if (papelDestino === "proposta") {
-        const lead = statusEtapa.lead;
-        setStatusEtapa(null);
-        perguntarPropostaNaNegociacao(lead, destino);
-        return;
-      }
       await updateLeadStage(
         statusEtapa.lead.id,
         destino,
         isCorretor ? { omitTriagem: true } : undefined,
       );
+      const criarPropostaAgora =
+        Boolean(statusEtapa.perguntarProposta) &&
+        papelDestino === "proposta" &&
+        negociacaoCriarProposta === true;
+      if (papelDestino === "proposta") {
+        await marcarPropostasEmNegociacao(statusEtapa.lead.id);
+      }
       const stageName =
         funnelStages.find((s) => s.id === destino)?.name ?? destino;
       toast.success(`${statusEtapa.lead.nome} foi para ${stageName}.`);
+      const leadMovido = statusEtapa.lead;
       setStatusEtapa(null);
+      if (criarPropostaAgora) {
+        setPropostaDoFunil(leadMovido);
+      } else if (papelDestino === "proposta") {
+        afterStageAdvanced(leadMovido, destino);
+      }
     } catch (err) {
       toast.error(
         err instanceof ApiError ? err.message : "Não foi possível atualizar a ficha.",
@@ -2401,14 +2507,17 @@ export function ComercialFunilBoard({
       return;
     }
     if (papel === "proposta") {
-      perguntarPropostaNaNegociacao(lead, stage);
+      void abrirNegociacaoComStatus(lead, stage);
       return;
     }
     if (papel === "venda") {
       void prepararVenda(lead, stage);
       return;
     }
-    if (fichaGuiada && depoisDaAnalise(stage)) {
+    if (
+      fichaGuiada &&
+      (depoisDaAnalise(stage) || saiuDaAnaliseParaPosterior(lead, stage))
+    ) {
       void abrirStatusEtapa(lead, stage);
       return;
     }
@@ -2541,7 +2650,7 @@ export function ComercialFunilBoard({
     if (papelDetalhe === "proposta") {
       const target = detailLead;
       setDetailLead(null);
-      perguntarPropostaNaNegociacao(target, stage);
+      void abrirNegociacaoComStatus(target, stage);
       return;
     }
     if (papelDetalhe === "venda") {
@@ -2550,7 +2659,10 @@ export function ComercialFunilBoard({
       void prepararVenda(target, stage);
       return;
     }
-    if (fichaGuiada && depoisDaAnalise(stage)) {
+    if (
+      fichaGuiada &&
+      (depoisDaAnalise(stage) || saiuDaAnaliseParaPosterior(detailLead, stage))
+    ) {
       const target = detailLead;
       setDetailLead(null);
       void abrirStatusEtapa(target, stage);
@@ -4043,6 +4155,46 @@ export function ComercialFunilBoard({
                     </SelectContent>
                   </Select>
                 </div>
+                {fichaEntrada.perguntarProposta &&
+                statusPedeProposta(statusEtapa1) ? (
+                  <div className="space-y-2 rounded-xl border bg-background/70 px-3 py-3">
+                    <Label>Criar proposta?</Label>
+                    <p className="text-xs text-muted-foreground">
+                      {fichaEntrada.lead.nome} vai para{" "}
+                      {funnelStages.find((s) => s.id === fichaEntrada.stage)
+                        ?.name ?? "Negociação"}
+                      . Quer criar uma proposta agora?
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                          negociacaoCriarProposta === false
+                            ? "default"
+                            : "outline"
+                        }
+                        disabled={fichaSaving}
+                        onClick={() => setNegociacaoCriarProposta(false)}
+                      >
+                        Não, só mover
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                          negociacaoCriarProposta === true
+                            ? "default"
+                            : "outline"
+                        }
+                        disabled={fichaSaving}
+                        onClick={() => setNegociacaoCriarProposta(true)}
+                      >
+                        Sim, criar proposta
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
               </>
             ) : null}
           </div>
@@ -4065,7 +4217,9 @@ export function ComercialFunilBoard({
             </DialogTitle>
             <DialogDescription>
               {statusEtapa
-                ? `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}. Reprovado envia o lead para a etapa de reprovado.`
+                ? statusEtapa.perguntarProposta
+                  ? `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}. Reprovado envia o lead para a etapa de reprovado. Se seguir para negociação, diga se quer criar a proposta agora.`
+                  : `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}. Reprovado envia o lead para a etapa de reprovado.`
                 : null}
             </DialogDescription>
           </DialogHeader>
@@ -4092,6 +4246,42 @@ export function ComercialFunilBoard({
                 </SelectContent>
               </Select>
             </div>
+            {statusEtapa?.perguntarProposta &&
+            statusPedeProposta(statusEtapa1) ? (
+              <div className="space-y-2 rounded-xl border bg-background/70 px-3 py-3">
+                <Label>Criar proposta?</Label>
+                <p className="text-xs text-muted-foreground">
+                  {statusEtapa.lead.nome} vai para{" "}
+                  {funnelStages.find((s) => s.id === statusEtapa.stage)?.name ??
+                    "Negociação"}
+                  . Quer criar uma proposta agora?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={
+                      negociacaoCriarProposta === false ? "default" : "outline"
+                    }
+                    disabled={fichaSaving}
+                    onClick={() => setNegociacaoCriarProposta(false)}
+                  >
+                    Não, só mover
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={
+                      negociacaoCriarProposta === true ? "default" : "outline"
+                    }
+                    disabled={fichaSaving}
+                    onClick={() => setNegociacaoCriarProposta(true)}
+                  >
+                    Sim, criar proposta
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setStatusEtapa(null)}>
