@@ -102,7 +102,7 @@ export function OperationSubnav({
                   className={
                     active
                       ? "bg-white/20 text-white"
-                      : "bg-[#E7F4FA] text-[#0B3148]"
+                      : "bg-[#E7F4FA] text-[#0B3148] dark:bg-[#079ED4]/20 dark:text-[#7DD3FC]"
                   }
                 />
               ) : null}

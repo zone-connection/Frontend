@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @source "../src";
 @import "tw-animate-css";
+@import "./dark-compat.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -36,8 +37,8 @@
   --color-brand-accent: var(--brand-accent);
   --color-brand-dark: #053647;
   --color-module-title: var(--module-title);
-  --color-surface-muted: #f8fafc;
-  --color-text-muted: #64748b;
+  --color-surface-muted: var(--surface-muted);
+  --color-text-muted: var(--text-muted);
   --background-image-brand-text: linear-gradient(to right, #02b3ee, #014a7a);
   --background-image-brand-cta: linear-gradient(135deg, #079ed4 0%, #075a82 100%);
   --color-border: var(--border);
@@ -93,6 +94,8 @@
   --btn-gradient-to: #075a82;
   --table-head-gradient: linear-gradient(90deg, #02b3ee 0%, #027dc2 100%);
   --logo-wash: color-mix(in srgb, #027dc2 12%, transparent);
+  --surface-muted: #f8fafc;
+  --text-muted: #64748b;
   /* Escala sequencial dos KPIs (claro → escuro) */
   --kpi-seq-1: #02b3ee;
   --kpi-seq-2: #019098;
@@ -120,6 +123,9 @@
 
 .dark {
   /* Escuro neutro (cinza/preto) — não azul/teal */
+  --logo-wash: color-mix(in srgb, #079ed4 18%, transparent);
+  --surface-muted: #1c2430;
+  --text-muted: #94a3b8;
   --background: #0b0f14;
   --foreground: #f8fafc;
   --card: #141a22;
@@ -336,6 +342,17 @@ html.tenant-density-compact .space-y-6 {
 
   .dark .table-person-name {
     color: #f8fafc;
+  }
+
+  .dark .badge-novo-glow {
+    color: #e0f2fe;
+    background-image: linear-gradient(
+      120deg,
+      #123044 0%,
+      #0e4a63 35%,
+      #0b3b52 55%,
+      #123044 100%
+    );
   }
 
   .badge-novo-glow {
