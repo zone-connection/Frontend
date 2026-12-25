@@ -165,7 +165,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Arrastar o card entre etapas",
             detail:
-              "Cada coluna é uma etapa. O papel da etapa dispara regra: Análise abre documentação/fila do analista; Perdido pede motivo; Venda amarra o fechamento.",
+              "Cada coluna é uma etapa. O papel da etapa dispara regra: Análise abre documentação/fila do analista; Negociação pergunta se quer criar proposta; Perdido pede motivo; Venda amarra o fechamento.",
           },
           {
             title: "Abrir o card",

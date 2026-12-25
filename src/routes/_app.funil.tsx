@@ -588,6 +588,12 @@ export function ComercialFunilBoard({
     lead: Lead;
     stage: StageId;
   } | null>(null);
+  const [negociacaoAlvo, setNegociacaoAlvo] = useState<{
+    lead: Lead;
+    stage: StageId;
+  } | null>(null);
+  const [propostaDoFunil, setPropostaDoFunil] = useState<Lead | null>(null);
+  const [negociacaoSaving, setNegociacaoSaving] = useState(false);
   const [propostaId, setPropostaId] = useState("");
   const [propostaPickerOpen, setPropostaPickerOpen] = useState(false);
   const [criarProposta, setCriarProposta] = useState(false);
@@ -622,6 +628,10 @@ export function ComercialFunilBoard({
   const [vendaObs, setVendaObs] = useState("");
   const [vendaStatus1, setVendaStatus1] = useState("");
   const [vendaStatus2, setVendaStatus2] = useState("Vendido");
+  const [vendaPropostas, setVendaPropostas] = useState<Proposta[]>([]);
+  const [vendaPropostaId, setVendaPropostaId] = useState("");
+  const [vendaExigirProposta, setVendaExigirProposta] = useState(false);
+  const [criarPropostaVenda, setCriarPropostaVenda] = useState(false);
   const [escolhaVenda, setEscolhaVenda] = useState<{
     lead: Lead;
     stage: StageId;
@@ -935,6 +945,11 @@ export function ComercialFunilBoard({
     setDetailLead((cur) => (cur ? decorateLeadMonitoramento(cur) : cur));
   }, [funilAtivo]);
   const boardRef = useRef<HTMLDivElement>(null);
+  const [boardEl, setBoardEl] = useState<HTMLDivElement | null>(null);
+  const bindBoardRef = useCallback((node: HTMLDivElement | null) => {
+    boardRef.current = node;
+    setBoardEl(node);
+  }, []);
   const dragOverlayRef = useRef<HTMLDivElement>(null);
   const dragSession = useRef<{
     leadId: string;
@@ -1278,8 +1293,12 @@ export function ComercialFunilBoard({
   }, []);
 
   useEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
+    const el = boardEl;
+    if (!el) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
     updateScrollButtons();
     el.addEventListener("scroll", updateScrollButtons, { passive: true });
     const ro = new ResizeObserver(updateScrollButtons);
@@ -1288,12 +1307,65 @@ export function ComercialFunilBoard({
       el.removeEventListener("scroll", updateScrollButtons);
       ro.disconnect();
     };
-  }, [updateScrollButtons, boardStages.length, loading, catalogLoading]);
+  }, [
+    boardEl,
+    updateScrollButtons,
+    boardStages.length,
+    loading,
+    catalogLoading,
+  ]);
+
+  useEffect(() => {
+    const el = boardEl;
+    if (!el) return;
+
+    const onWheel = (event: WheelEvent) => {
+      if (dragSession.current?.activated) return;
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+      if (event.shiftKey) return;
+
+      const absX = Math.abs(event.deltaX);
+      const absY = Math.abs(event.deltaY);
+      // Touchpad já manda delta horizontal: o overflow-x nativo continua valendo.
+      if (absX > absY) return;
+
+      // Touchpad vertical costuma vir em passos pequenos ou fracionados.
+      // Roda do mouse vem em linha, página ou passo inteiro maior.
+      const mouseWheel =
+        event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
+        (event.deltaX === 0 &&
+          Number.isInteger(event.deltaY) &&
+          Math.abs(event.deltaY) >= 40);
+      if (!mouseWheel) return;
+
+      const delta =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? event.deltaY * 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? event.deltaY * el.clientWidth
+            : event.deltaY;
+      const max = el.scrollWidth - el.clientWidth;
+      const next = Math.min(max, Math.max(0, el.scrollLeft + delta));
+      if (next === el.scrollLeft) return;
+
+      event.preventDefault();
+      el.scrollLeft = next;
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [boardEl, boardStages.length, loading, catalogLoading]);
 
   function scrollBoard(direction: -1 | 1) {
     const el = boardRef.current;
     if (!el) return;
-    el.scrollBy({ left: direction * COLUMN_STEP_PX, behavior: "smooth" });
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    const next = Math.min(
+      max,
+      Math.max(0, el.scrollLeft + direction * COLUMN_STEP_PX),
+    );
+    el.scrollTo({ left: next, behavior: "smooth" });
+    window.setTimeout(updateScrollButtons, 280);
   }
 
   useEffect(() => {
@@ -1652,6 +1724,43 @@ export function ComercialFunilBoard({
     void carregarPropostasDoLead(lead.id);
   }
 
+  function perguntarPropostaNaNegociacao(lead: Lead, stage: StageId) {
+    setNegociacaoAlvo({ lead, stage });
+  }
+
+  async function confirmarNegociacao(criarPropostaAgora: boolean) {
+    if (!negociacaoAlvo) return;
+    const { lead, stage } = negociacaoAlvo;
+    const stageName = funnelStages.find((s) => s.id === stage)?.name ?? stage;
+    setNegociacaoSaving(true);
+    try {
+      await updateLeadStage(
+        lead.id,
+        stage,
+        isCorretor ? { omitTriagem: true } : undefined,
+      );
+      const doLead = (await fetchPropostas()).filter((item) => item.leadId === lead.id);
+      await Promise.all(
+        doLead
+          .filter((item) => item.status === "rascunho" || item.status === "enviada")
+          .map((item) => updateProposta(item.id, { status: "negociacao" })),
+      );
+      setNegociacaoAlvo(null);
+      toast.success(`${lead.nome} movido para ${stageName}`);
+      if (criarPropostaAgora) {
+        setPropostaDoFunil(lead);
+        return;
+      }
+      afterStageAdvanced(lead, stage);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Não foi possível mover o lead.",
+      );
+    } finally {
+      setNegociacaoSaving(false);
+    }
+  }
+
   function abrirVendaDireta(lead: Lead, stage: StageId) {
     setVendaDiretaEmpId(lead.empreendimentoId ?? "");
     setVendaDiretaData(new Date().toISOString().slice(0, 10));
@@ -1922,6 +2031,10 @@ export function ComercialFunilBoard({
 
   async function prepararVenda(lead: Lead, stage: StageId) {
     try {
+      if (fichaGuiada) {
+        await seguirParaVenda(lead, stage);
+        return;
+      }
       const propostas = await propostasDoLead(lead.id);
       if (propostas.length !== 1) {
         setEscolhaVenda({ lead, stage, propostas });
@@ -1971,10 +2084,21 @@ export function ComercialFunilBoard({
         toast.error("Só quem abriu a ficha pode registrar a venda.");
         return;
       }
+      const propostas = await propostasDoLead(lead.id);
       setVendaVgv(doc.vgv != null ? formatMoneyInput(doc.vgv) : "");
       setVendaObs(doc.obs ?? "");
       setVendaStatus1(doc.status1);
       setVendaStatus2("Vendido");
+      setVendaPropostas(propostas);
+      setVendaPropostaId(
+        doc.propostaId && propostas.some((item) => item.id === doc.propostaId)
+          ? doc.propostaId
+          : propostas.length === 1
+            ? propostas[0].id
+            : "",
+      );
+      setVendaExigirProposta(false);
+      setCriarPropostaVenda(false);
       setVendaConferencia({ lead, stage, doc });
     } catch (err) {
       toast.error(
@@ -1992,14 +2116,23 @@ export function ComercialFunilBoard({
       toast.error("Informe o valor da venda.");
       return;
     }
+    if (vendaExigirProposta && !vendaPropostaId) {
+      toast.error("Selecione ou crie a proposta desta venda.");
+      return;
+    }
     setFichaSaving(true);
     try {
+      if (vendaPropostaId) {
+        await definirPropostaDaVenda(vendaPropostaId, vendaPropostas);
+      }
       await updateDocumentacao(vendaConferencia.doc.id, {
         status1: vendaStatus1 || vendaConferencia.doc.status1,
         status2: vendaStatus2 || "Vendido",
         vgv,
         obs: vendaObs.trim() || null,
         dataVenda: new Date().toISOString().slice(0, 10),
+        propostaId: vendaPropostaId || null,
+        vendaSemProposta: !vendaPropostaId,
       });
       await updateLeadStage(vendaConferencia.lead.id, vendaConferencia.stage);
       toast.success(`${vendaConferencia.lead.nome} foi para venda.`);
@@ -2052,6 +2185,13 @@ export function ComercialFunilBoard({
         status2: statusEtapa2,
       });
       const destino = etapaDoStatus(statusEtapa1, statusEtapa.stage);
+      const papelDestino = funnelStages.find((s) => s.id === destino)?.papel;
+      if (papelDestino === "proposta") {
+        const lead = statusEtapa.lead;
+        setStatusEtapa(null);
+        perguntarPropostaNaNegociacao(lead, destino);
+        return;
+      }
       await updateLeadStage(
         statusEtapa.lead.id,
         destino,
@@ -2095,25 +2235,7 @@ export function ComercialFunilBoard({
       return;
     }
     if (papel === "proposta") {
-      try {
-        await updateLeadStage(
-          leadId,
-          stage,
-          isCorretor ? { omitTriagem: true } : undefined,
-        );
-        const doLead = (await fetchPropostas()).filter((item) => item.leadId === lead.id);
-        await Promise.all(
-          doLead
-            .filter((item) => item.status === "rascunho" || item.status === "enviada")
-            .map((item) => updateProposta(item.id, { status: "negociacao" })),
-        );
-        toast.success(`${lead.nome} foi para a etapa de proposta.`);
-        void navigate({ to: "/propostas", search: { lead: lead.id } });
-      } catch (err) {
-        toast.error(
-          err instanceof Error ? err.message : "Não foi possível mover o lead.",
-        );
-      }
+      perguntarPropostaNaNegociacao(lead, stage);
       return;
     }
     if (papel === "venda") {
@@ -2248,6 +2370,12 @@ export function ComercialFunilBoard({
       resetFichaEntradaCampos();
       setFichaEntrada({ lead: target, stage });
       void loadCatalogoFicha();
+      return;
+    }
+    if (papelDetalhe === "proposta") {
+      const target = detailLead;
+      setDetailLead(null);
+      perguntarPropostaNaNegociacao(target, stage);
       return;
     }
     if (papelDetalhe === "venda") {
@@ -2768,7 +2896,7 @@ export function ComercialFunilBoard({
       )}
 
       <div
-        ref={boardRef}
+        ref={bindBoardRef}
         data-guia="funil-board"
         className={cn(
           "flex gap-3 overflow-x-auto pb-4 -mx-6 px-6 scroll-smooth",
@@ -3340,6 +3468,44 @@ export function ComercialFunilBoard({
       </Dialog>
 
       <Dialog
+        open={!!negociacaoAlvo}
+        onOpenChange={(open) =>
+          !open && !negociacaoSaving && setNegociacaoAlvo(null)
+        }
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Criar proposta?</DialogTitle>
+            <DialogDescription>
+              {negociacaoAlvo
+                ? `${negociacaoAlvo.lead.nome} vai para ${
+                    funnelStages.find((s) => s.id === negociacaoAlvo.stage)?.name ??
+                    "Negociação"
+                  }. Quer criar uma proposta agora?`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={negociacaoSaving}
+              onClick={() => void confirmarNegociacao(false)}
+            >
+              Não, só mover
+            </Button>
+            <Button
+              type="button"
+              disabled={negociacaoSaving}
+              onClick={() => void confirmarNegociacao(true)}
+            >
+              Sim, criar proposta
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
         open={!!propostaAlvo}
         onOpenChange={(open) => !open && !fichaSaving && setPropostaAlvo(null)}
       >
@@ -3525,6 +3691,52 @@ export function ComercialFunilBoard({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <PropostaCadastroDialog
+        open={criarPropostaVenda && !!vendaConferencia}
+        seed={{
+          nome: vendaConferencia?.lead.nome,
+          leadId: vendaConferencia?.lead.id,
+          construtoraId: vendaConferencia?.doc.construtoraId ?? vendaConferencia?.lead.construtoraId ?? undefined,
+          empreendimentoId: vendaConferencia?.doc.empreendimentoId ?? vendaConferencia?.lead.empreendimentoId ?? undefined,
+          corretorId: vendaConferencia?.lead.corretorId ?? undefined,
+          valor: vendaVgv || undefined,
+        }}
+        onOpenChange={(open) => {
+          if (!open) setCriarPropostaVenda(false);
+        }}
+        onCreated={(proposta) => {
+          setVendaPropostas((prev) => [
+            proposta,
+            ...prev.filter((item) => item.id !== proposta.id),
+          ]);
+          setVendaPropostaId(proposta.id);
+          const valorAtual = parseOptionalMoneyInput(vendaVgv);
+          if (valorAtual == null || valorAtual === 0) {
+            setVendaVgv(formatMoneyInput(proposta.valor));
+          }
+          setCriarPropostaVenda(false);
+          toast.success("Proposta criada e vinculada nesta venda.");
+        }}
+      />
+
+      <PropostaCadastroDialog
+        open={!!propostaDoFunil}
+        seed={{
+          nome: propostaDoFunil?.nome,
+          leadId: propostaDoFunil?.id,
+          construtoraId: propostaDoFunil?.construtoraId ?? undefined,
+          empreendimentoId: propostaDoFunil?.empreendimentoId ?? undefined,
+          corretorId: propostaDoFunil?.corretorId ?? undefined,
+        }}
+        onOpenChange={(open) => {
+          if (!open) setPropostaDoFunil(null);
+        }}
+        onCreated={() => {
+          setPropostaDoFunil(null);
+          toast.success("Proposta criada.");
+        }}
+      />
 
       <PropostaCadastroDialog
         open={criarProposta && !!vendaDiretaAlvo}
@@ -3808,47 +4020,145 @@ export function ComercialFunilBoard({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!vendaConferencia} onOpenChange={(open) => !open && !fichaSaving && setVendaConferencia(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Conferir a venda</DialogTitle>
-            <DialogDescription>
-              Revise a ficha e informe o valor. Você pode ajustar a observação antes de confirmar.
-            </DialogDescription>
-          </DialogHeader>
-          {vendaConferencia ? (
-            <div className="space-y-2 text-sm">
-              <p><span className="text-muted-foreground">Lead: </span>{vendaConferencia.doc.nome}</p>
-              <p><span className="text-muted-foreground">Construtora: </span>{vendaConferencia.doc.construtora?.nome ?? "—"}</p>
-              <p><span className="text-muted-foreground">Empreendimento: </span>{vendaConferencia.doc.empreendimento?.nome ?? "—"}</p>
+      <FormDialogShell
+        open={!!vendaConferencia}
+        onOpenChange={(open) => {
+          if (!open && !fichaSaving) {
+            setVendaConferencia(null);
+            setCriarPropostaVenda(false);
+          }
+        }}
+        icon={<Banknote className="size-5" />}
+        title="Conferir a venda"
+        description="Revise a ficha, escolha a proposta se quiser e informe o valor antes de confirmar."
+        className="sm:!left-1/2 sm:!right-auto sm:!top-1/2 sm:!bottom-auto sm:!h-auto sm:!max-h-[90vh] sm:!w-[min(42rem,calc(100vw-2rem))] sm:!max-w-2xl sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:rounded-2xl sm:border sm:shadow-xl"
+        footer={
+          <FormDialogActions>
+            <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setVendaConferencia(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" disabled={fichaSaving} onClick={() => void confirmarVenda()}>
+              Confirmar venda
+            </Button>
+          </FormDialogActions>
+        }
+      >
+        {vendaConferencia ? (
+          <FormDialogBody className="space-y-4">
+            <FormSection
+              icon={<User className="size-4" />}
+              title={vendaConferencia.doc.nome}
+              description="Dados da ficha que entram nesta venda."
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <DetailField label="Construtora" value={vendaConferencia.doc.construtora?.nome ?? "—"} />
+                <DetailField label="Empreendimento" value={vendaConferencia.doc.empreendimento?.nome ?? "—"} />
+                <DetailField label="Quem abriu" value={vendaConferencia.doc.autor.name} />
+                <DetailField label="Gerente" value={vendaConferencia.doc.gerente?.name ?? "—"} />
+              </div>
+            </FormSection>
+
+            <FormSection
+              icon={<ClipboardList className="size-4" />}
+              title="Status da ficha"
+              description="Ajuste a análise e o andamento antes de fechar a venda."
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Status da análise</Label>
+                  <Select value={vendaStatus1} onValueChange={setVendaStatus1}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {documentacaoStatus1.map((label) => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Status do andamento</Label>
+                  <Select value={vendaStatus2} onValueChange={setVendaStatus2}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {documentacaoStatus2.map((label) => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </FormSection>
+
+            <FormSection
+              icon={<FileText className="size-4" />}
+              title="Proposta"
+              description="A proposta é opcional. Ative a exigência só quando a venda precisar dela."
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setCriarPropostaVenda(true)}
+                >
+                  <Plus className="mr-1 size-3.5" />
+                  Criar proposta
+                </Button>
+              }
+            >
+              <div className="flex items-center justify-between gap-3 rounded-xl border bg-background/70 px-3 py-3">
+                <div>
+                  <p className="text-sm font-medium">Exigir proposta nesta venda</p>
+                  <p className="text-xs text-muted-foreground">
+                    {vendaExigirProposta
+                      ? "Ligado: a venda só confirma com uma proposta vinculada."
+                      : "Desligado: a venda pode seguir sem proposta."}
+                  </p>
+                </div>
+                <Switch
+                  checked={vendaExigirProposta}
+                  onCheckedChange={setVendaExigirProposta}
+                  aria-label="Exigir proposta nesta venda"
+                />
+              </div>
               <div className="space-y-1.5">
-                <Label>Status da análise</Label>
-                <Select value={vendaStatus1} onValueChange={setVendaStatus1}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Label>Proposta do lead</Label>
+                <Select
+                  value={vendaPropostaId || "__none__"}
+                  onValueChange={(value) => {
+                    const id = value === "__none__" ? "" : value;
+                    setVendaPropostaId(id);
+                    const escolhida = vendaPropostas.find((item) => item.id === id);
+                    const valorAtual = parseOptionalMoneyInput(vendaVgv);
+                    if (escolhida && (valorAtual == null || valorAtual === 0)) {
+                      setVendaVgv(formatMoneyInput(escolhida.valor));
+                    }
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione a proposta" />
+                  </SelectTrigger>
                   <SelectContent>
-                    {documentacaoStatus1.map((label) => (
-                      <SelectItem key={label} value={label}>{label}</SelectItem>
+                    <SelectItem value="__none__">Sem proposta</SelectItem>
+                    {vendaPropostas.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.codigo} · {brl(item.valor)} · {rotuloProposta(item)}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {vendaPropostas.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Este lead ainda não tem proposta. Crie uma para vincular aqui.
+                  </p>
+                ) : null}
               </div>
-              <div className="space-y-1.5">
-                <Label>Status do andamento</Label>
-                <Select value={vendaStatus2} onValueChange={setVendaStatus2}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {documentacaoStatus2.map((label) => (
-                      <SelectItem key={label} value={label}>{label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <p><span className="text-muted-foreground">Quem abriu: </span>{vendaConferencia.doc.autor.name}</p>
-              <p><span className="text-muted-foreground">Gerente: </span>{vendaConferencia.doc.gerente?.name ?? "—"}</p>
-              <div className="space-y-1.5 pt-2">
-                <Label>Observação</Label>
-                <Textarea value={vendaObs} onChange={(e) => setVendaObs(e.target.value)} rows={3} />
-              </div>
+            </FormSection>
+
+            <FormSection
+              icon={<Banknote className="size-4" />}
+              title="Fechamento"
+              description="Informe o valor e, se precisar, ajuste a observação."
+            >
               <div className="space-y-1.5">
                 <Label>Valor da venda</Label>
                 <Input
@@ -3857,18 +4167,14 @@ export function ComercialFunilBoard({
                   placeholder="0,00"
                 />
               </div>
-            </div>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setVendaConferencia(null)}>
-              Cancelar
-            </Button>
-            <Button type="button" disabled={fichaSaving} onClick={() => void confirmarVenda()}>
-              Confirmar venda
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <div className="space-y-1.5">
+                <Label>Observação</Label>
+                <Textarea value={vendaObs} onChange={(e) => setVendaObs(e.target.value)} rows={3} />
+              </div>
+            </FormSection>
+          </FormDialogBody>
+        ) : null}
+      </FormDialogShell>
 
       <AlertDialog
         open={!!lostTarget}
