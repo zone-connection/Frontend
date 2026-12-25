@@ -21,6 +21,8 @@ export function FormDialogShell({
   footer,
   className,
   contentClassName,
+  overlayClassName,
+  centered = false,
   closeOnOutsideClick = true,
 }: {
   open: boolean;
@@ -32,16 +34,23 @@ export function FormDialogShell({
   footer?: ReactNode;
   className?: string;
   contentClassName?: string;
+  overlayClassName?: string;
+  centered?: boolean;
   closeOnOutsideClick?: boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        overlayClassName="!top-14 !bottom-0 !left-0 !right-0 md:!left-[var(--app-sidebar,15rem)] bg-background"
+        overlayClassName={cn(
+          centered
+            ? "bg-black/80"
+            : "!top-14 !bottom-0 !left-0 !right-0 md:!left-[var(--app-sidebar,15rem)] bg-background",
+          overlayClassName,
+        )}
         className={cn(
-          "!left-0 !right-0 !top-14 !bottom-0 !h-auto !max-h-none !w-auto !max-w-none !translate-x-0 !translate-y-0",
-          "md:!left-[var(--app-sidebar,15rem)]",
-          "!flex !flex-col overflow-hidden rounded-none border-0 bg-background p-0 shadow-none",
+          centered
+            ? "!left-1/2 !right-auto !top-1/2 !bottom-auto !h-auto !max-h-[90vh] !w-[min(42rem,calc(100vw-2rem))] !max-w-2xl !translate-x-[-50%] !translate-y-[-50%] !flex !flex-col overflow-hidden rounded-2xl border bg-background p-0 shadow-xl"
+            : "!left-0 !right-0 !top-14 !bottom-0 !h-auto !max-h-none !w-auto !max-w-none !translate-x-0 !translate-y-0 md:!left-[var(--app-sidebar,15rem)] !flex !flex-col overflow-hidden rounded-none border-0 bg-background p-0 shadow-none",
           className,
         )}
         onPointerDownOutside={

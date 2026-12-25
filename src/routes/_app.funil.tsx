@@ -4389,7 +4389,7 @@ export function ComercialFunilBoard({
         icon={<Banknote className="size-5" />}
         title="Conferir a venda"
         description="Revise a ficha, escolha a proposta se quiser e informe o valor antes de confirmar."
-        className="sm:!left-1/2 sm:!right-auto sm:!top-1/2 sm:!bottom-auto sm:!h-auto sm:!max-h-[90vh] sm:!w-[min(42rem,calc(100vw-2rem))] sm:!max-w-2xl sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:rounded-2xl sm:border sm:shadow-xl"
+        centered
         footer={
           <FormDialogActions>
             <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setVendaConferencia(null)}>
