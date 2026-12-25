@@ -973,6 +973,14 @@ export function ComercialFunilBoard({
   const boardRectRef = useRef<{ left: number; right: number } | null>(null);
   const activeDropStageRef = useRef<StageId | null>(null);
   const dragMoveRafRef = useRef<number | null>(null);
+  const panSession = useRef<{
+    pointerId: number;
+    startX: number;
+    startScroll: number;
+    moved: boolean;
+    onMove: ((e: PointerEvent) => void) | null;
+    onUp: ((e: PointerEvent) => void) | null;
+  } | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -1319,42 +1327,116 @@ export function ComercialFunilBoard({
     const el = boardEl;
     if (!el) return;
 
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    const findScroller = () => {
+      let parent: HTMLElement | null = el.parentElement;
+      while (parent) {
+        const overflowY = window.getComputedStyle(parent).overflowY;
+        if (
+          (overflowY === "auto" || overflowY === "scroll") &&
+          parent.scrollHeight > parent.clientHeight + 1
+        ) {
+          return parent;
+        }
+        parent = parent.parentElement;
+      }
+      return null;
+    };
+
+    let scroller = findScroller();
+    let target = scroller ? scroller.scrollTop : window.scrollY;
+    let pending = 0;
+    let frame = 0;
+    let smoothing = false;
+
+    const readScroll = () => (scroller ? scroller.scrollTop : window.scrollY);
+    const writeScroll = (value: number) => {
+      if (scroller) scroller.scrollTop = value;
+      else window.scrollTo(0, value);
+    };
+    const maxScroll = () =>
+      scroller
+        ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        : Math.max(
+            0,
+            document.documentElement.scrollHeight - window.innerHeight,
+          );
+    const clampScroll = (value: number) =>
+      Math.min(maxScroll(), Math.max(0, value));
+
+    const tick = () => {
+      if (smoothing) {
+        const current = readScroll();
+        const diff = target - current;
+        if (Math.abs(diff) < 0.6) {
+          writeScroll(target);
+          frame = 0;
+          smoothing = false;
+          return;
+        }
+        writeScroll(current + diff * 0.38);
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+
+      const delta = pending;
+      pending = 0;
+      frame = 0;
+      if (delta !== 0) writeScroll(clampScroll(readScroll() + delta));
+    };
+
     const onWheel = (event: WheelEvent) => {
-      if (dragSession.current?.activated) return;
-      if (el.scrollWidth <= el.clientWidth + 1) return;
+      if (dragSession.current?.activated || panSession.current?.moved) return;
       if (event.shiftKey) return;
 
       const absX = Math.abs(event.deltaX);
       const absY = Math.abs(event.deltaY);
-      // Touchpad já manda delta horizontal: o overflow-x nativo continua valendo.
+      // Touchpad lateral continua rolando o funil na horizontal.
       if (absX > absY) return;
+      if (event.deltaY === 0) return;
 
-      // Touchpad vertical costuma vir em passos pequenos ou fracionados.
-      // Roda do mouse vem em linha, página ou passo inteiro maior.
-      const mouseWheel =
-        event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
-        (event.deltaX === 0 &&
-          Number.isInteger(event.deltaY) &&
-          Math.abs(event.deltaY) >= 40);
-      if (!mouseWheel) return;
-
+      // A roda vertical sobe e desce os leads. Sem isso, o overflow-x
+      // do quadro transforma a rolagem do mouse em movimento lateral.
       const delta =
         event.deltaMode === WheelEvent.DOM_DELTA_LINE
           ? event.deltaY * 16
           : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-            ? event.deltaY * el.clientWidth
+            ? event.deltaY * window.innerHeight
             : event.deltaY;
-      const max = el.scrollWidth - el.clientWidth;
-      const next = Math.min(max, Math.max(0, el.scrollLeft + delta));
-      if (next === el.scrollLeft) return;
 
       event.preventDefault();
-      el.scrollLeft = next;
+      if (!frame) scroller = findScroller();
+
+      // O touchpad já manda deltas pequenos e contínuos. A roda do mouse
+      // chega em saltos; aí a animação evita o tranco.
+      const mouseNotch =
+        event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || Math.abs(delta) >= 48;
+
+      if (reduceMotion || !mouseNotch) {
+        smoothing = false;
+        pending += delta;
+        if (!frame) frame = requestAnimationFrame(tick);
+        return;
+      }
+
+      if (!smoothing) {
+        target = readScroll() + pending;
+        pending = 0;
+        smoothing = true;
+      }
+      target = clampScroll(target + delta);
+      if (!frame) frame = requestAnimationFrame(tick);
     };
 
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [boardEl, boardStages.length, loading, catalogLoading]);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [boardEl]);
 
   function scrollBoard(direction: -1 | 1) {
     const el = boardRef.current;
@@ -1383,8 +1465,92 @@ export function ComercialFunilBoard({
       }
       document.body.classList.remove("funil-card-dragging");
       dragSession.current = null;
+      const pan = panSession.current;
+      if (pan?.onMove) window.removeEventListener("pointermove", pan.onMove);
+      if (pan?.onUp) {
+        window.removeEventListener("pointerup", pan.onUp);
+        window.removeEventListener("pointercancel", pan.onUp);
+      }
+      document.body.classList.remove("funil-board-panning");
+      panSession.current = null;
     };
   }, []);
+
+  function stopBoardPan(pointerId: number) {
+    const pan = panSession.current;
+    if (!pan || pan.pointerId !== pointerId) return;
+    if (pan.onMove) window.removeEventListener("pointermove", pan.onMove);
+    if (pan.onUp) {
+      window.removeEventListener("pointerup", pan.onUp);
+      window.removeEventListener("pointercancel", pan.onUp);
+    }
+    panSession.current = null;
+    document.body.classList.remove("funil-board-panning");
+    boardRef.current?.classList.add("scroll-smooth");
+    updateScrollButtons();
+  }
+
+  function onBoardPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    if (dragSession.current || panSession.current) return;
+    const board = e.currentTarget;
+    if (board.scrollWidth <= board.clientWidth + 1) return;
+    const rect = board.getBoundingClientRect();
+    if (e.clientY > rect.top + board.clientHeight) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        "button, a, input, textarea, select, [data-lead-card], [role='button']",
+      )
+    ) {
+      return;
+    }
+
+    const pointerId = e.pointerId;
+    let panFrame = 0;
+    let pendingX = e.clientX;
+    const applyPan = () => {
+      panFrame = 0;
+      const pan = panSession.current;
+      if (!pan || pan.pointerId !== pointerId) return;
+      const dx = pendingX - pan.startX;
+      if (!pan.moved) {
+        if (Math.abs(dx) < 4) return;
+        pan.moved = true;
+        board.classList.remove("scroll-smooth");
+        document.body.classList.add("funil-board-panning");
+      }
+      const max = Math.max(0, board.scrollWidth - board.clientWidth);
+      board.scrollLeft = Math.min(max, Math.max(0, pan.startScroll - dx));
+    };
+    const onMove = (ev: PointerEvent) => {
+      const pan = panSession.current;
+      if (!pan || pan.pointerId !== ev.pointerId) return;
+      pendingX = ev.clientX;
+      if (!panFrame) panFrame = requestAnimationFrame(applyPan);
+    };
+    const onUp = (ev: PointerEvent) => {
+      pendingX = ev.clientX;
+      if (panFrame) {
+        cancelAnimationFrame(panFrame);
+        panFrame = 0;
+      }
+      applyPan();
+      stopBoardPan(ev.pointerId);
+    };
+
+    panSession.current = {
+      pointerId,
+      startX: e.clientX,
+      startScroll: board.scrollLeft,
+      moved: false,
+      onMove,
+      onUp,
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
 
   function cacheColumnRects() {
     const board = boardRef.current;
@@ -2898,8 +3064,9 @@ export function ComercialFunilBoard({
       <div
         ref={bindBoardRef}
         data-guia="funil-board"
+        onPointerDown={onBoardPointerDown}
         className={cn(
-          "flex gap-3 overflow-x-auto pb-4 -mx-6 px-6 scroll-smooth",
+          "flex gap-3 overflow-x-auto overflow-y-clip pb-4 -mx-6 px-6 scroll-smooth cursor-grab",
         )}
       >
         {boardStages.map((stage) => {
@@ -2932,6 +3099,7 @@ export function ComercialFunilBoard({
                 {visibleLeads.map((l) => (
                   <Card
                     key={l.id}
+                    data-lead-card={l.id}
                     onPointerDown={(e) => onCardPointerDown(e, l.id)}
                     onClick={() => openDetail(l)}
                     className={cn(
