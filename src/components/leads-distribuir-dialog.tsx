@@ -202,13 +202,13 @@ function FilaDistribuicaoPainel({
   const [busy, setBusy] = useState(true);
 
   const load = useCallback(async () => {
-    const [next, livres, opcoes] = await Promise.all([
-      fetchFilaPainel(),
+    const next = await fetchFilaPainel();
+    setPainel(next);
+    setMinutos(String(next.redistribuirMinutos ?? 0));
+    const [livres, opcoes] = await Promise.all([
       fetchFilaElegiveis(),
       fetchFilaCampanhas(),
     ]);
-    setPainel(next);
-    setMinutos(String(next.redistribuirMinutos ?? 0));
     setElegiveis(livres);
     setCampanhas(opcoes);
   }, []);

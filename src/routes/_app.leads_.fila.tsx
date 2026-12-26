@@ -66,37 +66,31 @@ function Page() {
   const [equipeId, setEquipeId] = useState("");
   const [campanhas, setCampanhas] = useState<FilaCampanha[]>([]);
   const [equipes, setEquipes] = useState<Equipe[]>([]);
-  const [loading, setLoading] = useState(true);
   const [minutos, setMinutos] = useState("10");
   const [de, setDe] = useState("");
   const [ate, setAte] = useState("");
 
   async function load(periodo?: { de?: string; ate?: string }) {
-    const [next, livres, eventos, opcoes, listaEquipes] = await Promise.all([
-      fetchFilaPainel(periodo?.de, periodo?.ate),
+    const next = await fetchFilaPainel(periodo?.de, periodo?.ate);
+    setPainel(next);
+    setMinutos(String(next.redistribuirMinutos ?? 0));
+    const [livres, eventos, opcoes, listaEquipes] = await Promise.all([
       fetchFilaElegiveis(),
       fetchFilaHistorico(),
       fetchFilaCampanhas(),
       fetchEquipes().catch(() => [] as Equipe[]),
     ]);
-    setPainel(next);
     setCampanhas(opcoes);
     setEquipes(listaEquipes.filter((equipe) => equipe.status === "ativo"));
-    setMinutos(String(next.redistribuirMinutos ?? 0));
     setElegiveis(livres);
     setHistorico(eventos);
   }
 
   useEffect(() => {
-    if (!pode) {
-      setLoading(false);
-      return;
-    }
-    void load()
-      .catch((err) =>
-        toast.error(err instanceof ApiError ? err.message : "Não foi possível carregar a fila."),
-      )
-      .finally(() => setLoading(false));
+    if (!pode) return;
+    void load().catch((err) =>
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível carregar a fila."),
+    );
   }, [pode]);
 
   if (!pode) {
@@ -136,7 +130,7 @@ function Page() {
         title="Fila de distribuição de leads"
         description="Os leads novos passam, um a um, pelos integrantes ativos. Quem recebe vai para o fim da fila."
       />
-      {loading || !painel ? (
+      {!painel ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Carregando fila…
         </p>
