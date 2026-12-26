@@ -651,7 +651,7 @@ export function GuiaPlataformaPage() {
                 </>,
               ]}
             />
-            <div className="overflow-hidden rounded-xl border border-border/80">
+            <div className="overflow-x-auto overflow-y-hidden rounded-xl border border-border/80">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[var(--logo-wash)] text-muted-foreground">
                   <tr>

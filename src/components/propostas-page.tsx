@@ -5061,6 +5061,19 @@ export function PropostasPage() {
                 </FormSection>
               </div>
             ) : null}
+            {editingId ? (
+              <DocumentosPanel
+                entityType="proposta"
+                entityId={editingId}
+                categoria="proposta"
+                extraVinculo={
+                  form.leadId
+                    ? { entityType: "lead", entityId: form.leadId }
+                    : undefined
+                }
+                title="PDF da proposta"
+              />
+            ) : null}
           </form>
           <div className="hidden min-h-0 lg:block lg:h-full">
             <PropostaFormPreview
@@ -5093,21 +5106,6 @@ export function PropostasPage() {
               }
             />
           </div>
-          {editingId ? (
-            <div className="lg:col-span-2">
-              <DocumentosPanel
-                entityType="proposta"
-                entityId={editingId}
-                categoria="proposta"
-                extraVinculo={
-                  form.leadId
-                    ? { entityType: "lead", entityId: form.leadId }
-                    : undefined
-                }
-                title="PDF da proposta"
-              />
-            </div>
-          ) : null}
         </FormDialogBody>
       </FormDialogShell>
 

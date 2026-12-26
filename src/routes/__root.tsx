@@ -17,6 +17,7 @@ import { GoogleAnalytics } from "@/components/google-analytics";
 import "../styles.css";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { syncSurfaceForPath } from "../lib/crm-surface";
+import { bindTableDragScroll } from "@/lib/table-drag-scroll";
 import {
   DEFAULT_OG_IMAGE,
   DEFAULT_OG_IMAGE_HEIGHT,
@@ -258,6 +259,8 @@ function RootComponent() {
   useLayoutEffect(() => {
     syncSurfaceForPath(pathname);
   }, [pathname]);
+
+  useEffect(() => bindTableDragScroll(), []);
 
   return (
     <HelmetProvider>

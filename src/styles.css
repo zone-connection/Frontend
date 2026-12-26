@@ -633,9 +633,21 @@ html.tenant-density-compact .space-y-6 {
 body.funil-card-dragging,
 body.funil-card-dragging *,
 body.funil-board-panning,
-body.funil-board-panning * {
+body.funil-board-panning *,
+body.table-drag-scrolling,
+body.table-drag-scrolling * {
   cursor: grabbing !important;
   user-select: none !important;
+}
+
+.table-can-drag {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.table-drag-scrolling {
+  cursor: grabbing;
+  scroll-behavior: auto;
 }
 
 body.funil-card-dragging .motion-item,
