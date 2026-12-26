@@ -57,6 +57,8 @@ function leadsSignature(rows: Lead[]): string {
         lead.roletaRedistribuido ? 1 : 0,
         lead.perdidoAt ?? "",
         lead.updatedAt ?? "",
+        lead.monitoramento?.visual ?? "",
+        lead.monitoramento?.nivel ?? "",
         lead.nome,
         lead.telefone ?? "",
       ].join("\u001f"),

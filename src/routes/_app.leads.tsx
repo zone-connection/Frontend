@@ -99,6 +99,7 @@ import {
   Layers,
   UserRound,
   Flame,
+  TriangleAlert,
   Building2,
   Globe,
   CalendarDays,
@@ -230,6 +231,7 @@ type DistribuicaoFilter =
 type LeadsSearch = {
   distribuicao?: DistribuicaoFilter;
   parados?: boolean;
+  atrasados?: boolean;
 };
 
 const DIAS_PARADO = 3;
@@ -243,6 +245,11 @@ function isLeadParado(lead: Lead, dias = DIAS_PARADO): boolean {
     : new Date(raw).getTime();
   if (Number.isNaN(t)) return false;
   return t < Date.now() - dias * 24 * 60 * 60 * 1000;
+}
+
+/** Mesmo critério visual da ficha: prazo, inatividade ou follow-up vencido. */
+function isLeadAtrasado(lead: Lead): boolean {
+  return lead.monitoramento?.visual === "vermelho";
 }
 
 function googleMapsSearchUrl(
@@ -278,6 +285,13 @@ export const Route = createFileRoute("/_app/leads")({
       search.parados === "true"
     ) {
       result.parados = true;
+    }
+    if (
+      search.atrasados === true ||
+      search.atrasados === "1" ||
+      search.atrasados === "true"
+    ) {
+      result.atrasados = true;
     }
     return result;
   },
@@ -970,6 +984,9 @@ function LeadsPage() {
   const [paradosFilter, setParadosFilter] = useState(() =>
     Boolean(routeSearch.parados),
   );
+  const [atrasadosFilter, setAtrasadosFilter] = useState(() =>
+    Boolean(routeSearch.atrasados),
+  );
   useEffect(() => {
     if (routeSearch.distribuicao) {
       setDistribuicaoFilter(routeSearch.distribuicao);
@@ -987,6 +1004,10 @@ function LeadsPage() {
   useEffect(() => {
     setParadosFilter(Boolean(routeSearch.parados));
   }, [routeSearch.parados]);
+
+  useEffect(() => {
+    setAtrasadosFilter(Boolean(routeSearch.atrasados));
+  }, [routeSearch.atrasados]);
 
   /** Filtro de corretor: gerente só vê a própria equipe (não outras). */
   const corretorFilterOptions = useMemo(() => {
@@ -1075,7 +1096,8 @@ function LeadsPage() {
     (isCorretor
       ? distribuicaoFilter === "chegaram" || distribuicaoFilter === "baseFria"
       : distribuicaoFilter !== "all") ||
-    paradosFilter;
+    paradosFilter ||
+    atrasadosFilter;
 
   const isLeadRetrabalho = (l: Lead) =>
     l.origemAtrasoLiberacao === "retrabalho";
@@ -1195,6 +1217,7 @@ function LeadsPage() {
         }
       }
       if (paradosFilter && !isLeadParado(l)) return false;
+      if (atrasadosFilter && !isLeadAtrasado(l)) return false;
       return true;
     });
   }, [
@@ -1212,6 +1235,7 @@ function LeadsPage() {
     origemFilter,
     distribuicaoFilter,
     paradosFilter,
+    atrasadosFilter,
     isCorretor,
     isGerente,
     friosAtivos,
@@ -1244,6 +1268,7 @@ function LeadsPage() {
       periodoRecebimento,
       distribuicaoFilter,
       paradosFilter,
+      atrasadosFilter,
       sort,
     ].join("|"),
   );
@@ -1301,9 +1326,11 @@ function LeadsPage() {
     let alta = 0;
     let novos = 0;
     let aprovados = 0;
+    let atrasados = 0;
     for (const l of leadsDoFiltroCorretor) {
       if (friosAtivos && isLeadBaseFria(l)) continue;
       if (l.prioridade === "Alta") alta += 1;
+      if (isLeadAtrasado(l)) atrasados += 1;
       const stage = funnelStages.find((s) => s.id === l.stage);
       if (stage?.papel === "inicial" || l.stage === "novo") novos += 1;
       if (stage?.papel === "aprovado") aprovados += 1;
@@ -1321,6 +1348,7 @@ function LeadsPage() {
       distribuidos: distribuicaoCounts.distribuidos,
       reatribuidos: distribuicaoCounts.reatribuidos,
       meus: distribuicaoCounts.meus,
+      atrasados,
     };
   }, [leadsDoFiltroCorretor, funnelStages, distribuicaoCounts, lostLeads, corretorFilter, isCorretor, friosAtivos]);
 
@@ -1439,6 +1467,7 @@ function LeadsPage() {
     setOrigemFilter("all");
     setDistribuicaoFilter("all");
     setParadosFilter(false);
+    setAtrasadosFilter(false);
     void navigate({ to: "/leads", search: {}, replace: true });
   }
 
@@ -4068,6 +4097,7 @@ function LeadsPage() {
                 setPrioridadeFilter("all");
                 setStageFilter("all");
                 setParadosFilter(false);
+                setAtrasadosFilter(false);
               }}
             />
             <LeadKpi
@@ -4090,6 +4120,24 @@ function LeadsPage() {
                 setPrioridadeFilter("all");
                 setStageFilter("all");
                 setParadosFilter(false);
+                setAtrasadosFilter(false);
+              }}
+            />
+            <LeadKpi
+              label="Atrasados"
+              value={kpiCounts.atrasados}
+              icon={TriangleAlert}
+              tone="orange"
+              active={atrasadosFilter}
+              onClick={() => {
+                const next = !atrasadosFilter;
+                setAtrasadosFilter(next);
+                setParadosFilter(false);
+                void navigate({
+                  to: "/leads",
+                  search: next ? { atrasados: true } : {},
+                  replace: true,
+                });
               }}
             />
             <LeadKpi
@@ -4106,6 +4154,7 @@ function LeadsPage() {
                 setDistribuicaoFilter("all");
                 setPrioridadeFilter("all");
                 setParadosFilter(false);
+                setAtrasadosFilter(false);
                 setStageFilter(
                   aprovado && stageFilter === aprovado ? "all" : (aprovado ?? "all"),
                 );
@@ -4123,13 +4172,15 @@ function LeadsPage() {
             distribuicaoFilter === "all" &&
             prioridadeFilter === "all" &&
             stageFilter === "all" &&
-            !paradosFilter
+            !paradosFilter &&
+            !atrasadosFilter
           }
           onClick={() => {
             setDistribuicaoFilter("all");
             setPrioridadeFilter("all");
             setStageFilter("all");
             setParadosFilter(false);
+            setAtrasadosFilter(false);
             void navigate({ to: "/leads", search: {}, replace: true });
           }}
         />
@@ -4146,6 +4197,7 @@ function LeadsPage() {
                 setDistribuicaoFilter("chegaram");
                 setPrioridadeFilter("all");
                 setParadosFilter(false);
+                setAtrasadosFilter(false);
                 void navigate({
                   to: "/leads",
                   search: { distribuicao: "chegaram" },
@@ -4165,6 +4217,7 @@ function LeadsPage() {
                 setDistribuicaoFilter("retrabalho");
                 setPrioridadeFilter("all");
                 setParadosFilter(false);
+                setAtrasadosFilter(false);
                 void navigate({
                   to: "/leads",
                   search: { distribuicao: "retrabalho" },
@@ -4182,6 +4235,7 @@ function LeadsPage() {
                 setDistribuicaoFilter("distribuidos");
                 setPrioridadeFilter("all");
                 setParadosFilter(false);
+                setAtrasadosFilter(false);
                 void navigate({
                   to: "/leads",
                   search: { distribuicao: "distribuidos" },
@@ -4199,6 +4253,7 @@ function LeadsPage() {
                 setDistribuicaoFilter("reatribuidos");
                 setPrioridadeFilter("all");
                 setParadosFilter(false);
+                setAtrasadosFilter(false);
                 void navigate({
                   to: "/leads",
                   search: { distribuicao: "reatribuidos" },
@@ -4218,6 +4273,7 @@ function LeadsPage() {
                   setCorretorFilter("all");
                   setPrioridadeFilter("all");
                   setParadosFilter(false);
+                  setAtrasadosFilter(false);
                   void navigate({
                     to: "/leads",
                     search: { distribuicao: "meus" },
@@ -4259,9 +4315,34 @@ function LeadsPage() {
               setPrioridadeFilter("all");
               setStageFilter("all");
               setParadosFilter(false);
+              setAtrasadosFilter(false);
               void navigate({
                 to: "/leads",
                 search: { distribuicao: "baseFria" },
+                replace: true,
+              });
+            }}
+          />
+        ) : null}
+        {!isPlatformAdmin ? (
+          <LeadKpi
+            label="Atrasados"
+            value={kpiCounts.atrasados}
+            icon={TriangleAlert}
+            tone="orange"
+            active={atrasadosFilter}
+            onClick={() => {
+              const next = !atrasadosFilter;
+              setAtrasadosFilter(next);
+              setParadosFilter(false);
+              void navigate({
+                to: "/leads",
+                search: {
+                  ...(distribuicaoFilter !== "all"
+                    ? { distribuicao: distribuicaoFilter }
+                    : {}),
+                  ...(next ? { atrasados: true } : {}),
+                },
                 replace: true,
               });
             }}
@@ -4582,6 +4663,7 @@ function LeadsPage() {
                     setDistribuicaoFilter(opt.id);
                     setPrioridadeFilter("all");
                     setParadosFilter(false);
+                    setAtrasadosFilter(false);
                     if (opt.id === "meus") setCorretorFilter("all");
                     void navigate({
                       to: "/leads",
