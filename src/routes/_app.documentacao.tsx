@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { FinanceKpiCard } from "@/components/finance-kpi-card";
 import { PagePanel, PanelLink } from "@/components/page-panel";
 import { Button } from "@/components/ui/button";
@@ -4334,6 +4335,25 @@ function DocumentacaoPage() {
                 </li>
               </ul>
             </div>
+            <UploadCard
+              icon={<FileSpreadsheet className="size-4" />}
+              title="Arquivo"
+              description="Excel, CSV ou PDF com as fichas."
+            >
+              <UploadDropzone
+                accept=".xlsx,.xls,.csv,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                busy={importParsing}
+                title="Arraste o arquivo ou clique para enviar"
+                hint="O arquivo é lido antes da confirmação"
+                formats="XLSX, XLS, CSV ou PDF"
+                onFiles={(files) => {
+                  const file = files[0];
+                  if (!file) return;
+                  setImportHelpOpen(false);
+                  void handleImportFile(file);
+                }}
+              />
+            </UploadCard>
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0 flex-col sm:flex-row">

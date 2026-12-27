@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, FileSpreadsheet, Upload } from "lucide-react";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,7 +39,6 @@ export function ConstrutorasImportDialog({
   ccas: string[];
   onImported: () => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const [linhas, setLinhas] = useState<LinhaConstrutoraPlanilha[]>([]);
   const [arquivo, setArquivo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,7 +72,6 @@ export function ConstrutorasImportDialog({
   function reset() {
     setLinhas([]);
     setArquivo("");
-    if (inputRef.current) inputRef.current.value = "";
   }
 
   async function onFile(file: File | undefined) {
@@ -226,22 +225,20 @@ export function ConstrutorasImportDialog({
             </li>
           </ul>
 
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-            className="hidden"
-            onChange={(event) => void onFile(event.target.files?.[0])}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full justify-start rounded-2xl"
-            onClick={() => inputRef.current?.click()}
+          <UploadCard
+            icon={<FileSpreadsheet className="size-4" />}
+            title="Planilha"
+            description="Excel ou CSV com as construtoras."
           >
-            <FileSpreadsheet className="size-4" />
-            {arquivo || "Escolher planilha"}
-          </Button>
+            <UploadDropzone
+              accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+              title="Arraste a planilha ou clique para enviar"
+              hint="Uma construtora por linha"
+              formats="XLSX, XLS ou CSV"
+              fileName={arquivo || null}
+              onFiles={(files) => void onFile(files[0])}
+            />
+          </UploadCard>
           {linhasValidadas.length ? (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">

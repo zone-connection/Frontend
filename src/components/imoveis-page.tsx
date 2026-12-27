@@ -211,6 +211,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { fetchNotificacoes } from "@/lib/notificacoes-api";
 import { SOFT_BTN, SOFT_BTN_ACTIVE } from "@/lib/soft-btn";
 import { BRAND_GRADIENT_STYLE } from "@/lib/brand-gradient";
@@ -670,7 +671,6 @@ function CapaCategoriaUpload({
   capaUrl?: string | null;
   onFile: (file: File | null) => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const preview = useMemo(
     () => (file ? URL.createObjectURL(file) : null),
     [file],
@@ -683,46 +683,25 @@ function CapaCategoriaUpload({
   const src = preview ?? capaUrl ?? null;
 
   return (
-    <div className="space-y-1.5">
-      <p className="text-xs font-medium text-muted-foreground">Foto de capa</p>
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        className="flex w-full items-center gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-2 text-left transition-colors hover:bg-muted/50"
-      >
-        <span className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background">
-          {src ? (
-            <img src={src} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <Upload className="h-5 w-5 text-muted-foreground" />
-          )}
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">
-            {file ? file.name : src ? "Trocar foto" : "Enviar foto de capa"}
-          </span>
-          <span className="block text-xs text-muted-foreground">
-            JPG, PNG ou WebP
-          </span>
-        </span>
-      </button>
-      {file ? (
-        <button
-          type="button"
-          className="text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => onFile(null)}
-        >
-          Remover arquivo
-        </button>
+    <UploadCard
+      icon={<Upload className="size-4" />}
+      title="Foto de capa"
+      description="A foto aparece na vitrine do imóvel."
+    >
+      {src ? (
+        <img src={src} alt="" className="mb-3 h-28 w-full rounded-xl object-cover" />
       ) : null}
-      <input
-        ref={inputRef}
-        type="file"
+      <UploadDropzone
         accept="image/jpeg,image/png,image/webp"
-        className="sr-only"
-        onChange={(event) => onFile(event.target.files?.[0] ?? null)}
+        title="Arraste a foto ou clique para enviar"
+        hint="JPG, PNG ou WebP"
+        formats="JPG, PNG ou WEBP"
+        fileName={file?.name}
+        fileSize={file?.size}
+        onFiles={(files) => onFile(files[0] ?? null)}
+        onClear={() => onFile(null)}
       />
-    </div>
+    </UploadCard>
   );
 }
 
@@ -4194,26 +4173,23 @@ export function ImoveisPage({
                     Abrir book atual
                   </a>
                 ) : null}
-                <input
-                  id="imovel-book-pdf"
-                  type="file"
+                <UploadDropzone
                   accept="application/pdf,.pdf"
-                  className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0] ?? null;
+                  title="Arraste o book ou clique para enviar"
+                  hint="O PDF é enviado ao salvar"
+                  formats="PDF"
+                  fileName={pendingBook?.name}
+                  fileSize={pendingBook?.size}
+                  onFiles={(files) => {
+                    const file = files[0] ?? null;
                     if (file && file.type && file.type !== "application/pdf") {
                       toast.error("O book precisa ser um PDF.");
-                      event.target.value = "";
                       return;
                     }
                     setPendingBook(file);
                   }}
+                  onClear={() => setPendingBook(null)}
                 />
-                {pendingBook ? (
-                  <p className="text-xs text-muted-foreground">
-                    PDF selecionado: {pendingBook.name}. Ele é enviado ao salvar.
-                  </p>
-                ) : null}
                 <Input
                   id="imovel-book"
                   type="url"

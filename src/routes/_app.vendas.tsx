@@ -30,6 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { DashDonut, DashDonutLegend } from "@/components/dash-donut";
 import { dashCardTone, type FinanceKpiTone } from "@/components/finance-kpi-card";
 import { PagePanel } from "@/components/page-panel";
@@ -2204,6 +2205,25 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
                 </p>
               </div>
             </div>
+            <UploadCard
+              icon={<FileSpreadsheet className="size-4" />}
+              title="Planilha"
+              description="Excel com as vendas, uma linha por venda."
+            >
+              <UploadDropzone
+                accept=".xlsx,.xls"
+                busy={enviando}
+                title="Arraste a planilha ou clique para enviar"
+                hint="O arquivo é lido antes da confirmação"
+                formats="XLSX ou XLS"
+                onFiles={(files) => {
+                  const file = files[0];
+                  if (!file) return;
+                  setAberto(false);
+                  void escolher(file);
+                }}
+              />
+            </UploadCard>
           </div>
           <DialogFooter className="gap-2 border-t px-6 py-4 sm:gap-2">
             <Button type="button" variant="outline" className="rounded-full" onClick={baixarModeloVendas}>

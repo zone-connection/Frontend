@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -14,6 +13,7 @@ import {
   FormSection,
 } from "@/components/form-dialog";
 import { ArquivoNotaField } from "@/components/arquivo-nota-field";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { IdSearchSelect } from "@/components/id-search-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -89,11 +89,9 @@ import {
   FileText,
   Home,
   Loader2,
-  Paperclip,
   Percent,
+  Receipt,
   Trophy,
-  Upload,
-  X,
 } from "lucide-react";
 
 export type OrigemVendaComissao = "existente" | "avulsa";
@@ -2133,12 +2131,6 @@ export function ComissaoLancamentoDialog({
 const COMPROVANTE_ACCEPT =
   "application/pdf,image/jpeg,image/png,image/webp,image/gif";
 
-function tamanhoArquivo(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function ComprovanteDropzone({
   file,
   onChange,
@@ -2146,82 +2138,23 @@ function ComprovanteDropzone({
   file: File | null;
   onChange: (file: File | null) => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-
-  function escolher(proximo: File | null) {
-    onChange(proximo);
-    if (!proximo && inputRef.current) inputRef.current.value = "";
-  }
-
   return (
-    <div className="space-y-2">
-      <Label htmlFor="comissao-comprovante">Comprovante</Label>
-      <input
-        ref={inputRef}
-        id="comissao-comprovante"
-        type="file"
+    <UploadCard
+      icon={<Receipt className="size-4" />}
+      title="Comprovante"
+      description="Anexe o comprovante do recebimento ou do pagamento."
+    >
+      <UploadDropzone
         accept={COMPROVANTE_ACCEPT}
-        className="hidden"
-        onChange={(event) => escolher(event.target.files?.[0] ?? null)}
+        title="Arraste o comprovante ou clique para enviar"
+        hint="Pode ser o PIX, TED ou recibo"
+        formats="PDF, JPG, PNG, WEBP ou GIF"
+        fileName={file?.name}
+        fileSize={file?.size}
+        onFiles={(files) => onChange(files[0] ?? null)}
+        onClear={() => onChange(null)}
       />
-      {file ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-[#B7D7E6] bg-[#F4FAFD] px-3 py-3 dark:border-white/10 dark:bg-[#1c2430]">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-[#079ED4] shadow-sm dark:bg-[#141a22]">
-            <Paperclip className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-[#0B3148] dark:text-[#f8fafc]">
-              {file.name}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {tamanhoArquivo(file.size)} · pronto para anexar
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="shrink-0"
-            onClick={() => escolher(null)}
-            aria-label="Remover comprovante"
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setOver(false);
-            escolher(event.dataTransfer.files?.[0] ?? null);
-          }}
-          className={cn(
-            "flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-7 text-center transition",
-            over
-              ? "border-[#079ED4] bg-[#E7F6FC] dark:bg-[#079ED4]/15"
-              : "border-[#9DCEF5] bg-[#F4FAFD] hover:border-[#079ED4] dark:border-white/15 dark:bg-[#1c2430] dark:hover:border-[#079ED4]/70",
-          )}
-        >
-          <span className="grid size-11 place-items-center rounded-2xl bg-white text-[#079ED4] shadow-sm dark:bg-[#141a22]">
-            <Upload className="size-5" />
-          </span>
-          <span className="text-sm font-medium text-[#0B3148] dark:text-[#f8fafc]">
-            Arraste o comprovante ou clique para enviar
-          </span>
-          <span className="text-xs text-muted-foreground">
-            PDF, JPG, PNG, WEBP ou GIF
-          </span>
-        </button>
-      )}
-    </div>
+    </UploadCard>
   );
 }
 

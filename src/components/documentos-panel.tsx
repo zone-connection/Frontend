@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,6 +28,7 @@ import {
   type DocumentoTag,
 } from "@/lib/arquivos-api";
 import { SOFT_BTN, SOFT_BTN_ACTIVE } from "@/lib/soft-btn";
+import { UploadDropzone } from "@/components/upload-card";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -115,7 +116,6 @@ export function DocumentosPanel({
   embedded?: boolean;
 }) {
   const gestor = canGestor();
-  const fileRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<ArquivoDocumento[]>([]);
   const [relatedItems, setRelatedItems] = useState<ArquivoDocumento[]>([]);
   const [tags, setTags] = useState<DocumentoTag[]>([]);
@@ -127,7 +127,6 @@ export function DocumentosPanel({
   const [nome, setNome] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [conjuge, setConjuge] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
   const [newTag, setNewTag] = useState("");
   const [email, setEmail] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -202,8 +201,8 @@ export function DocumentosPanel({
 
   function pickFiles(list: FileList | File[] | null) {
     const next = Array.from(list ?? []);
-    if (next.length === 0) return;
     setFiles(next);
+    if (next.length === 0) return;
     if (next.length === 1 && !nome.trim()) {
       setNome(next[0].name.replace(/\.[^.]+$/, ""));
     }
@@ -634,62 +633,23 @@ export function DocumentosPanel({
             title="Arquivo"
             description="PDF ou imagem, no máximo 5 MB."
           >
-            <input
-              ref={fileRef}
-              type="file"
-              multiple
+            <UploadDropzone
               accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
-              className="hidden"
-              onChange={(e) => {
-                pickFiles(e.target.files);
-                e.target.value = "";
-              }}
+              multiple
+              title="Arraste os arquivos ou clique para enviar"
+              hint="Vários PDFs ou imagens de uma vez"
+              formats="PDF, JPG, PNG, WEBP ou GIF"
+              fileName={
+                files.length === 1
+                  ? files[0].name
+                  : files.length > 1
+                    ? `${files.length} arquivos selecionados`
+                    : null
+              }
+              fileSize={files.length ? files.reduce((sum, item) => sum + item.size, 0) : null}
+              onFiles={(picked) => pickFiles(picked)}
+              onClear={() => pickFiles([])}
             />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                pickFiles(e.dataTransfer.files);
-              }}
-              className={cn(
-                "flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-8 text-center transition",
-                dragOver
-                  ? "border-primary bg-primary/10"
-                  : "border-primary/30 bg-primary/[0.04] hover:border-primary/50 hover:bg-primary/[0.07]",
-              )}
-            >
-              <span className="flex size-11 items-center justify-center rounded-2xl border border-primary/20 bg-white text-primary shadow-sm dark:bg-[#1c2430]">
-                <Upload className="h-5 w-5" />
-              </span>
-              {files.length > 0 ? (
-                <>
-                  <p className="text-sm font-medium">
-                    {files.length === 1
-                      ? files[0].name
-                      : `${files.length} arquivos selecionados`}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatBytes(files.reduce((sum, item) => sum + item.size, 0))} · clique ou arraste para trocar
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm font-medium">
-                    Arraste os arquivos ou clique para selecionar
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Vários PDFs ou imagens de uma vez
-                  </p>
-                </>
-              )}
-            </button>
             <Button
               type="button"
               variant={conjuge ? "default" : "outline"}

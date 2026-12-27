@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { Card } from "@/components/ui/card";
 import { TablePager } from "@/components/table-pager";
 import { useTablePager } from "@/lib/use-table-pager";
@@ -2742,6 +2743,25 @@ function Usuarios() {
               </li>
             </ul>
           </div>
+            <UploadCard
+              icon={<FileSpreadsheet className="size-4" />}
+              title="Planilha"
+              description="Excel ou CSV com os usuários."
+            >
+              <UploadDropzone
+                accept=".xlsx,.xls,.csv"
+                busy={importParsing}
+                title="Arraste a planilha ou clique para enviar"
+                hint="O arquivo é lido antes da confirmação"
+                formats="XLSX, XLS ou CSV"
+                onFiles={(files) => {
+                  const file = files[0];
+                  if (!file) return;
+                  setImportHelpOpen(false);
+                  void handleImportFile(file);
+                }}
+              />
+            </UploadCard>
           <DialogFooter className="flex-col gap-2 sm:flex-row">
             <Button
               type="button"

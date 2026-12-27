@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { LeadDetalheDialog } from "@/components/lead-detalhe-dialog";
 import { dashCardTone } from "@/components/finance-kpi-card";
 import { Card } from "@/components/ui/card";
@@ -1928,6 +1929,25 @@ function Clientes() {
                 etapa, corretor ou prioridade.
               </p>
             </div>
+            <UploadCard
+              icon={<FileSpreadsheet className="size-4" />}
+              title="Arquivo"
+              description="Excel, CSV, PDF ou Word com os clientes."
+            >
+              <UploadDropzone
+                accept=".xlsx,.xls,.csv,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                busy={importParsing}
+                title="Arraste o arquivo ou clique para enviar"
+                hint="O arquivo é lido antes da confirmação"
+                formats="XLSX, XLS, CSV, PDF ou DOCX"
+                onFiles={(files) => {
+                  const file = files[0];
+                  if (!file) return;
+                  setImportHelpOpen(false);
+                  void handleImportFile(file);
+                }}
+              />
+            </UploadCard>
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0 flex-col sm:flex-row">

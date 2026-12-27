@@ -7,7 +7,6 @@ import {
   Loader2,
   Pause,
   Play,
-  Paperclip,
   Pencil,
   RefreshCw,
   Trash2,
@@ -17,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
+import { UploadDropzone } from "@/components/upload-card";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -1125,39 +1125,27 @@ function WhatsappInboxPage() {
                 )}
               </div>
               {canSend ? (
+                <div className="shrink-0 border-t bg-background p-3">
+                  <UploadDropzone
+                    accept="image/jpeg,image/png,image/webp,video/mp4,video/x-m4v,audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/opus,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
+                    disabled={sending}
+                    busy={sending}
+                    title="Arraste a foto, o vídeo ou o arquivo, ou clique para enviar"
+                    hint="O arquivo é enviado nesta conversa"
+                    formats="Imagem, vídeo, áudio, PDF, Word, Excel, TXT ou ZIP"
+                    onFiles={(files) => {
+                      const file = files[0];
+                      if (file) void sendFile(file);
+                    }}
+                    className="mb-2"
+                  />
                 <form
-                  className="flex shrink-0 items-end gap-2 border-t bg-background p-3"
+                  className="flex items-end gap-2"
                   onSubmit={(event) => {
                     event.preventDefault();
                     void send();
                   }}
                 >
-                  <input
-                    type="file"
-                    className="hidden"
-                    accept="image/jpeg,image/png,image/webp,video/mp4,video/x-m4v,audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/opus,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
-                    disabled={sending}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      if (file) void sendFile(file);
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-10 w-10 shrink-0"
-                    disabled={sending}
-                    title="Enviar foto, vídeo ou arquivo"
-                    onClick={(event) => {
-                      const input = event.currentTarget
-                        .previousElementSibling as HTMLInputElement | null;
-                      input?.click();
-                    }}
-                  >
-                    <Paperclip className="h-4 w-4" />
-                  </Button>
                   <Textarea
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
@@ -1184,6 +1172,7 @@ function WhatsappInboxPage() {
                     )}
                   </Button>
                 </form>
+                </div>
               ) : (
                 <p className="shrink-0 border-t bg-background px-4 py-3 text-xs text-muted-foreground">
                   Seu perfil só visualiza as conversas dos seus leads.
