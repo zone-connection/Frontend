@@ -146,6 +146,14 @@ export type Comissao = {
     status?: "pendente" | "atrasado" | "paga";
     dataPagamento?: string | null;
   }>;
+  pagamentos?: Array<{
+    id: string;
+    papel: string | null;
+    valor: number;
+    status: string;
+    vencimento: string;
+    dataPagamento?: string | null;
+  }>;
   status: ComissaoStatus;
   observacao?: string;
   createdAt: string;
@@ -575,6 +583,17 @@ export async function pagarParcelaComissao(
       body: input,
     },
   );
+}
+
+export async function pagarObrigacaoComissao(
+  id: string,
+  papel: string,
+  input: { dataPagamento: string; formaPagamento?: string },
+): Promise<Comissao> {
+  return apiFetch<Comissao>(`/financeiro/comissoes/${id}/pagamentos/${papel}`, {
+    method: "POST",
+    body: input,
+  });
 }
 
 export async function fetchVisaoGeral(params?: {
