@@ -97,6 +97,7 @@ export type Comissao = {
   corretor?: string | ComissaoRelacionamento | null;
   gerente?: string | ComissaoRelacionamento | null;
   equipe?: string | ComissaoRelacionamento | null;
+  construtora?: string | null;
   dataVenda: string;
   dataPrevistaRecebimento?: string | null;
   vgv: number;

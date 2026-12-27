@@ -204,6 +204,10 @@ export async function importarVendasPlanilha(linhas: {
   );
 }
 
+export async function fetchDocumentacao(id: string): Promise<Documentacao> {
+  return apiFetch<Documentacao>(`/documentacao/${id}`);
+}
+
 export async function createDocumentacao(
   input: CreateDocumentacaoInput,
 ): Promise<Documentacao> {

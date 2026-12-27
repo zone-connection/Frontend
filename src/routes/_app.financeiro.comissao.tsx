@@ -88,6 +88,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError } from "@/lib/api";
+import { fetchDocumentacao } from "@/lib/documentacao-api";
 import { uploadArquivo } from "@/lib/arquivos-api";
 import { getSession } from "@/lib/auth";
 import {
@@ -180,6 +181,257 @@ function resumoParcelas(item: Comissao) {
 
 function parcelaPodePagar(item: Comissao, status?: string) {
   return String(item.status) !== "rascunho" && status !== "paga";
+}
+
+function dinheiro(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
+function percentualParcela(
+  parcela: NonNullable<Comissao["parcelas"]>[number],
+  proprio: number | undefined,
+  padrao: number | undefined,
+) {
+  return numberValue(parcela.percentualImobiliaria) > 0
+    ? numberValue(proprio)
+    : numberValue(padrao);
+}
+
+function rateioDaParcela(
+  comissao: Comissao,
+  parcela: NonNullable<Comissao["parcelas"]>[number],
+) {
+  const percentualIss = percentualParcela(
+    parcela,
+    parcela.percentualIss,
+    comissao.percentualIss,
+  );
+  const percentualTributos = percentualParcela(
+    parcela,
+    parcela.percentualTributos,
+    comissao.percentualTributos,
+  );
+  const percentualCorretor = percentualParcela(
+    parcela,
+    parcela.percentualCorretor,
+    comissao.percentualCorretor,
+  );
+  const percentualGerente = percentualParcela(
+    parcela,
+    parcela.percentualGerente,
+    comissao.percentualGerente,
+  );
+  const percentualCaixa = percentualParcela(
+    parcela,
+    parcela.percentualCaixa,
+    comissao.percentualCaixa,
+  );
+  const percentualSocios = percentualParcela(
+    parcela,
+    parcela.percentualSocios,
+    comissao.percentualSocios,
+  );
+  const bruta = dinheiro(numberValue(parcela.valor));
+  const iss = dinheiro((bruta * percentualIss) / 100);
+  const aposIss = dinheiro(bruta - iss);
+  const tributos = dinheiro((aposIss * percentualTributos) / 100);
+  const liquida = dinheiro(aposIss - tributos);
+  const corretor = dinheiro((liquida * percentualCorretor) / 100);
+  const gerente = dinheiro((liquida * percentualGerente) / 100);
+  const caixaSalvo = numberValue(parcela.valorCaixa);
+  const sociosSalvo = numberValue(parcela.valorSocios);
+  const caixa =
+    caixaSalvo > 0 || sociosSalvo > 0
+      ? dinheiro(caixaSalvo)
+      : dinheiro((liquida * percentualCaixa) / 100);
+  const socios =
+    caixaSalvo > 0 || sociosSalvo > 0
+      ? dinheiro(sociosSalvo)
+      : dinheiro(liquida - corretor - gerente - caixa);
+  return {
+    bruta,
+    iss,
+    tributos,
+    liquida,
+    corretor,
+    gerente,
+    caixa,
+    socios,
+    percentualIss,
+    percentualTributos,
+    percentualCorretor,
+    percentualGerente,
+    percentualCaixa,
+    percentualSocios,
+  };
+}
+
+function DiscriminadoPagamento({
+  comissao,
+  parcela,
+  construtora,
+  hideValues,
+  isSolo,
+  isCorretorViewer,
+  role,
+}: {
+  comissao: Comissao;
+  parcela?: NonNullable<Comissao["parcelas"]>[number];
+  construtora?: string;
+  hideValues: boolean;
+  isSolo: boolean;
+  isCorretorViewer: boolean;
+  role?: string;
+}) {
+  const rateio = parcela
+    ? rateioDaParcela(comissao, parcela)
+    : {
+        bruta: dinheiro(numberValue(comissao.comissaoBruta)),
+        iss: dinheiro(numberValue(comissao.valorIss)),
+        tributos: dinheiro(numberValue(comissao.valorTributos)),
+        liquida: dinheiro(numberValue(comissao.comissaoLiquida)),
+        corretor: dinheiro(numberValue(comissao.valorCorretor)),
+        gerente: dinheiro(numberValue(comissao.valorGerente)),
+        caixa: dinheiro(numberValue(comissao.valorCaixa)),
+        socios: dinheiro(numberValue(comissao.valorSocios)),
+        percentualIss: numberValue(comissao.percentualIss),
+        percentualTributos: numberValue(comissao.percentualTributos),
+        percentualCorretor: numberValue(comissao.percentualCorretor),
+        percentualGerente: numberValue(comissao.percentualGerente),
+        percentualCaixa: numberValue(comissao.percentualCaixa),
+        percentualSocios: numberValue(comissao.percentualSocios),
+      };
+  const valor = (amount: number) => (
+    <span className={cn(hideValues && "select-none blur-[8px]")}>
+      {brl(amount)}
+    </span>
+  );
+  const linha = (label: string, percentual: number, amount: number) => (
+    <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+      <div>
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-xs text-muted-foreground">
+          {percentual.toLocaleString("pt-BR")}%
+        </p>
+      </div>
+      <p className="text-base font-semibold tabular-nums">{valor(amount)}</p>
+    </div>
+  );
+  const nomeConstrutora =
+    construtora?.trim() ||
+    comissao.construtora?.trim() ||
+    comissao.notaFiscal?.construtora?.trim() ||
+    "—";
+
+  return (
+    <>
+      <FormSection title="Venda">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <DetailField label="Cliente" value={relationName(comissao.cliente)} />
+          <DetailField
+            label="Corretor"
+            value={relationName(comissao.corretor)}
+          />
+          {!isSolo ? (
+            <DetailField
+              label="Gerente"
+              value={relationName(comissao.gerente)}
+            />
+          ) : null}
+          <DetailField label="Equipe" value={relationName(comissao.equipe)} />
+          <DetailField
+            label="Empreendimento"
+            value={relationName(comissao.empreendimento)}
+          />
+          <DetailField label="Construtora" value={nomeConstrutora} />
+          <DetailField
+            label="Data da venda"
+            value={comissao.dataVenda ? formatDate(comissao.dataVenda) : "—"}
+          />
+          <DetailField
+            label="VGV"
+            value={
+              <span className={cn(hideValues && "select-none blur-[8px]")}>
+                {brl(numberValue(comissao.vgv))}
+              </span>
+            }
+          />
+          {!isCorretorViewer ? (
+            <DetailField
+              label={isSolo ? "Comissão" : "Imobiliária"}
+              value={`${numberValue(
+                parcela && numberValue(parcela.percentualImobiliaria) > 0
+                  ? parcela.percentualImobiliaria
+                  : comissao.percentualImobiliaria,
+              ).toLocaleString("pt-BR")}%`}
+            />
+          ) : null}
+        </div>
+      </FormSection>
+      <FormSection title={parcela ? "Discriminado da parcela" : "Discriminado"}>
+        <div className="mb-3 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+            <p className="text-xs text-muted-foreground">
+              {parcela ? "Parcela" : "Comissão"}
+            </p>
+            <p className="mt-1 text-lg font-semibold">
+              {parcela
+                ? `${parcela.numero}${
+                    numberValue(parcela.percentual) > 0
+                      ? ` · ${numberValue(parcela.percentual).toLocaleString("pt-BR")}%`
+                      : ""
+                  }`
+                : "Inteira"}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+            <p className="text-xs text-muted-foreground">Comissão bruta</p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">
+              {valor(rateio.bruta)}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+            <p className="text-xs text-muted-foreground">Comissão líquida</p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">
+              {valor(rateio.liquida)}
+            </p>
+          </div>
+        </div>
+        {isCorretorViewer ? (
+          linha(
+            isSolo ? "Uso pessoal" : "Corretor",
+            rateio.percentualCorretor,
+            rateio.corretor,
+          )
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {linha("ISS", rateio.percentualIss, rateio.iss)}
+            {linha("Tributos", rateio.percentualTributos, rateio.tributos)}
+            {linha(
+              isSolo ? "Uso pessoal" : "Corretor",
+              rateio.percentualCorretor,
+              rateio.corretor,
+            )}
+            {!isSolo
+              ? linha("Gerente", rateio.percentualGerente, rateio.gerente)
+              : null}
+            {role !== "gerente" ? (
+              <>
+                {linha(
+                  isSolo ? "Caixa" : "Caixa da imobiliária",
+                  rateio.percentualCaixa,
+                  rateio.caixa,
+                )}
+                {!isSolo
+                  ? linha("Sócios", rateio.percentualSocios, rateio.socios)
+                  : null}
+              </>
+            ) : null}
+          </div>
+        )}
+      </FormSection>
+    </>
+  );
 }
 
 function nomeRelacao(
@@ -306,6 +558,10 @@ function Page() {
   const [deleteTarget, setDeleteTarget] = useState<Comissao | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [detail, setDetail] = useState<Comissao | null>(null);
+  const [parcelaDetalhe, setParcelaDetalhe] = useState<{
+    comissao: Comissao;
+    parcela: NonNullable<Comissao["parcelas"]>[number];
+  } | null>(null);
   const [comprovanteAlvo, setComprovanteAlvo] = useState<{
     entityType: "financeiro_comissao";
     entityId: string;
@@ -316,6 +572,7 @@ function Page() {
   );
   const [pagarAlvo, setPagarAlvo] = useState<{
     comissao: Comissao;
+    parcela: NonNullable<Comissao["parcelas"]>[number];
     numero: number;
     valor: number;
     vencimento?: string | null;
@@ -328,6 +585,7 @@ function Page() {
     valor: number;
   } | null>(null);
   const [pagamentoData, setPagamentoData] = useState(todayIso());
+  const [construtoraPagamento, setConstrutoraPagamento] = useState("");
   const [docNotaNumero, setDocNotaNumero] = useState("");
   const [docNotaArquivo, setDocNotaArquivo] = useState<File | null>(null);
   const [docComprovante, setDocComprovante] = useState<File | null>(null);
@@ -517,6 +775,7 @@ function Page() {
   ) {
     setPagarAlvo({
       comissao,
+      parcela,
       numero: parcela.numero,
       valor: numberValue(parcela.valor),
       vencimento: parcela.vencimento,
@@ -525,6 +784,20 @@ function Page() {
     setDocNotaNumero(comissao.notaFiscal?.numero ?? "");
     setDocNotaArquivo(null);
     setDocComprovante(null);
+    setConstrutoraPagamento(
+      comissao.construtora?.trim() || comissao.notaFiscal?.construtora?.trim() || "",
+    );
+    if (
+      !comissao.construtora?.trim() &&
+      !comissao.notaFiscal?.construtora?.trim() &&
+      comissao.documentacaoId
+    ) {
+      void fetchDocumentacao(comissao.documentacaoId)
+        .then((ficha) => {
+          setConstrutoraPagamento(ficha.construtora?.nome?.trim() || "");
+        })
+        .catch(() => undefined);
+    }
   }
 
   async function preencherNumeroDaNota(file: File | null) {
@@ -1218,7 +1491,10 @@ function Page() {
                           ? parcelasDaComissao(item).map((parcela) => (
                               <TableRow
                                 key={`${item.id}-parcela-${parcela.numero}`}
-                                className="bg-violet-500/[0.05] hover:bg-violet-500/[0.10] dark:bg-violet-400/[0.07] dark:hover:bg-violet-400/[0.12]"
+                                className="cursor-pointer bg-violet-500/[0.05] hover:bg-violet-500/[0.10] dark:bg-violet-400/[0.07] dark:hover:bg-violet-400/[0.12]"
+                                onClick={() =>
+                                  setParcelaDetalhe({ comissao: item, parcela })
+                                }
                               >
                                 <TableCell className="py-2 pl-12">
                                   <div className="flex flex-col gap-0.5">
@@ -1276,7 +1552,10 @@ function Page() {
                                         : "Pendente"}
                                   </Badge>
                                 </TableCell>
-                                <TableCell className="py-2 text-right">
+                                <TableCell
+                                  className="py-2 text-right"
+                                  onClick={(event) => event.stopPropagation()}
+                                >
                                   {canEditFin &&
                                   parcelaPodePagar(item, parcela.status) ? (
                                     <Button
@@ -1762,6 +2041,24 @@ function Page() {
                                       papel: pagamento.papel ?? "",
                                       valor: numberValue(pagamento.valor),
                                     });
+                                    setConstrutoraPagamento(
+                                      detail.construtora?.trim() ||
+                                        detail.notaFiscal?.construtora?.trim() ||
+                                        "",
+                                    );
+                                    if (
+                                      !detail.construtora?.trim() &&
+                                      !detail.notaFiscal?.construtora?.trim() &&
+                                      detail.documentacaoId
+                                    ) {
+                                      void fetchDocumentacao(detail.documentacaoId)
+                                        .then((ficha) => {
+                                          setConstrutoraPagamento(
+                                            ficha.construtora?.nome?.trim() || "",
+                                          );
+                                        })
+                                        .catch(() => undefined);
+                                    }
                                     setPagamentoData(todayIso());
                                     setDocNotaNumero(
                                       detail.notaFiscal?.numero ?? "",
@@ -1820,6 +2117,15 @@ function Page() {
       >
         {pagarAlvo ? (
           <FormDialogBody className="mx-auto w-full max-w-5xl">
+            <DiscriminadoPagamento
+              comissao={pagarAlvo.comissao}
+              parcela={pagarAlvo.parcela}
+              construtora={construtoraPagamento}
+              hideValues={hideValues}
+              isSolo={isSolo}
+              isCorretorViewer={isCorretorViewer}
+              role={role}
+            />
             <FormSection title="Recebimento">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
@@ -1904,6 +2210,14 @@ function Page() {
       >
         {pagamentoAlvo ? (
           <FormDialogBody className="mx-auto w-full max-w-5xl">
+            <DiscriminadoPagamento
+              comissao={pagamentoAlvo.comissao}
+              construtora={construtoraPagamento}
+              hideValues={hideValues}
+              isSolo={isSolo}
+              isCorretorViewer={isCorretorViewer}
+              role={role}
+            />
             <FormSection title="Pagamento">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
@@ -1940,6 +2254,180 @@ function Page() {
                 notaVinculada={pagamentoAlvo.comissao.notaFiscal}
               />
             </FormSection>
+          </FormDialogBody>
+        ) : null}
+      </FormDialogShell>
+
+      <FormDialogShell
+        open={Boolean(parcelaDetalhe)}
+        onOpenChange={(open) => !open && setParcelaDetalhe(null)}
+        icon={<Percent className="size-5" />}
+        title={
+          parcelaDetalhe
+            ? `Parcela ${parcelaDetalhe.parcela.numero}/${parcelasDaComissao(parcelaDetalhe.comissao).length}`
+            : "Parcela"
+        }
+        description={
+          parcelaDetalhe
+            ? `${relationName(parcelaDetalhe.comissao.cliente)} · ${relationName(parcelaDetalhe.comissao.empreendimento)}`
+            : undefined
+        }
+        footer={
+          <FormDialogActions>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setParcelaDetalhe(null)}
+            >
+              Fechar
+            </Button>
+            {parcelaDetalhe &&
+            canEditFin &&
+            parcelaPodePagar(
+              parcelaDetalhe.comissao,
+              parcelaDetalhe.parcela.status,
+            ) ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  const alvo = parcelaDetalhe;
+                  setParcelaDetalhe(null);
+                  openPagarParcela(alvo.comissao, alvo.parcela);
+                }}
+              >
+                Receber parcela
+              </Button>
+            ) : null}
+          </FormDialogActions>
+        }
+      >
+        {parcelaDetalhe ? (
+          <FormDialogBody className="mx-auto w-full max-w-5xl">
+            {(() => {
+              const rateio = rateioDaParcela(
+                parcelaDetalhe.comissao,
+                parcelaDetalhe.parcela,
+              );
+              const valor = (amount: number) => (
+                <span className={cn(hideValues && "select-none blur-[8px]")}>
+                  {brl(amount)}
+                </span>
+              );
+              const linha = (
+                label: string,
+                percentual: number,
+                amount: number,
+              ) => (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                  <div>
+                    <p className="text-sm font-medium">{label}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {percentual.toLocaleString("pt-BR")}%
+                    </p>
+                  </div>
+                  <p className="text-base font-semibold tabular-nums">
+                    {valor(amount)}
+                  </p>
+                </div>
+              );
+              return (
+                <>
+                  <FormSection title="Parcela">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                        <p className="text-xs text-muted-foreground">
+                          Comissão bruta
+                        </p>
+                        <p className="mt-1 text-lg font-semibold tabular-nums">
+                          {valor(rateio.bruta)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                        <p className="text-xs text-muted-foreground">
+                          Comissão líquida
+                        </p>
+                        <p className="mt-1 text-lg font-semibold tabular-nums">
+                          {valor(rateio.liquida)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                        <p className="text-xs text-muted-foreground">
+                          Vencimento
+                        </p>
+                        <p className="mt-1 text-lg font-semibold">
+                          {parcelaDetalhe.parcela.semPrevisao ||
+                          !parcelaDetalhe.parcela.vencimento
+                            ? "Sem previsão"
+                            : formatDate(parcelaDetalhe.parcela.vencimento)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                        <p className="text-xs text-muted-foreground">Status</p>
+                        <p className="mt-1 text-lg font-semibold">
+                          {parcelaDetalhe.parcela.status === "paga"
+                            ? "Paga"
+                            : parcelaDetalhe.parcela.status === "atrasado"
+                              ? "Atrasada"
+                              : "Pendente"}
+                        </p>
+                      </div>
+                    </div>
+                  </FormSection>
+                  {isCorretorViewer ? (
+                    <FormSection title="Sua parte">
+                      {linha(
+                        isSolo ? "Uso pessoal" : "Corretor",
+                        rateio.percentualCorretor,
+                        rateio.corretor,
+                      )}
+                    </FormSection>
+                  ) : (
+                    <>
+                      {role !== "gerente" ? (
+                        <FormSection title="A receber">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {linha(
+                              isSolo ? "Caixa" : "Caixa da imobiliária",
+                              rateio.percentualCaixa,
+                              rateio.caixa,
+                            )}
+                            {!isSolo
+                              ? linha(
+                                  "Sócios",
+                                  rateio.percentualSocios,
+                                  rateio.socios,
+                                )
+                              : null}
+                          </div>
+                        </FormSection>
+                      ) : null}
+                      <FormSection title="A pagar">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {linha(
+                            isSolo ? "Uso pessoal" : "Corretor",
+                            rateio.percentualCorretor,
+                            rateio.corretor,
+                          )}
+                          {!isSolo
+                            ? linha(
+                                "Gerente",
+                                rateio.percentualGerente,
+                                rateio.gerente,
+                              )
+                            : null}
+                          {linha("ISS", rateio.percentualIss, rateio.iss)}
+                          {linha(
+                            "Tributos",
+                            rateio.percentualTributos,
+                            rateio.tributos,
+                          )}
+                        </div>
+                      </FormSection>
+                    </>
+                  )}
+                </>
+              );
+            })()}
           </FormDialogBody>
         ) : null}
       </FormDialogShell>
