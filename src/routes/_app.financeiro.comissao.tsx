@@ -5,7 +5,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Banknote, Building2, CalendarDays, CalendarX, CheckCircle2, Clock3, Eye, FileText, LayoutList, Loader2, Pencil, Percent, Plus, Trash2 } from "lucide-react";
+import { Banknote, Building2, CalendarDays, CalendarX, CheckCircle2, Clock3, Eye, FileText, LayoutList, Loader2, MoreHorizontal, Pencil, Percent, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import { HideFinanceValuesButton } from "@/components/hide-finance-values-button";
@@ -47,6 +47,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -674,7 +680,11 @@ function Page() {
                 </TableRow>
               ) : (
                 pager.pageItems.map((item) => (
-                  <TableRow key={item.id}>
+                  <TableRow
+                    key={item.id}
+                    className="cursor-pointer"
+                    onClick={() => setDetail(item)}
+                  >
                     <TableCell className="py-2 font-medium">
                       {relationName(item.corretor)}
                     </TableCell>
@@ -715,7 +725,10 @@ function Page() {
                         ? "—"
                         : brl(numberValue(commissionValue(item)))}
                     </TableCell>
-                    <TableCell className="py-2">
+                    <TableCell
+                      className="py-2 whitespace-nowrap"
+                      onClick={(event) => event.stopPropagation()}
+                    >
                       {canEditFin && item.status !== "rascunho" ? (
                         <Select
                           value={item.status}
@@ -723,10 +736,10 @@ function Page() {
                             void handleStatus(item, value as ComissaoStatus)
                           }
                         >
-                          <SelectTrigger className="h-8 w-31 border-0 bg-transparent p-0 shadow-none">
+                          <SelectTrigger className="h-8 w-auto gap-1 border-0 bg-transparent p-0 shadow-none dark:bg-transparent dark:focus:bg-transparent">
                             <Badge
                               variant="outline"
-                              className={statusBadgeClass(item.status)}
+                              className={cn(statusBadgeClass(item.status), "w-auto")}
                             >
                               {statusLabel(item.status)}
                             </Badge>
@@ -745,45 +758,51 @@ function Page() {
                       ) : (
                         <Badge
                           variant="outline"
-                          className={statusBadgeClass(item.status)}
+                          className={cn(statusBadgeClass(item.status), "w-auto")}
                         >
                           {statusLabel(item.status)}
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="py-2 text-right whitespace-nowrap">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setDetail(item)}
-                        aria-label="Ver detalhes da comissão"
-                        title="Ver detalhes"
-                      >
-                        <Eye className="size-4" />
-                      </Button>
-                      {canEditFin ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openEdit(item)}
-                          aria-label="Editar comissão"
-                          title="Editar"
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                      ) : null}
-                      {canDeleteFin ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setDeleteTarget(item)}
-                          aria-label="Excluir comissão"
-                          title="Excluir"
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      ) : null}
+                    <TableCell
+                      className="py-2 text-right whitespace-nowrap"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label="Ações da comissão"
+                            title="Ações"
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuItem onClick={() => setDetail(item)}>
+                            <Eye className="mr-2 size-4" />
+                            Ver detalhes
+                          </DropdownMenuItem>
+                          {canEditFin ? (
+                            <DropdownMenuItem onClick={() => openEdit(item)}>
+                              <Pencil className="mr-2 size-4" />
+                              Editar
+                            </DropdownMenuItem>
+                          ) : null}
+                          {canDeleteFin ? (
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeleteTarget(item)}
+                            >
+                              <Trash2 className="mr-2 size-4" />
+                              Excluir
+                            </DropdownMenuItem>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))
