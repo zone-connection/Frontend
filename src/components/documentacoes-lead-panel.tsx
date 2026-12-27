@@ -10,6 +10,7 @@ import {
   Loader2,
   Mail,
   MoreHorizontal,
+  TriangleAlert,
   Plus,
   Search,
   Trash2,
@@ -682,6 +683,22 @@ export function DocumentacoesLeadPanel({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            <div
+              role="alert"
+              className="flex gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-amber-950 dark:text-amber-50"
+            >
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  Envio pelo e-mail da Zone Connection
+                </p>
+                <p className="text-xs leading-relaxed">
+                  Este e-mail está sendo enviado com o e-mail da Zone
+                  Connection. Estamos trabalhando para enviar com o e-mail da
+                  imobiliária. Em breve estará pronto e disponível para uso.
+                </p>
+              </div>
+            </div>
             {fluxoMailto ? (
               <div className="space-y-1.5">
                 <Label>CCA</Label>
