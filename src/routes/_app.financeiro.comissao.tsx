@@ -44,6 +44,7 @@ import {
   numberValue,
   relationName,
 } from "@/components/comissao-lancamento-dialog";
+import { ComissaoDocumentosFields } from "@/components/comissao-documentos-fields";
 import {
   ComprovantesLista,
   GuardarComprovanteDialog,
@@ -87,12 +88,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError } from "@/lib/api";
+import { uploadArquivo } from "@/lib/arquivos-api";
 import { getSession } from "@/lib/auth";
 import {
   FILTER_VISTA_BTN,
   FILTER_VISTA_BTN_ACTIVE,
   FILTER_VISTA_WRAP,
-  TABLE_LUX,
   TABLE_SHELL,
 } from "@/lib/filter-bar";
 import { cn } from "@/lib/utils";
@@ -101,7 +102,9 @@ import {
   deleteComissao,
   fetchComissoes,
   pagarObrigacaoComissao,
+  lerNotaFiscalPdf,
   pagarParcelaComissao,
+  saveNotaFiscal,
   updateComissao,
   type Comissao,
   type ComissaoStatus,
@@ -179,6 +182,62 @@ function parcelaPodePagar(item: Comissao, status?: string) {
   return String(item.status) !== "rascunho" && status !== "paga";
 }
 
+function nomeRelacao(
+  value:
+    Comissao["cliente"] | Comissao["corretor"] | Comissao["empreendimento"],
+) {
+  const text = relationName(value, "");
+  return text === "—" ? "" : text;
+}
+
+async function anexarDocumentosDaComissao(
+  comissao: Comissao,
+  input: {
+    notaNumero: string;
+    notaArquivo: File | null;
+    comprovante: File | null;
+    notaFiscal?: Comissao["notaFiscal"];
+  },
+) {
+  let atualizada = comissao;
+  const notaAtual = input.notaFiscal ?? comissao.notaFiscal;
+  if (input.notaArquivo) {
+    const numero = input.notaNumero.trim() || notaAtual?.numero || "";
+    if (!numero) {
+      throw new Error("Informe o número da NF para anexar o arquivo.");
+    }
+    const salva = await saveNotaFiscal(
+      {
+        numero,
+        cliente: nomeRelacao(comissao.cliente),
+        vgv: numberValue(comissao.vgv),
+        corretor: nomeRelacao(comissao.corretor),
+        construtora: notaAtual?.construtora ?? "",
+        empreendimento: nomeRelacao(comissao.empreendimento),
+        torreBloco: notaAtual?.torreBloco ?? "",
+        file: input.notaArquivo,
+      },
+      notaAtual?.id,
+    );
+    atualizada = {
+      ...(await updateComissao(comissao.id, { notaFiscalId: salva.id })),
+      notaFiscal: salva,
+      notaFiscalId: salva.id,
+    };
+  }
+  if (input.comprovante) {
+    await uploadArquivo({
+      file: input.comprovante,
+      entityType: "financeiro_comissao",
+      entityId: comissao.id,
+      nome: input.comprovante.name.replace(/\.[^.]+$/, "") || "Comprovante",
+      categoria: "outro",
+      tagIds: [],
+    });
+  }
+  return atualizada;
+}
+
 const PAGAMENTO_LABEL: Record<string, string> = {
   corretor: "Corretor",
   gerente: "Gerente",
@@ -190,7 +249,12 @@ const PAGAMENTO_LABEL: Record<string, string> = {
 };
 
 const RECEBER_BTN =
-  "h-8 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 text-emerald-700 shadow-none hover:bg-emerald-500/20 hover:text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20 dark:hover:text-emerald-200";
+  "h-9 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 text-sm text-emerald-700 shadow-none hover:bg-emerald-500/20 hover:text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20 dark:hover:text-emerald-200";
+
+const COMISSAO_TABLE =
+  "text-sm leading-snug [&_th]:h-10 [&_th]:whitespace-nowrap [&_th]:bg-[var(--logo-wash)] [&_th]:px-4 [&_th]:py-2 [&_th]:text-left [&_th]:text-[13px] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground [&_td]:px-4 [&_td]:py-2.5 [&_td]:text-left [&_td]:align-middle [&_td]:text-sm";
+
+const COMISSAO_TH = "h-10 text-[13px]";
 
 function Page() {
   const { id: comissaoIdFromUrl } = Route.useSearch();
@@ -264,6 +328,9 @@ function Page() {
     valor: number;
   } | null>(null);
   const [pagamentoData, setPagamentoData] = useState(todayIso());
+  const [docNotaNumero, setDocNotaNumero] = useState("");
+  const [docNotaArquivo, setDocNotaArquivo] = useState<File | null>(null);
+  const [docComprovante, setDocComprovante] = useState<File | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -455,26 +522,63 @@ function Page() {
       vencimento: parcela.vencimento,
     });
     setPagarData(todayIso());
+    setDocNotaNumero(comissao.notaFiscal?.numero ?? "");
+    setDocNotaArquivo(null);
+    setDocComprovante(null);
+  }
+
+  async function preencherNumeroDaNota(file: File | null) {
+    setDocNotaArquivo(file);
+    if (!file || docNotaNumero.trim()) return;
+    if (file.type !== "application/pdf") return;
+    try {
+      const leitura = await lerNotaFiscalPdf(file);
+      if (leitura.numero) setDocNotaNumero(leitura.numero);
+    } catch {
+      // O número continua editável se a leitura do PDF falhar.
+    }
   }
 
   async function handlePagarParcela() {
     if (!pagarAlvo) return;
+    if (
+      docNotaArquivo &&
+      !docNotaNumero.trim() &&
+      !pagarAlvo.comissao.notaFiscal?.numero
+    ) {
+      toast.error("Informe o número da NF para anexar o arquivo.");
+      return;
+    }
     setPagando(true);
     try {
-      const atualizada = await pagarParcelaComissao(
+      const recebida = await pagarParcelaComissao(
         pagarAlvo.comissao.id,
         pagarAlvo.numero,
         { dataPagamento: pagarData },
       );
+      let atualizada = {
+        ...recebida,
+        notaFiscal: pagarAlvo.comissao.notaFiscal,
+        notaFiscalId: pagarAlvo.comissao.notaFiscalId,
+      };
+      try {
+        atualizada = await anexarDocumentosDaComissao(atualizada, {
+          notaNumero: docNotaNumero,
+          notaArquivo: docNotaArquivo,
+          comprovante: docComprovante,
+          notaFiscal: pagarAlvo.comissao.notaFiscal,
+        });
+      } catch (err) {
+        toast.error(
+          err instanceof ApiError || err instanceof Error
+            ? err.message
+            : "O recebimento foi registrado, mas os documentos não foram anexados.",
+        );
+      }
       upsert(atualizada);
       if (detail?.id === atualizada.id) setDetail(atualizada);
       setPagarAlvo(null);
       toast.success(`Parcela ${pagarAlvo.numero} recebida.`);
-      setComprovanteAlvo({
-        entityType: "financeiro_comissao",
-        entityId: atualizada.id,
-        descricao: `${relationName(atualizada.cliente)} · Parcela ${pagarAlvo.numero}`,
-      });
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -488,13 +592,40 @@ function Page() {
 
   async function handlePagarObrigacao() {
     if (!pagamentoAlvo) return;
+    if (
+      docNotaArquivo &&
+      !docNotaNumero.trim() &&
+      !pagamentoAlvo.comissao.notaFiscal?.numero
+    ) {
+      toast.error("Informe o número da NF para anexar o arquivo.");
+      return;
+    }
     setPagando(true);
     try {
-      const atualizada = await pagarObrigacaoComissao(
+      const paga = await pagarObrigacaoComissao(
         pagamentoAlvo.comissao.id,
         pagamentoAlvo.papel,
         { dataPagamento: pagamentoData },
       );
+      let atualizada = {
+        ...paga,
+        notaFiscal: pagamentoAlvo.comissao.notaFiscal,
+        notaFiscalId: pagamentoAlvo.comissao.notaFiscalId,
+      };
+      try {
+        atualizada = await anexarDocumentosDaComissao(atualizada, {
+          notaNumero: docNotaNumero,
+          notaArquivo: docNotaArquivo,
+          comprovante: docComprovante,
+          notaFiscal: pagamentoAlvo.comissao.notaFiscal,
+        });
+      } catch (err) {
+        toast.error(
+          err instanceof ApiError || err instanceof Error
+            ? err.message
+            : "O pagamento foi registrado, mas os documentos não foram anexados.",
+        );
+      }
       upsert(atualizada);
       if (detail?.id === atualizada.id) setDetail(atualizada);
       setPagamentoAlvo(null);
@@ -804,22 +935,26 @@ function Page() {
       ) : (
         <div className={TABLE_SHELL}>
           <div className="overflow-x-auto overflow-y-hidden">
-            <Table className={TABLE_LUX}>
+            <Table className={COMISSAO_TABLE}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="h-9">Corretor</TableHead>
-                  <TableHead className="h-9">Equipe</TableHead>
-                  <TableHead className="h-9">Empreendimento</TableHead>
-                  <TableHead className="h-9">Venda</TableHead>
+                  <TableHead className={COMISSAO_TH}>Corretor</TableHead>
+                  <TableHead className={COMISSAO_TH}>Equipe</TableHead>
+                  <TableHead className={COMISSAO_TH}>Empreendimento</TableHead>
+                  <TableHead className={COMISSAO_TH}>Venda</TableHead>
                   {mostrarPrevisao ? (
-                    <TableHead className="h-9">Prev. receb.</TableHead>
+                    <TableHead className={COMISSAO_TH}>Prev. receb.</TableHead>
                   ) : null}
-                  <TableHead className="h-9 text-right">VGV</TableHead>
-                  <TableHead className="h-9 text-right">
+                  <TableHead className={cn(COMISSAO_TH, "text-right")}>
+                    VGV
+                  </TableHead>
+                  <TableHead className={cn(COMISSAO_TH, "text-right")}>
                     {commissionColumnLabel}
                   </TableHead>
-                  <TableHead className="h-9">Status</TableHead>
-                  <TableHead className="h-9 text-right">Ações</TableHead>
+                  <TableHead className={COMISSAO_TH}>Status</TableHead>
+                  <TableHead className={cn(COMISSAO_TH, "text-right")}>
+                    Ações
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -908,7 +1043,7 @@ function Page() {
                               {parcelada ? (
                                 <Badge
                                   variant="outline"
-                                  className="border-violet-300/70 bg-violet-500/15 text-[10px] font-semibold text-violet-800 dark:border-violet-300/30 dark:bg-violet-400/15 dark:text-violet-200"
+                                  className="border-violet-300/70 bg-violet-500/15 text-xs font-semibold text-violet-800 dark:border-violet-300/30 dark:bg-violet-400/15 dark:text-violet-200"
                                 >
                                   {resumo.n} parcelas
                                 </Badge>
@@ -958,12 +1093,12 @@ function Page() {
                                   )
                                 }
                               >
-                                <SelectTrigger className="h-8 w-auto gap-1 border-0 bg-transparent p-0 shadow-none dark:bg-transparent dark:focus:bg-transparent">
+                                <SelectTrigger className="h-9 w-auto gap-1 border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent dark:focus:bg-transparent">
                                   <Badge
                                     variant="outline"
                                     className={cn(
                                       statusBadgeClass(item.status),
-                                      "w-auto",
+                                      "h-7 w-auto text-[13px]",
                                     )}
                                   >
                                     {statusLabel(item.status)}
@@ -985,7 +1120,7 @@ function Page() {
                                 variant="outline"
                                 className={cn(
                                   statusBadgeClass(item.status),
-                                  "w-auto",
+                                  "h-7 w-auto text-[13px]",
                                 )}
                               >
                                 {statusLabel(item.status)}
@@ -1090,7 +1225,7 @@ function Page() {
                                     <span className="text-sm font-medium">
                                       Parcela {parcela.numero}/{resumo.n}
                                     </span>
-                                    <span className="text-xs text-muted-foreground">
+                                    <span className="text-sm text-muted-foreground">
                                       {relationName(item.corretor)}
                                       {parcela.dataPagamento
                                         ? ` · pago em ${formatDate(parcela.dataPagamento)}`
@@ -1131,7 +1266,7 @@ function Page() {
                                             ? "atrasado"
                                             : "pendente",
                                       ),
-                                      "w-auto",
+                                      "h-7 w-auto text-[13px]",
                                     )}
                                   >
                                     {parcela.status === "paga"
@@ -1628,6 +1763,11 @@ function Page() {
                                       valor: numberValue(pagamento.valor),
                                     });
                                     setPagamentoData(todayIso());
+                                    setDocNotaNumero(
+                                      detail.notaFiscal?.numero ?? "",
+                                    );
+                                    setDocNotaArquivo(null);
+                                    setDocComprovante(null);
                                   }}
                                 >
                                   Pagar
@@ -1679,22 +1819,26 @@ function Page() {
         }
       >
         {pagarAlvo ? (
-          <FormDialogBody>
+          <FormDialogBody className="mx-auto w-full max-w-5xl">
             <FormSection title="Recebimento">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <DetailField
-                  label="Valor da parcela"
-                  value={brl(pagarAlvo.valor)}
-                />
-                <DetailField
-                  label="Vencimento"
-                  value={
-                    pagarAlvo.vencimento
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                  <p className="text-xs text-muted-foreground">
+                    Valor da parcela
+                  </p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums">
+                    {brl(pagarAlvo.valor)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                  <p className="text-xs text-muted-foreground">Vencimento</p>
+                  <p className="mt-1 text-lg font-semibold">
+                    {pagarAlvo.vencimento
                       ? formatDate(pagarAlvo.vencimento)
-                      : "Sem previsão"
-                  }
-                />
-                <div className="space-y-1.5">
+                      : "Sem previsão"}
+                  </p>
+                </div>
+                <div className="space-y-1.5 rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
                   <Label htmlFor="comissao-parcela-pagamento">
                     Data do recebimento
                   </Label>
@@ -1706,6 +1850,21 @@ function Page() {
                   />
                 </div>
               </div>
+            </FormSection>
+            <FormSection title="Documentos">
+              <p className="text-xs text-muted-foreground">
+                Envie a nota fiscal e o comprovante nesta mesma tela. Os dois
+                ficam guardados na comissão.
+              </p>
+              <ComissaoDocumentosFields
+                notaNumero={docNotaNumero}
+                onNotaNumeroChange={setDocNotaNumero}
+                notaArquivo={docNotaArquivo}
+                onNotaArquivoChange={(file) => void preencherNumeroDaNota(file)}
+                comprovante={docComprovante}
+                onComprovanteChange={setDocComprovante}
+                notaVinculada={pagarAlvo.comissao.notaFiscal}
+              />
             </FormSection>
           </FormDialogBody>
         ) : null}
@@ -1744,11 +1903,16 @@ function Page() {
         }
       >
         {pagamentoAlvo ? (
-          <FormDialogBody>
+          <FormDialogBody className="mx-auto w-full max-w-5xl">
             <FormSection title="Pagamento">
               <div className="grid gap-3 sm:grid-cols-2">
-                <DetailField label="Valor" value={brl(pagamentoAlvo.valor)} />
-                <div className="space-y-1.5">
+                <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                  <p className="text-xs text-muted-foreground">Valor</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums">
+                    {brl(pagamentoAlvo.valor)}
+                  </p>
+                </div>
+                <div className="space-y-1.5 rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
                   <Label htmlFor="comissao-obrigacao-pagamento">
                     Data do pagamento
                   </Label>
@@ -1760,6 +1924,21 @@ function Page() {
                   />
                 </div>
               </div>
+            </FormSection>
+            <FormSection title="Documentos">
+              <p className="text-xs text-muted-foreground">
+                Envie a nota fiscal e o comprovante nesta mesma tela. Os dois
+                ficam guardados na comissão.
+              </p>
+              <ComissaoDocumentosFields
+                notaNumero={docNotaNumero}
+                onNotaNumeroChange={setDocNotaNumero}
+                notaArquivo={docNotaArquivo}
+                onNotaArquivoChange={(file) => void preencherNumeroDaNota(file)}
+                comprovante={docComprovante}
+                onComprovanteChange={setDocComprovante}
+                notaVinculada={pagamentoAlvo.comissao.notaFiscal}
+              />
             </FormSection>
           </FormDialogBody>
         ) : null}
