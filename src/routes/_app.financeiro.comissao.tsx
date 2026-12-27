@@ -178,6 +178,9 @@ function parcelaPodePagar(item: Comissao, status?: string) {
   return String(item.status) !== "rascunho" && status !== "paga";
 }
 
+const RECEBER_BTN =
+  "h-8 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 text-emerald-700 shadow-none hover:bg-emerald-500/20 hover:text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20 dark:hover:text-emerald-200";
+
 function Page() {
   const { id: comissaoIdFromUrl } = Route.useSearch();
   const navigate = useNavigate();
@@ -754,7 +757,6 @@ function Page() {
                   <TableHead className="h-9">Corretor</TableHead>
                   <TableHead className="h-9">Equipe</TableHead>
                   <TableHead className="h-9">Empreendimento</TableHead>
-                  <TableHead className="h-9">Cliente</TableHead>
                   <TableHead className="h-9">Venda</TableHead>
                   {mostrarPrevisao ? (
                     <TableHead className="h-9">Prev. receb.</TableHead>
@@ -770,7 +772,7 @@ function Page() {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="py-10 text-center">
+                    <TableCell colSpan={9} className="py-10 text-center">
                       <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />
                       <span className="mt-2 block text-sm text-muted-foreground">
                         Carregando comissões…
@@ -779,7 +781,7 @@ function Page() {
                   </TableRow>
                 ) : rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="py-8 text-center">
+                    <TableCell colSpan={9} className="py-8 text-center">
                       {items.length > 0 ? (
                         <div className="space-y-2">
                           <p className="text-sm text-muted-foreground">
@@ -817,11 +819,15 @@ function Page() {
                     return (
                       <Fragment key={item.id}>
                         <TableRow
-                          className="cursor-pointer"
+                          className={cn(
+                            "cursor-pointer",
+                            parcelada &&
+                              "bg-violet-500/[0.10] hover:bg-violet-500/[0.16] dark:bg-violet-400/[0.12] dark:hover:bg-violet-400/[0.18]",
+                          )}
                           onClick={() => setDetail(item)}
                         >
                           <TableCell className="py-2 font-medium">
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1.5">
                               {parcelada ? (
                                 <Button
                                   type="button"
@@ -845,6 +851,14 @@ function Page() {
                                   )}
                                 </Button>
                               ) : null}
+                              {parcelada ? (
+                                <Badge
+                                  variant="outline"
+                                  className="border-violet-300/70 bg-violet-500/15 text-[10px] font-semibold text-violet-800 dark:border-violet-300/30 dark:bg-violet-400/15 dark:text-violet-200"
+                                >
+                                  {resumo.n} parcelas
+                                </Badge>
+                              ) : null}
                               {relationName(item.corretor)}
                             </div>
                           </TableCell>
@@ -853,19 +867,6 @@ function Page() {
                           </TableCell>
                           <TableCell className="py-2">
                             {relationName(item.empreendimento)}
-                          </TableCell>
-                          <TableCell className="py-2">
-                            <div className="flex flex-col items-start gap-1">
-                              <span>{relationName(item.cliente)}</span>
-                              {parcelada ? (
-                                <Badge
-                                  variant="outline"
-                                  className="border-sky-200 bg-sky-50 text-[10px] font-semibold text-sky-800"
-                                >
-                                  {resumo.pagas}/{resumo.n} parcelas pagas
-                                </Badge>
-                              ) : null}
-                            </div>
                           </TableCell>
                           <TableCell className="py-2 whitespace-nowrap tabular-nums">
                             {formatDate(item.dataVenda)}
@@ -951,7 +952,8 @@ function Page() {
                                 <Button
                                   type="button"
                                   size="sm"
-                                  className="h-8"
+                                  variant="outline"
+                                  className={RECEBER_BTN}
                                   onClick={() => {
                                     const parcela = parcelasDaComissao(
                                       item,
@@ -966,7 +968,7 @@ function Page() {
                                   }}
                                 >
                                   <Banknote className="mr-1 size-3.5" />
-                                  Pagar
+                                  Receber
                                 </Button>
                               ) : null}
                               <DropdownMenu>
@@ -1018,10 +1020,10 @@ function Page() {
                           ? parcelasDaComissao(item).map((parcela) => (
                               <TableRow
                                 key={`${item.id}-parcela-${parcela.numero}`}
-                                className="bg-muted/20 hover:bg-muted/40"
+                                className="bg-violet-500/[0.05] hover:bg-violet-500/[0.10] dark:bg-violet-400/[0.07] dark:hover:bg-violet-400/[0.12]"
                               >
                                 <TableCell
-                                  colSpan={mostrarPrevisao ? 6 : 5}
+                                  colSpan={mostrarPrevisao ? 5 : 4}
                                   className="py-2 pl-12 text-sm text-muted-foreground"
                                 >
                                   Parcela {parcela.numero}/{resumo.n}
@@ -1065,13 +1067,14 @@ function Page() {
                                     <Button
                                       type="button"
                                       size="sm"
-                                      className="h-8"
+                                      variant="outline"
+                                      className={RECEBER_BTN}
                                       onClick={() =>
                                         openPagarParcela(item, parcela)
                                       }
                                     >
                                       <Banknote className="mr-1 size-3.5" />
-                                      Pagar parcela
+                                      Receber parcela
                                     </Button>
                                   ) : null}
                                 </TableCell>
@@ -1399,13 +1402,14 @@ function Page() {
                                 <Button
                                   type="button"
                                   size="sm"
-                                  className="mt-1 h-8"
+                                  variant="outline"
+                                  className={cn("mt-1", RECEBER_BTN)}
                                   onClick={() =>
                                     openPagarParcela(detail, parcela)
                                   }
                                 >
                                   <Banknote className="mr-1 size-3.5" />
-                                  Pagar parcela
+                                  Receber parcela
                                 </Button>
                               ) : null}
                             </span>
@@ -1499,7 +1503,7 @@ function Page() {
         open={Boolean(pagarAlvo)}
         onOpenChange={(open) => !open && setPagarAlvo(null)}
         icon={<Banknote className="size-5" />}
-        title="Pagar parcela"
+        title="Receber parcela"
         description={
           pagarAlvo
             ? `${relationName(pagarAlvo.comissao.cliente)} · Parcela ${pagarAlvo.numero}`
