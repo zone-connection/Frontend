@@ -36,6 +36,23 @@ export function quantidadeParcelasNumero(value: string) {
   return Math.min(MAX_PARCELAS_COMISSAO, Math.max(1, Math.floor(parsed)));
 }
 
+export function addMonthsIsoDate(iso: string, months: number) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + months, d));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
+export function vencimentoPadraoParcela(
+  baseIso: string | null | undefined,
+  index: number,
+) {
+  if (!baseIso) return "";
+  return addMonthsIsoDate(baseIso.slice(0, 10), index);
+}
+
 export function validarParcelasRecebimento(
   quantidade: number,
   percentuais: number[],

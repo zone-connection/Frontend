@@ -141,6 +141,10 @@ export type Comissao = {
     percentualSocios?: number;
     valorCaixa?: number;
     valorSocios?: number;
+    vencimento?: string | null;
+    semPrevisao?: boolean;
+    status?: "pendente" | "atrasado" | "paga";
+    dataPagamento?: string | null;
   }>;
   status: ComissaoStatus;
   observacao?: string;
@@ -195,6 +199,8 @@ export type ComissaoParcelasInput = {
     percentualGerente?: number;
     percentualCaixa?: number;
     percentualSocios?: number;
+    vencimento?: string;
+    semPrevisao?: boolean;
   }>;
 };
 
@@ -557,6 +563,20 @@ export async function deleteComissao(id: string): Promise<void> {
   });
 }
 
+export async function pagarParcelaComissao(
+  id: string,
+  numero: number,
+  input: { dataPagamento: string; formaPagamento?: string },
+): Promise<Comissao> {
+  return apiFetch<Comissao>(
+    `/financeiro/comissoes/${id}/parcelas/${numero}/pagar`,
+    {
+      method: "POST",
+      body: input,
+    },
+  );
+}
+
 export async function fetchVisaoGeral(params?: {
   ano?: number;
   mes?: number;
@@ -831,7 +851,9 @@ export type NotaFiscalPdfLeitura = {
   torreBloco: string | null;
 };
 
-export async function lerNotaFiscalPdf(file: File): Promise<NotaFiscalPdfLeitura> {
+export async function lerNotaFiscalPdf(
+  file: File,
+): Promise<NotaFiscalPdfLeitura> {
   const body = new FormData();
   body.set("file", file);
   return apiFetch<NotaFiscalPdfLeitura>("/financeiro/notas-fiscais/ler-pdf", {
@@ -851,7 +873,8 @@ export async function saveNotaFiscal(
   body.set("construtora", input.construtora ?? "");
   body.set("empreendimento", input.empreendimento ?? "");
   body.set("torreBloco", input.torreBloco ?? "");
-  if (input.vgv != null && !Number.isNaN(input.vgv)) body.set("vgv", String(input.vgv));
+  if (input.vgv != null && !Number.isNaN(input.vgv))
+    body.set("vgv", String(input.vgv));
   if (input.dataEmissao) body.set("dataEmissao", input.dataEmissao);
   if (input.file) body.set("file", input.file);
   return apiFetch<NotaFiscal>(

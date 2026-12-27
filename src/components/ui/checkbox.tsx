@@ -9,12 +9,14 @@ const Checkbox = React.forwardRef<
   <CheckboxPrimitive.Root
     ref={ref}
     className={cn(
-      "peer grid h-4 w-4 shrink-0 place-content-center rounded-[5px] border border-brand-dark/20 bg-white shadow-none transition-colors cursor-pointer dark:border-white/20 dark:bg-transparent",
-      "hover:border-primary/55 hover:bg-primary/5",
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+      "peer grid h-4 w-4 shrink-0 place-content-center rounded-[5px] border border-brand-dark/20 bg-white shadow-none transition-colors cursor-pointer dark:border-white/35 dark:bg-transparent",
+      "hover:border-success/70 hover:bg-success/10",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/40",
       "disabled:cursor-not-allowed disabled:opacity-50",
-      "data-[state=checked]:border-transparent data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:hover:brightness-110",
-      "data-[state=indeterminate]:border-transparent data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground",
+      "data-[state=checked]:border-success data-[state=checked]:bg-success data-[state=checked]:text-success-foreground data-[state=checked]:hover:brightness-110",
+      "data-[state=indeterminate]:border-success data-[state=indeterminate]:bg-success data-[state=indeterminate]:text-success-foreground",
+      "dark:data-[state=checked]:border-success dark:data-[state=checked]:bg-success dark:data-[state=checked]:text-success-foreground",
+      "dark:data-[state=indeterminate]:border-success dark:data-[state=indeterminate]:bg-success dark:data-[state=indeterminate]:text-success-foreground",
       className,
     )}
     {...props}
