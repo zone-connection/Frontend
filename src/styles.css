@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @source "../src";
 @import "tw-animate-css";
+@import "./dark-compat.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -36,10 +37,14 @@
   --color-brand-accent: var(--brand-accent);
   --color-brand-dark: #053647;
   --color-module-title: var(--module-title);
-  --color-surface-muted: #f8fafc;
-  --color-text-muted: #64748b;
+  --color-surface-muted: var(--surface-muted);
+  --color-text-muted: var(--text-muted);
   --background-image-brand-text: linear-gradient(to right, #02b3ee, #014a7a);
-  --background-image-brand-cta: linear-gradient(135deg, #079ed4 0%, #075a82 100%);
+  --background-image-brand-cta: linear-gradient(
+    135deg,
+    #079ed4 0%,
+    #075a82 100%
+  );
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -93,6 +98,8 @@
   --btn-gradient-to: #075a82;
   --table-head-gradient: linear-gradient(90deg, #02b3ee 0%, #027dc2 100%);
   --logo-wash: color-mix(in srgb, #027dc2 12%, transparent);
+  --surface-muted: #f8fafc;
+  --text-muted: #64748b;
   /* Escala sequencial dos KPIs (claro → escuro) */
   --kpi-seq-1: #02b3ee;
   --kpi-seq-2: #019098;
@@ -120,6 +127,9 @@
 
 .dark {
   /* Escuro neutro (cinza/preto) — não azul/teal */
+  --logo-wash: color-mix(in srgb, #079ed4 18%, transparent);
+  --surface-muted: #1c2430;
+  --text-muted: #94a3b8;
   --background: #0b0f14;
   --foreground: #f8fafc;
   --card: #141a22;
@@ -195,11 +205,7 @@ html.tenant-sidebar-compact aside {
 }
 
 .sidebar-nav-scroll::-webkit-scrollbar-thumb:hover {
-  background: color-mix(
-    in srgb,
-    var(--sidebar-primary, #075a82) 82%,
-    white
-  );
+  background: color-mix(in srgb, var(--sidebar-primary, #075a82) 82%, white);
 }
 
 html.tenant-density-compact {
@@ -273,6 +279,10 @@ html.tenant-density-compact .space-y-6 {
     box-shadow: 0 0 0 1000px var(--card) inset;
     transition: background-color 99999s ease-in-out 0s;
   }
+
+  input[type="checkbox"] {
+    accent-color: var(--success);
+  }
 }
 
 /* Login: campos navy + texto branco (site / autofill) */
@@ -336,6 +346,17 @@ html.tenant-density-compact .space-y-6 {
 
   .dark .table-person-name {
     color: #f8fafc;
+  }
+
+  .dark .badge-novo-glow {
+    color: #e0f2fe;
+    background-image: linear-gradient(
+      120deg,
+      #123044 0%,
+      #0e4a63 35%,
+      #0b3b52 55%,
+      #123044 100%
+    );
   }
 
   .badge-novo-glow {
@@ -484,37 +505,69 @@ html.tenant-density-compact .space-y-6 {
 }
 
 .operacao-section-in > *:nth-child(1),
-.operacao-section-out > *:nth-child(1) { animation-delay: 20ms; }
+.operacao-section-out > *:nth-child(1) {
+  animation-delay: 20ms;
+}
 .operacao-section-in > *:nth-child(2),
-.operacao-section-out > *:nth-child(2) { animation-delay: 55ms; }
+.operacao-section-out > *:nth-child(2) {
+  animation-delay: 55ms;
+}
 .operacao-section-in > *:nth-child(3),
-.operacao-section-out > *:nth-child(3) { animation-delay: 90ms; }
+.operacao-section-out > *:nth-child(3) {
+  animation-delay: 90ms;
+}
 .operacao-section-in > *:nth-child(4),
-.operacao-section-out > *:nth-child(4) { animation-delay: 125ms; }
+.operacao-section-out > *:nth-child(4) {
+  animation-delay: 125ms;
+}
 .operacao-section-in > *:nth-child(5),
-.operacao-section-out > *:nth-child(5) { animation-delay: 160ms; }
+.operacao-section-out > *:nth-child(5) {
+  animation-delay: 160ms;
+}
 .operacao-section-in > *:nth-child(6),
-.operacao-section-out > *:nth-child(6) { animation-delay: 195ms; }
+.operacao-section-out > *:nth-child(6) {
+  animation-delay: 195ms;
+}
 .operacao-section-in > *:nth-child(7),
-.operacao-section-out > *:nth-child(7) { animation-delay: 230ms; }
+.operacao-section-out > *:nth-child(7) {
+  animation-delay: 230ms;
+}
 .operacao-section-in > *:nth-child(8),
-.operacao-section-out > *:nth-child(8) { animation-delay: 265ms; }
+.operacao-section-out > *:nth-child(8) {
+  animation-delay: 265ms;
+}
 .operacao-section-in > *:nth-child(9),
-.operacao-section-out > *:nth-child(9) { animation-delay: 300ms; }
+.operacao-section-out > *:nth-child(9) {
+  animation-delay: 300ms;
+}
 .operacao-section-in > *:nth-child(10),
-.operacao-section-out > *:nth-child(10) { animation-delay: 335ms; }
+.operacao-section-out > *:nth-child(10) {
+  animation-delay: 335ms;
+}
 .operacao-section-in > *:nth-child(11),
-.operacao-section-out > *:nth-child(11) { animation-delay: 370ms; }
+.operacao-section-out > *:nth-child(11) {
+  animation-delay: 370ms;
+}
 .operacao-section-in > *:nth-child(12),
-.operacao-section-out > *:nth-child(12) { animation-delay: 405ms; }
+.operacao-section-out > *:nth-child(12) {
+  animation-delay: 405ms;
+}
 .operacao-section-in > *:nth-child(13),
-.operacao-section-out > *:nth-child(13) { animation-delay: 440ms; }
+.operacao-section-out > *:nth-child(13) {
+  animation-delay: 440ms;
+}
 .operacao-section-in > *:nth-child(14),
-.operacao-section-out > *:nth-child(14) { animation-delay: 475ms; }
+.operacao-section-out > *:nth-child(14) {
+  animation-delay: 475ms;
+}
 .operacao-section-in > *:nth-child(15),
-.operacao-section-out > *:nth-child(15) { animation-delay: 510ms; }
+.operacao-section-out > *:nth-child(15) {
+  animation-delay: 510ms;
+}
 .operacao-section-in > *:nth-child(16),
-.operacao-section-out > *:nth-child(16) { animation-delay: 545ms; }
+.operacao-section-out > *:nth-child(16) {
+  animation-delay: 545ms;
+}
 
 .module-page-in > *:first-child {
   animation: module-block-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -524,12 +577,24 @@ html.tenant-density-compact .space-y-6 {
   animation: module-block-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.module-page-in > *:nth-child(n + 2) > *:nth-child(1) { animation-delay: 20ms; }
-.module-page-in > *:nth-child(n + 2) > *:nth-child(2) { animation-delay: 40ms; }
-.module-page-in > *:nth-child(n + 2) > *:nth-child(3) { animation-delay: 60ms; }
-.module-page-in > *:nth-child(n + 2) > *:nth-child(4) { animation-delay: 80ms; }
-.module-page-in > *:nth-child(n + 2) > *:nth-child(5) { animation-delay: 100ms; }
-.module-page-in > *:nth-child(n + 2) > *:nth-child(6) { animation-delay: 120ms; }
+.module-page-in > *:nth-child(n + 2) > *:nth-child(1) {
+  animation-delay: 20ms;
+}
+.module-page-in > *:nth-child(n + 2) > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.module-page-in > *:nth-child(n + 2) > *:nth-child(3) {
+  animation-delay: 60ms;
+}
+.module-page-in > *:nth-child(n + 2) > *:nth-child(4) {
+  animation-delay: 80ms;
+}
+.module-page-in > *:nth-child(n + 2) > *:nth-child(5) {
+  animation-delay: 100ms;
+}
+.module-page-in > *:nth-child(n + 2) > *:nth-child(6) {
+  animation-delay: 120ms;
+}
 
 @keyframes check-draw {
   from {
@@ -547,7 +612,10 @@ html.tenant-density-compact .space-y-6 {
   stroke-dashoffset: 18;
 }
 
-[data-state="checked"] .check-draw {
+[data-state="checked"] .check-draw,
+[data-state="indeterminate"] .check-draw {
+  stroke-dashoffset: 0;
+  opacity: 1;
   animation: check-draw 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
@@ -604,19 +672,49 @@ html.tenant-density-compact .space-y-6 {
   animation: motion-item-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.motion-rows > tr:nth-child(1) { animation-delay: 20ms; }
-.motion-rows > tr:nth-child(2) { animation-delay: 45ms; }
-.motion-rows > tr:nth-child(3) { animation-delay: 70ms; }
-.motion-rows > tr:nth-child(4) { animation-delay: 95ms; }
-.motion-rows > tr:nth-child(5) { animation-delay: 120ms; }
-.motion-rows > tr:nth-child(6) { animation-delay: 145ms; }
-.motion-rows > tr:nth-child(7) { animation-delay: 170ms; }
-.motion-rows > tr:nth-child(8) { animation-delay: 195ms; }
+.motion-rows > tr:nth-child(1) {
+  animation-delay: 20ms;
+}
+.motion-rows > tr:nth-child(2) {
+  animation-delay: 45ms;
+}
+.motion-rows > tr:nth-child(3) {
+  animation-delay: 70ms;
+}
+.motion-rows > tr:nth-child(4) {
+  animation-delay: 95ms;
+}
+.motion-rows > tr:nth-child(5) {
+  animation-delay: 120ms;
+}
+.motion-rows > tr:nth-child(6) {
+  animation-delay: 145ms;
+}
+.motion-rows > tr:nth-child(7) {
+  animation-delay: 170ms;
+}
+.motion-rows > tr:nth-child(8) {
+  animation-delay: 195ms;
+}
 
 body.funil-card-dragging,
-body.funil-card-dragging * {
+body.funil-card-dragging *,
+body.funil-board-panning,
+body.funil-board-panning *,
+body.table-drag-scrolling,
+body.table-drag-scrolling * {
   cursor: grabbing !important;
   user-select: none !important;
+}
+
+.table-can-drag {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.table-drag-scrolling {
+  cursor: grabbing;
+  scroll-behavior: auto;
 }
 
 body.funil-card-dragging .motion-item,
@@ -632,5 +730,11 @@ body.funil-card-dragging .module-page-in > * {
   .bell-has-unread,
   .before\:animate-\[skeleton-shimmer_1\.4s_ease-in-out_infinite\] {
     animation: none;
+  }
+
+  [data-state="checked"] .check-draw,
+  [data-state="indeterminate"] .check-draw {
+    stroke-dashoffset: 0;
+    opacity: 1;
   }
 }

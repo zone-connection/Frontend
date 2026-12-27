@@ -33,6 +33,8 @@ export interface ApiLead {
   renda: number | null;
   tipoRenda: string | null;
   estadoCivil: string | null;
+  temConjuge?: boolean;
+  conjuge?: Lead["conjuge"];
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;
@@ -134,6 +136,8 @@ export type CreateLeadInput = {
   renda?: number | null;
   tipoRenda?: string | null;
   estadoCivil?: string | null;
+  temConjuge?: boolean;
+  conjuge?: Lead["conjuge"];
   cpf?: string | null;
   rg?: string | null;
   endereco?: string | null;
@@ -154,6 +158,24 @@ export type CreateLeadInput = {
 };
 
 export type UpdateLeadInput = Partial<CreateLeadInput>;
+
+function mapLeadConjuge(value: Lead["conjuge"]): Lead["conjuge"] {
+  if (!value || typeof value !== "object") return null;
+  const renda =
+    typeof value.renda === "number" && Number.isFinite(value.renda)
+      ? value.renda
+      : null;
+  return {
+    nome: value.nome ?? null,
+    telefone: value.telefone ?? null,
+    email: value.email ?? null,
+    cpf: value.cpf ?? null,
+    rg: value.rg ?? null,
+    estadoCivil: value.estadoCivil ?? null,
+    tipoRenda: value.tipoRenda ?? null,
+    renda,
+  };
+}
 
 function formatUpdatedAt(iso: string): string {
   const d = new Date(iso);
@@ -195,6 +217,8 @@ export function mapApiLead(api: ApiLead): Lead {
     renda: api.renda ?? null,
     tipoRenda: api.tipoRenda ?? null,
     estadoCivil: api.estadoCivil ?? null,
+    temConjuge: api.temConjuge === true,
+    conjuge: mapLeadConjuge(api.conjuge),
     cpf: api.cpf ?? null,
     rg: api.rg ?? null,
     endereco: api.endereco ?? null,

@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
-import { NovoBadge } from "@/components/novo-badge";
 import { Button } from "@/components/ui/button";
 import { formatNovidadeDate, NOVIDADES } from "@/lib/novidades";
 
@@ -62,13 +61,6 @@ function NovidadesPage() {
 
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   {item.where}
-                  {item.navPaths.length > 0 ? (
-                    <>
-                      {" "}
-                      O selo <NovoBadge className="align-middle" /> marca o
-                      menu.
-                    </>
-                  ) : null}
                 </p>
 
                 <Button asChild>

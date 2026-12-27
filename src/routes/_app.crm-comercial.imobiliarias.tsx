@@ -1,10 +1,15 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Building2, Flame, PhoneOff, UserRoundX, UserX, CalendarClock, Plus, Search } from "lucide-react";
+import { Building2, Flame, PhoneOff, UserRoundX, UserX, CalendarClock, Eye, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
 import { CrmKpi } from "@/components/crm-comercial-kpi";
 import { FILTRO_CAMPO, FiltrosPainel } from "@/components/filtros-painel";
+import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
+import { SkeletonTableRows } from "@/components/skeletons";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,6 +27,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Table,
   TableBody,
   TableCell,
@@ -30,15 +42,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TablePager } from "@/components/table-pager";
+import { funnelStageHeaderClass, funnelStageHeaderStyle, STATUS_CHIP_CLASS } from "@/lib/catalog-colors";
 import { FILTER_CONTROL, FILTER_NATIVE, FILTER_SEARCH_ICON, TABLE_LUX, TABLE_SHELL } from "@/lib/filter-bar";
+import { UFS_BRASIL } from "@/lib/ufs";
+import { prioridadeBadgeClass } from "@/lib/crm-types";
 import { ApiError } from "@/lib/api";
 import {
   createEmpresa,
+  deleteEmpresa,
   fetchCatalogos,
+  fetchEmpresa,
   fetchEmpresas,
   fetchEmpresasResumo,
   fetchResponsaveis,
+  moveOportunidade,
   POTENCIAL_LABEL,
+  updateEmpresa,
   type Catalogos,
   type CompanyListItem,
   type EmpresasResumo,
@@ -49,15 +68,23 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/crm-comercial/imobiliarias")({
-  component: Page,
+  component: ImobiliariasRoute,
 });
+
+function ImobiliariasRoute() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (pathname !== "/crm-comercial/imobiliarias" && pathname !== "/crm-comercial/imobiliarias/") {
+    return <Outlet />;
+  }
+  return <Page />;
+}
 
 const emptyForm = {
   nome: "",
   cnpj: "",
   cidade: "",
   estado: "",
-  site: "",
+  whatsapp: "",
   instagram: "",
   qtdCorretores: "",
   sistemaAtual: "",
@@ -69,6 +96,7 @@ const emptyForm = {
 };
 
 function Page() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<CompanyListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -77,7 +105,12 @@ function Page() {
   const [interesse, setInteresse] = useState("all");
   const [sourceId, setSourceId] = useState("all");
   const [stageId, setStageId] = useState("all");
-  const [recorte, setRecorte] = useState<"all" | "semDecisor" | "semProxima" | "naoContatadas" | "semRetorno">("all");
+  const [recorte, setRecorte] = useState<"all" | "semDecisor" | "semProxima" | "naoContatadas" | "semRetorno" | "perdidas">("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [perda, setPerda] = useState<CompanyListItem | null>(null);
+  const [lossReasonId, setLossReasonId] = useState("");
+  const [lossNote, setLossNote] = useState("");
+  const [excluir, setExcluir] = useState<CompanyListItem | null>(null);
   const [sort, setSort] = useState("potencial");
   const [resumo, setResumo] = useState<EmpresasResumo | null>(null);
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
@@ -105,6 +138,7 @@ function Page() {
         semDecisor: recorte === "semDecisor" ? "true" : undefined,
         semProxima: recorte === "semProxima" ? "true" : undefined,
         semRetorno: recorte === "semRetorno" ? "true" : undefined,
+        perdidas: recorte === "perdidas" ? "true" : undefined,
         sort,
         page: nextPage,
         pageSize,
@@ -130,23 +164,105 @@ function Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, potencial, interesse, sourceId, stageId, recorte, sort, q, catalogos]);
 
+  function payload() {
+    return {
+      ...form,
+      qtdCorretores: form.qtdCorretores ? Number(form.qtdCorretores) : null,
+      sourceId: form.sourceId || null,
+      responsavelId: form.responsavelId || null,
+    };
+  }
+
   async function onCreate(event: FormEvent) {
     event.preventDefault();
     try {
-      await createEmpresa({
-        ...form,
-        qtdCorretores: form.qtdCorretores ? Number(form.qtdCorretores) : null,
-        sourceId: form.sourceId || null,
-        responsavelId: form.responsavelId || null,
-      });
-      toast.success("Imobiliária cadastrada.");
+      if (editingId) {
+        await updateEmpresa(editingId, payload());
+        toast.success("Imobiliária atualizada.");
+      } else {
+        await createEmpresa(payload());
+        toast.success("Imobiliária cadastrada.");
+      }
       setOpen(false);
+      setEditingId(null);
       setForm(emptyForm);
       setPage(1);
       void fetchEmpresasResumo().then(setResumo).catch(() => undefined);
-      await load(1);
+      await load(editingId ? page : 1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Não foi possível cadastrar.");
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível salvar.");
+    }
+  }
+
+  async function abrirEdicao(item: CompanyListItem) {
+    try {
+      const detail = await fetchEmpresa(item.id);
+      setEditingId(detail.id);
+      setForm({
+        nome: detail.nome,
+        cnpj: detail.cnpj ?? "",
+        cidade: detail.cidade,
+        estado: detail.estado,
+        whatsapp: detail.contatos.find((item) => item.principal)?.whatsapp || detail.contatos[0]?.whatsapp || "",
+        instagram: detail.instagram,
+        qtdCorretores: detail.qtdCorretores?.toString() ?? "",
+        sistemaAtual: detail.sistemaAtual,
+        sourceId: detail.source?.id ?? "",
+        responsavelId: detail.oportunidade?.responsavel?.id ?? "",
+        potencial: detail.potencial,
+        interesse: detail.interesse,
+        observacoes: detail.observacoes,
+      });
+      setOpen(true);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível abrir a edição.");
+    }
+  }
+
+  async function confirmarPerda() {
+    if (!perda?.oportunidade) return;
+    const motivo = catalogos?.lossReasons.find((item) => item.id === lossReasonId);
+    if (!lossReasonId) {
+      toast.error("Selecione o motivo da perda.");
+      return;
+    }
+    if (motivo?.nome === "Outro motivo" && !lossNote.trim()) {
+      toast.error("Descreva o motivo da perda.");
+      return;
+    }
+    const lost = catalogos?.stages.find((item) => item.kind === "perdido");
+    if (!lost) {
+      toast.error("A etapa de perda não está cadastrada.");
+      return;
+    }
+    try {
+      await moveOportunidade(perda.oportunidade.id, {
+        stageId: lost.id,
+        lossReasonId,
+        lossNote: lossNote.trim(),
+        semProximaAcao: perda.oportunidade.semProximaAcao,
+      });
+      toast.success(`${perda.nome} saiu da lista e do funil.`);
+      setPerda(null);
+      setLossReasonId("");
+      setLossNote("");
+      void fetchEmpresasResumo().then(setResumo).catch(() => undefined);
+      await load(page);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível registrar a perda.");
+    }
+  }
+
+  async function confirmarExclusao() {
+    if (!excluir) return;
+    try {
+      await deleteEmpresa(excluir.id);
+      toast.success("Imobiliária excluída.");
+      setExcluir(null);
+      void fetchEmpresasResumo().then(setResumo).catch(() => undefined);
+      await load(page);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Não foi possível excluir.");
     }
   }
 
@@ -158,19 +274,28 @@ function Page() {
         title="Imobiliárias"
         description="Cadastro das imobiliárias prospectadas pela Zone Connection."
         actions={
-          <Button type="button" className="rounded-full shadow-md shadow-primary/20" onClick={() => setOpen(true)}>
+          <Button
+            type="button"
+            className="rounded-full shadow-md shadow-primary/20"
+            onClick={() => {
+              setEditingId(null);
+              setForm(emptyForm);
+              setOpen(true);
+            }}
+          >
             <Plus className="mr-1 h-4 w-4" />
             Nova imobiliária
           </Button>
         }
       />
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-6">
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-7">
         <CrmKpi label="Cadastradas" value={resumo?.total ?? 0} icon={Building2} tone="blue" active={recorte === "all" && potencial === "all"} onClick={() => { setRecorte("all"); setPotencial("all"); setPage(1); }} />
         <CrmKpi label="Potencial alto" value={resumo?.potencialAlto ?? 0} icon={Flame} tone="rose" active={potencial === "alto"} onClick={() => { setRecorte("all"); setPotencial(potencial === "alto" ? "all" : "alto"); setPage(1); }} />
         <CrmKpi label="Não contatadas" value={resumo?.naoContatadas ?? 0} icon={PhoneOff} tone="blue-3" active={recorte === "naoContatadas"} onClick={() => { setPotencial("all"); setRecorte(recorte === "naoContatadas" ? "all" : "naoContatadas"); setPage(1); }} />
         <CrmKpi label="Sem decisor" value={resumo?.semDecisor ?? 0} icon={UserRoundX} tone="violet" active={recorte === "semDecisor"} onClick={() => { setPotencial("all"); setRecorte(recorte === "semDecisor" ? "all" : "semDecisor"); setPage(1); }} />
         <CrmKpi label="Sem próxima ação" value={resumo?.semProxima ?? 0} icon={CalendarClock} tone="orange" active={recorte === "semProxima"} onClick={() => { setPotencial("all"); setRecorte(recorte === "semProxima" ? "all" : "semProxima"); setPage(1); }} />
         <CrmKpi label="Sem retorno" value={resumo?.semRetorno ?? 0} icon={UserX} tone="red" active={recorte === "semRetorno"} onClick={() => { setPotencial("all"); setRecorte(recorte === "semRetorno" ? "all" : "semRetorno"); setPage(1); }} />
+        <CrmKpi label="Perdidas" value={resumo?.perdidas ?? 0} icon={Trash2} tone="rose" active={recorte === "perdidas"} onClick={() => { setPotencial("all"); setRecorte(recorte === "perdidas" ? "all" : "perdidas"); setPage(1); }} />
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-55 flex-1">
@@ -215,71 +340,216 @@ function Page() {
         </FiltrosPainel>
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className={TABLE_SHELL}>
-        <Table className={TABLE_LUX}>
+      <Card className={cn("min-w-0", TABLE_SHELL)}>
+        <Table
+          containerClassName="overflow-x-auto overflow-y-hidden overscroll-x-contain"
+          className={cn("w-full min-w-208 table-fixed", TABLE_LUX)}
+        >
           <TableHeader>
             <TableRow>
-              <TableHead>Imobiliária</TableHead>
-              <TableHead>Cidade</TableHead>
-              <TableHead>Sistema</TableHead>
-              <TableHead>Potencial</TableHead>
-              <TableHead>Etapa</TableHead>
-              <TableHead>Decisor</TableHead>
+              <TableHead className="w-[28%]">Imobiliária</TableHead>
+              <TableHead className="w-[14%]">Cidade</TableHead>
+              <TableHead className="w-[14%]">Sistema</TableHead>
+              <TableHead className="w-24">Potencial</TableHead>
+              <TableHead className="w-40">Etapa</TableHead>
+              <TableHead className="w-36">Decisor</TableHead>
               <TableHead>Próxima ação</TableHead>
+              <TableHead className="w-12"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={7}>Carregando…</TableCell>
-              </TableRow>
+            {loading && items.length === 0 ? (
+              <SkeletonTableRows rows={8} cols={8} />
             ) : items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7}>Nenhuma imobiliária cadastrada.</TableCell>
+                <TableCell colSpan={8} className="h-24 text-center text-sm text-muted-foreground">
+                  Nenhuma imobiliária encontrada com esses filtros.
+                </TableCell>
               </TableRow>
             ) : (
-              items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell>
-                    <Link
-                      to="/crm-comercial/imobiliarias/$id"
-                      params={{ id: item.id }}
-                      className="font-medium text-[#079ED4] hover:underline"
-                    >
-                      {item.nome}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    {[item.cidade, item.estado].filter(Boolean).join("/") || "—"}
-                  </TableCell>
-                  <TableCell>{item.sistemaAtual || "—"}</TableCell>
-                  <TableCell>{POTENCIAL_LABEL[item.potencial]}</TableCell>
-                  <TableCell>{item.oportunidade?.stage.nome ?? "—"}</TableCell>
-                  <TableCell>{item.temDecisor ? "Identificado" : "Não identificado"}</TableCell>
-                  <TableCell>
-                    {item.proximaAtividade
-                      ? item.proximaAtividade.titulo
-                      : item.oportunidade?.semProximaAcao || "—"}
-                  </TableCell>
-                </TableRow>
-              ))
+              items.map((item) => {
+                const cidade = [item.cidade, item.estado].filter(Boolean).join("/");
+                const proxima = item.proximaAtividade?.titulo || item.oportunidade?.semProximaAcao || "";
+                const stage = item.oportunidade?.stage;
+                return (
+                  <TableRow
+                    key={item.id}
+                    className="group cursor-pointer hover:bg-muted/40"
+                    onClick={() =>
+                      void navigate({
+                        to: "/crm-comercial/imobiliarias/$id",
+                        params: { id: item.id },
+                      })
+                    }
+                  >
+                    <TableCell>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Avatar className="h-8 w-8">
+                          <AvatarFallback
+                            className={cn("text-[10px] text-white", lostLeadAvatarClass(item.nome))}
+                          >
+                            {item.nome
+                              .split(" ")
+                              .map((part) => part[0])
+                              .slice(0, 2)
+                              .join("")}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <div className="table-person-name truncate text-sm leading-snug">{item.nome}</div>
+                          <div className="truncate text-[10px] text-muted-foreground">
+                            {item.cnpj || item.source?.nome || "Sem CNPJ"}
+                          </div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="truncate text-sm">
+                      {cidade || <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell className="truncate" title={item.sistemaAtual || undefined}>
+                      {item.sistemaAtual ? (
+                        <span
+                          className={cn(
+                            "inline-flex max-w-36 items-center rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                            sistemaChipClass(item.sistemaAtual),
+                          )}
+                        >
+                          <span className="truncate">{item.sistemaAtual}</span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        className={cn(
+                          prioridadeBadgeClass(potencialPrioridade(item.potencial)),
+                          "h-6! w-auto! max-w-36 justify-center rounded-full px-2.5",
+                        )}
+                      >
+                        {POTENCIAL_LABEL[item.potencial]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {stage ? (
+                        <Badge
+                          className={cn(
+                            funnelStageHeaderClass(stage.cor),
+                            "h-6! w-auto! max-w-36 justify-center rounded-full border-transparent px-2.5 text-white shadow-none hover:brightness-110",
+                          )}
+                          style={funnelStageHeaderStyle(stage.cor)}
+                          title={stage.nome}
+                        >
+                          {stage.nome}
+                        </Badge>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          STATUS_CHIP_CLASS,
+                          "h-6! w-auto! max-w-40 justify-center rounded-full px-2.5",
+                          item.temDecisor
+                            ? "border-transparent bg-emerald-100 text-emerald-800 hover:bg-emerald-100"
+                            : "border-transparent bg-slate-100 text-slate-600 hover:bg-slate-100",
+                        )}
+                      >
+                        {item.temDecisor ? "Identificado" : "Não identificado"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="truncate text-sm" title={proxima || undefined}>
+                      {proxima || <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell onClick={(event) => event.stopPropagation()}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Ações">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem
+                            onClick={() =>
+                              void navigate({
+                                to: "/crm-comercial/imobiliarias/$id",
+                                params: { id: item.id },
+                              })
+                            }
+                          >
+                            <Eye className="mr-2 h-4 w-4" />
+                            Ver ficha
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => void abrirEdicao(item)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Editar
+                          </DropdownMenuItem>
+                          {item.oportunidade?.stage.kind !== "perdido" ? (
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => {
+                                setPerda(item);
+                                setLossReasonId("");
+                                setLossNote("");
+                              }}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Dar perda
+                            </DropdownMenuItem>
+                          ) : null}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-destructive focus:text-destructive"
+                            onClick={() => setExcluir(item)}
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Excluir
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
         <TablePager page={page} totalPages={totalPages} total={total} onPageChange={setPage} />
-      </div>
+      </Card>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setEditingId(null);
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Nova imobiliária</DialogTitle>
+            <DialogTitle>{editingId ? "Editar imobiliária" : "Nova imobiliária"}</DialogTitle>
           </DialogHeader>
           <form className="grid gap-3 sm:grid-cols-2" onSubmit={onCreate}>
             <Field label="Nome" value={form.nome} onChange={(nome) => setForm({ ...form, nome })} required />
             <Field label="CNPJ" value={form.cnpj} onChange={(cnpj) => setForm({ ...form, cnpj })} />
             <Field label="Cidade" value={form.cidade} onChange={(cidade) => setForm({ ...form, cidade })} />
-            <Field label="Estado" value={form.estado} onChange={(estado) => setForm({ ...form, estado })} />
-            <Field label="Site" value={form.site} onChange={(site) => setForm({ ...form, site })} />
+            <div>
+              <Label>Estado</Label>
+              <select
+                className={FILTER_NATIVE}
+                value={form.estado}
+                onChange={(e) => setForm({ ...form, estado: e.target.value })}
+              >
+                <option value="">Selecione</option>
+                {UFS_BRASIL.map((uf) => (
+                  <option key={uf} value={uf}>
+                    {uf}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Field label="WhatsApp" value={form.whatsapp} onChange={(whatsapp) => setForm({ ...form, whatsapp })} />
             <Field label="Instagram" value={form.instagram} onChange={(instagram) => setForm({ ...form, instagram })} />
             <Field
               label="Corretores"
@@ -358,8 +628,79 @@ function Page() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={Boolean(perda)} onOpenChange={(next) => { if (!next) setPerda(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Por que está registrando a perda desta imobiliária?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {perda ? `${perda.nome} sairá da lista e do funil. O motivo fica registrado na ficha.` : null}
+          </p>
+          <div className="space-y-2">
+            <Label>Motivo</Label>
+            <select className={FILTER_NATIVE} value={lossReasonId} onChange={(e) => setLossReasonId(e.target.value)}>
+              <option value="">Selecione</option>
+              {catalogos?.lossReasons.filter((item) => item.ativo).map((item) => (
+                <option key={item.id} value={item.id}>{item.nome}</option>
+              ))}
+            </select>
+            {catalogos?.lossReasons.find((item) => item.id === lossReasonId)?.nome === "Outro motivo" ? (
+              <Textarea
+                placeholder="Descreva o motivo"
+                value={lossNote}
+                onChange={(e) => setLossNote(e.target.value)}
+              />
+            ) : null}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setPerda(null)}>Cancelar</Button>
+            <Button type="button" variant="destructive" onClick={() => void confirmarPerda()}>Confirmar perda</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(excluir)} onOpenChange={(next) => { if (!next) setExcluir(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Excluir imobiliária?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {excluir
+              ? `${excluir.nome} será apagada da lista, do funil e do histórico comercial. Esta ação não pode ser desfeita.`
+              : null}
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setExcluir(null)}>Cancelar</Button>
+            <Button type="button" variant="destructive" onClick={() => void confirmarExclusao()}>Excluir</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+const SISTEMA_CHIP = [
+  "bg-[#F04464] text-white",
+  "bg-[#12B76A] text-white",
+  "bg-[#F79009] text-white",
+  "bg-[#2E90FA] text-white",
+  "bg-[#875BF7] text-white",
+  "bg-[#EE46BC] text-white",
+  "bg-[#0E9384] text-white",
+  "bg-[#EF6820] text-white",
+];
+
+function sistemaChipClass(sistema: string) {
+  let n = 0;
+  for (const ch of sistema) n = (n + ch.charCodeAt(0)) % SISTEMA_CHIP.length;
+  return SISTEMA_CHIP[n];
+}
+
+function potencialPrioridade(potencial: Potencial) {
+  if (potencial === "alto") return "Alta" as const;
+  if (potencial === "medio") return "Média" as const;
+  return "Baixa" as const;
 }
 
 function FiltroSelect({

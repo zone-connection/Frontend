@@ -202,13 +202,13 @@ function FilaDistribuicaoPainel({
   const [busy, setBusy] = useState(true);
 
   const load = useCallback(async () => {
-    const [next, livres, opcoes] = await Promise.all([
-      fetchFilaPainel(),
+    const next = await fetchFilaPainel();
+    setPainel(next);
+    setMinutos(String(next.redistribuirMinutos ?? 0));
+    const [livres, opcoes] = await Promise.all([
       fetchFilaElegiveis(),
       fetchFilaCampanhas(),
     ]);
-    setPainel(next);
-    setMinutos(String(next.redistribuirMinutos ?? 0));
     setElegiveis(livres);
     setCampanhas(opcoes);
   }, []);
@@ -909,7 +909,7 @@ export function LeadsDistribuirDialog({
                   />
                 </label>
                 {filtroEquipesCampanha ? (
-                  <div className="mb-3 overflow-hidden rounded-2xl border">
+                  <div className="mb-3 overflow-x-auto overflow-y-hidden rounded-2xl border">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-[var(--logo-wash)] text-muted-foreground">
                         <tr>
@@ -1071,7 +1071,7 @@ export function LeadsDistribuirDialog({
                   />
                 </label>
                 {filtroCorretoresCampanha ? (
-                  <div className="mb-3 overflow-hidden rounded-2xl border">
+                  <div className="mb-3 overflow-x-auto overflow-y-hidden rounded-2xl border">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-[var(--logo-wash)] text-muted-foreground">
                         <tr>

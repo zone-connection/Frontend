@@ -1,11 +1,24 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { Banknote, Building2, CalendarDays, CheckCircle2, Clock3, Eye, FileText, LayoutList, Loader2, Pencil, Percent, Plus, Trash2 } from "lucide-react";
+  Banknote,
+  Building2,
+  CalendarDays,
+  CalendarX,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock3,
+  Eye,
+  FileText,
+  LayoutList,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Percent,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import { HideFinanceValuesButton } from "@/components/hide-finance-values-button";
@@ -17,6 +30,7 @@ import { PagePanel } from "@/components/page-panel";
 import { FinanceKpiCard } from "@/components/finance-kpi-card";
 import { FinanceiroFiltrosBar } from "@/components/financeiro-filtros";
 import { FILTRO_CAMPO } from "@/components/filtros-painel";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   DetailField,
@@ -25,7 +39,11 @@ import {
   FormDialogShell,
   FormSection,
 } from "@/components/form-dialog";
-import { ComissaoLancamentoDialog, numberValue, relationName } from "@/components/comissao-lancamento-dialog";
+import {
+  ComissaoLancamentoDialog,
+  numberValue,
+  relationName,
+} from "@/components/comissao-lancamento-dialog";
 import {
   ComprovantesLista,
   GuardarComprovanteDialog,
@@ -47,6 +65,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -76,6 +100,8 @@ import { canFinanceiroAction, isCorretorLike } from "@/lib/permissions";
 import {
   deleteComissao,
   fetchComissoes,
+  pagarObrigacaoComissao,
+  pagarParcelaComissao,
   updateComissao,
   type Comissao,
   type ComissaoStatus,
@@ -112,14 +138,59 @@ const RECEBIMENTO_OPTIONS: { value: RecebimentoFiltro; label: string }[] = [
   { value: "recebidas", label: "Recebidas" },
 ];
 
-function matchesRecebimento(
-  status: ComissaoStatus,
-  filtro: RecebimentoFiltro,
-) {
+function matchesRecebimento(status: ComissaoStatus, filtro: RecebimentoFiltro) {
   if (filtro === "recebidas") return status === "paga";
   if (filtro === "nao_recebidas") return status !== "paga";
   return true;
 }
+
+function todayIso() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function parcelasDaComissao(item: Comissao) {
+  return item.parcelas ?? [];
+}
+
+function comissaoParcelada(item: Comissao) {
+  return (item.quantidadeParcelas ?? parcelasDaComissao(item).length) > 1;
+}
+
+function resumoParcelas(item: Comissao) {
+  const parcelas = parcelasDaComissao(item);
+  const pagas = parcelas.filter((parcela) => parcela.status === "paga").length;
+  const proxima =
+    parcelas.find((parcela) => parcela.status !== "paga") ?? parcelas[0];
+  return {
+    n: parcelas.length,
+    pagas,
+    vencimento:
+      proxima?.semPrevisao || !proxima?.vencimento
+        ? null
+        : (proxima.vencimento ?? item.dataPrevistaRecebimento ?? null),
+  };
+}
+
+function parcelaPodePagar(item: Comissao, status?: string) {
+  return String(item.status) !== "rascunho" && status !== "paga";
+}
+
+const PAGAMENTO_LABEL: Record<string, string> = {
+  corretor: "Corretor",
+  gerente: "Gerente",
+  iss: "ISS",
+  tributos: "Tributos",
+  premiacao_corretor: "Premiação corretor",
+  premiacao_imposto: "Premiação imposto",
+  premiacao_gerente: "Premiação gerente",
+};
+
+const RECEBER_BTN =
+  "h-8 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 text-emerald-700 shadow-none hover:bg-emerald-500/20 hover:text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20 dark:hover:text-emerald-200";
 
 function Page() {
   const { id: comissaoIdFromUrl } = Route.useSearch();
@@ -153,7 +224,9 @@ function Page() {
           : item.comissaoBruta,
     [role],
   );
-  const commissionValueLabel = isFinanceTeam ? "Total bruto" : "Total a receber";
+  const commissionValueLabel = isFinanceTeam
+    ? "Total bruto"
+    : "Total a receber";
   const commissionColumnLabel = isFinanceTeam ? "Bruta" : "Sua comissão";
   const [items, setItems] = useState<Comissao[]>([]);
   const [loading, setLoading] = useState(true);
@@ -174,6 +247,23 @@ function Page() {
     entityId: string;
     descricao: string;
   } | null>(null);
+  const [expandedComissoes, setExpandedComissoes] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [pagarAlvo, setPagarAlvo] = useState<{
+    comissao: Comissao;
+    numero: number;
+    valor: number;
+    vencimento?: string | null;
+  } | null>(null);
+  const [pagarData, setPagarData] = useState(todayIso());
+  const [pagando, setPagando] = useState(false);
+  const [pagamentoAlvo, setPagamentoAlvo] = useState<{
+    comissao: Comissao;
+    papel: string;
+    valor: number;
+  } | null>(null);
+  const [pagamentoData, setPagamentoData] = useState(todayIso());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -245,7 +335,7 @@ function Page() {
         matchesPeriodoFiltro(item.createdAt, periodo) ||
         Boolean(
           item.dataPrevistaRecebimento &&
-            matchesPeriodoFiltro(item.dataPrevistaRecebimento, periodo),
+          matchesPeriodoFiltro(item.dataPrevistaRecebimento, periodo),
         );
       if (!inPeriodo) return false;
       if (!query) return true;
@@ -290,6 +380,14 @@ function Page() {
       caixaPago: source
         .filter((item) => item.status === "paga")
         .reduce((total, item) => total + caixaDe(item), 0),
+      semPrevisao: source
+        .filter(
+          (item) =>
+            (!item.dataPrevistaRecebimento ||
+              Boolean(item.parcelas?.some((parcela) => parcela.semPrevisao))) &&
+            item.status !== "paga",
+        )
+        .reduce((total, item) => total + numberValue(commissionValue(item)), 0),
       vgv: source.reduce((total, item) => total + numberValue(item.vgv), 0),
     };
   }, [rows, calendarRows, vista, commissionValue]);
@@ -318,7 +416,7 @@ function Page() {
       upsert(await updateComissao(item.id, { status: nextStatus }));
       toast.success(
         nextStatus === "paga"
-          ? "Comissão paga — títulos baixados e registrados no fluxo de caixa."
+          ? "Recebimento da comissão registrado no fluxo de caixa."
           : `Status alterado para ${statusLabel(nextStatus)}.`,
       );
       if (nextStatus === "paga" && item.status !== "paga") {
@@ -334,6 +432,83 @@ function Page() {
           ? err.message
           : "Não foi possível alterar o status.",
       );
+    }
+  }
+
+  function toggleComissao(id: string) {
+    setExpandedComissoes((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function openPagarParcela(
+    comissao: Comissao,
+    parcela: NonNullable<Comissao["parcelas"]>[number],
+  ) {
+    setPagarAlvo({
+      comissao,
+      numero: parcela.numero,
+      valor: numberValue(parcela.valor),
+      vencimento: parcela.vencimento,
+    });
+    setPagarData(todayIso());
+  }
+
+  async function handlePagarParcela() {
+    if (!pagarAlvo) return;
+    setPagando(true);
+    try {
+      const atualizada = await pagarParcelaComissao(
+        pagarAlvo.comissao.id,
+        pagarAlvo.numero,
+        { dataPagamento: pagarData },
+      );
+      upsert(atualizada);
+      if (detail?.id === atualizada.id) setDetail(atualizada);
+      setPagarAlvo(null);
+      toast.success(`Parcela ${pagarAlvo.numero} recebida.`);
+      setComprovanteAlvo({
+        entityType: "financeiro_comissao",
+        entityId: atualizada.id,
+        descricao: `${relationName(atualizada.cliente)} · Parcela ${pagarAlvo.numero}`,
+      });
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível receber a parcela.",
+      );
+    } finally {
+      setPagando(false);
+    }
+  }
+
+  async function handlePagarObrigacao() {
+    if (!pagamentoAlvo) return;
+    setPagando(true);
+    try {
+      const atualizada = await pagarObrigacaoComissao(
+        pagamentoAlvo.comissao.id,
+        pagamentoAlvo.papel,
+        { dataPagamento: pagamentoData },
+      );
+      upsert(atualizada);
+      if (detail?.id === atualizada.id) setDetail(atualizada);
+      setPagamentoAlvo(null);
+      toast.success(
+        `${PAGAMENTO_LABEL[pagamentoAlvo.papel] ?? "Pagamento"} registrado.`,
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível registrar o pagamento.",
+      );
+    } finally {
+      setPagando(false);
     }
   }
 
@@ -360,9 +535,10 @@ function Page() {
 
   const hasActive = Boolean(
     search ||
-      periodo !== "tudo" ||
-      recebimento !== "todos" ||
-      equipe !== "todos",
+    periodo !== "tudo" ||
+    recebimento !== "todos" ||
+    equipe !== "todos" ||
+    lista === "rascunhos",
   );
 
   return (
@@ -371,7 +547,7 @@ function Page() {
         title="Comissão"
         description={
           isFinanceTeam
-            ? "Gestão das comissões por venda. Ao lançar, as fatias já entram em Contas a receber e a pagar; se estiver pendente, o fluxo projeta o recebimento. Ao marcar como paga (aqui ou na baixa), o fluxo registra como realizado."
+            ? "Gestão das comissões por venda. Comissões parceladas ficam agrupadas: expanda para ver cada parcela e registrar o recebimento individualmente."
             : "Calendário das comissões no dia previsto de recebimento. Troque para a tabela se quiser a lista."
         }
         actions={
@@ -389,71 +565,10 @@ function Page() {
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div
-          className="inline-flex rounded-full border bg-muted/40 p-1"
+          className={FILTER_VISTA_WRAP}
           role="group"
-          aria-label="Comissões lançadas ou rascunhos"
+          aria-label="Tipo de visualização"
         >
-          <button
-            type="button"
-            onClick={() => setLista("lancadas")}
-            aria-pressed={lista === "lancadas"}
-            className={cn(
-              "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-              lista === "lancadas"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            Lançadas
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLista("rascunhos");
-              setVista("tabela");
-            }}
-            aria-pressed={lista === "rascunhos"}
-            className={cn(
-              "inline-flex items-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-              lista === "rascunhos"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <FileText className="mr-1.5 size-3.5" />
-            Rascunhos
-            {rascunhosCount > 0 ? (
-              <span className="ml-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-[#079ED4] px-1.5 text-[11px] font-semibold text-white">
-                {rascunhosCount}
-              </span>
-            ) : null}
-          </button>
-        </div>
-        {lista === "lancadas" ? (
-        <div
-          className="inline-flex rounded-full border bg-muted/40 p-1"
-          role="group"
-          aria-label="Separar comissões recebidas e não recebidas"
-        >
-        {RECEBIMENTO_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => setRecebimento(option.value)}
-            aria-pressed={recebimento === option.value}
-            className={cn(
-              "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-              recebimento === option.value
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {option.label}
-          </button>
-        ))}
-        </div>
-        ) : null}
-        <div className={FILTER_VISTA_WRAP} role="group" aria-label="Tipo de visualização">
           <Button
             type="button"
             variant="ghost"
@@ -484,70 +599,85 @@ function Page() {
       </div>
 
       {lista === "lancadas" ? (
-      <PagePanel
-        inset="muted"
-        className="mb-4"
-        title="Pipeline de comissões"
-        description="Valores no recorte filtrado."
-      >
-      <section className={cn("grid grid-cols-2 gap-3", isFinanceTeam ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
-        <FinanceKpiCard
-          label={
-            recebimento === "nao_recebidas"
-              ? "Não recebidas"
-              : recebimento === "recebidas"
-                ? "Recebidas"
-                : commissionValueLabel
-          }
-          value={
-            recebimento === "recebidas"
-              ? kpis.paid
-              : recebimento === "nao_recebidas" || !isFinanceTeam
-                ? kpis.pending + kpis.released
-                : kpis.total
-          }
-          icon={Percent}
-          variant="dash"
-          tone="emerald"
-          blurValue={hideValues}
-        />
-        <FinanceKpiCard
-          label="Pendentes"
-          value={kpis.pending}
-          icon={Clock3}
-          variant="dash"
-          tone="blue"
-          blurValue={hideValues}
-        />
-        <FinanceKpiCard
-          label="Liberadas"
-          value={kpis.released}
-          icon={Banknote}
-          variant="dash"
-          tone="violet"
-          blurValue={hideValues}
-        />
-        <FinanceKpiCard
-          label="Pagas"
-          value={kpis.paid}
-          icon={CheckCircle2}
-          variant="dash"
-          tone="teal"
-          blurValue={hideValues}
-        />
-        {isFinanceTeam ? (
-          <FinanceKpiCard
-            label="Caixa da imobiliária"
-            value={kpis.caixa}
-            icon={Building2}
-            variant="dash"
-            tone="orange"
-            blurValue={hideValues}
-            suffix={hideValues ? undefined : `${brl(kpis.caixaPago)} já recebido`}
-          />
-        ) : null}
-      </section>
-      </PagePanel>
+        <PagePanel
+          inset="muted"
+          className="mb-4"
+          title="Pipeline de comissões"
+          description="Valores no recorte filtrado."
+        >
+          <section
+            className={cn(
+              "grid grid-cols-2 gap-3",
+              isFinanceTeam ? "xl:grid-cols-6" : "xl:grid-cols-5",
+            )}
+          >
+            <FinanceKpiCard
+              label={
+                recebimento === "nao_recebidas"
+                  ? "Não recebidas"
+                  : recebimento === "recebidas"
+                    ? "Recebidas"
+                    : commissionValueLabel
+              }
+              value={
+                recebimento === "recebidas"
+                  ? kpis.paid
+                  : recebimento === "nao_recebidas" || !isFinanceTeam
+                    ? kpis.pending + kpis.released
+                    : kpis.total
+              }
+              icon={Percent}
+              variant="dash"
+              tone="emerald"
+              blurValue={hideValues}
+            />
+            <FinanceKpiCard
+              label="Pendentes"
+              value={kpis.pending}
+              icon={Clock3}
+              variant="dash"
+              tone="blue"
+              blurValue={hideValues}
+            />
+            <FinanceKpiCard
+              label="Liberadas"
+              value={kpis.released}
+              icon={Banknote}
+              variant="dash"
+              tone="violet"
+              blurValue={hideValues}
+            />
+            <FinanceKpiCard
+              label="Pagas"
+              value={kpis.paid}
+              icon={CheckCircle2}
+              variant="dash"
+              tone="teal"
+              blurValue={hideValues}
+            />
+            <FinanceKpiCard
+              label="Comissão sem previsão"
+              value={kpis.semPrevisao}
+              icon={CalendarX}
+              variant="dash"
+              tone="red"
+              blurValue={hideValues}
+            />
+            {isFinanceTeam ? (
+              <FinanceKpiCard
+                label="Caixa da imobiliária"
+                value={kpis.caixa}
+                icon={Building2}
+                variant="dash"
+                tone="orange"
+                blurValue={hideValues}
+                suffix={
+                  hideValues ? undefined : `${brl(kpis.caixaPago)} já recebido`
+                }
+              />
+            ) : null}
+          </section>
+        </PagePanel>
       ) : null}
 
       <FinanceiroFiltrosBar
@@ -559,20 +689,93 @@ function Page() {
         periodo={periodo}
         onPeriodoChange={setPeriodo}
         extra={
-          <div className="space-y-1.5">
-          <Label>Equipe</Label>
-          <Select value={equipe} onValueChange={setEquipe}>
-            <SelectTrigger className={FILTRO_CAMPO}>
-              <SelectValue placeholder="Equipe" />
-            </SelectTrigger>
-            <SelectContent>
-              {equipeOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Lista</Label>
+              <div
+                className="inline-flex rounded-full border bg-muted/40 p-1"
+                role="group"
+                aria-label="Comissões lançadas ou rascunhos"
+              >
+                <button
+                  type="button"
+                  onClick={() => setLista("lancadas")}
+                  aria-pressed={lista === "lancadas"}
+                  className={cn(
+                    "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                    lista === "lancadas"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Lançadas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLista("rascunhos");
+                    setVista("tabela");
+                  }}
+                  aria-pressed={lista === "rascunhos"}
+                  className={cn(
+                    "inline-flex items-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                    lista === "rascunhos"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <FileText className="mr-1.5 size-3.5" />
+                  Rascunhos
+                  {rascunhosCount > 0 ? (
+                    <span className="ml-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-[#079ED4] px-1.5 text-[11px] font-semibold text-white">
+                      {rascunhosCount}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
+            </div>
+            {lista === "lancadas" ? (
+              <div className="space-y-1.5">
+                <Label>Recebimento</Label>
+                <div
+                  className="inline-flex rounded-full border bg-muted/40 p-1"
+                  role="group"
+                  aria-label="Separar comissões recebidas e não recebidas"
+                >
+                  {RECEBIMENTO_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setRecebimento(option.value)}
+                      aria-pressed={recebimento === option.value}
+                      className={cn(
+                        "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                        recebimento === option.value
+                          ? "bg-background text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="space-y-1.5">
+              <Label>Equipe</Label>
+              <Select value={equipe} onValueChange={setEquipe}>
+                <SelectTrigger className={FILTRO_CAMPO}>
+                  <SelectValue placeholder="Equipe" />
+                </SelectTrigger>
+                <SelectContent>
+                  {equipeOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         }
         hasActive={hasActive}
@@ -581,6 +784,7 @@ function Page() {
           setPeriodo("tudo");
           setRecebimento("todos");
           setEquipe("todos");
+          setLista("lancadas");
         }}
       />
 
@@ -598,191 +802,385 @@ function Page() {
           />
         )
       ) : (
-      <div className={TABLE_SHELL}>
-        <div className="overflow-x-auto overflow-y-hidden">
-          <Table className={TABLE_LUX}>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="h-9">Corretor</TableHead>
-                <TableHead className="h-9">Equipe</TableHead>
-                <TableHead className="h-9">Empreendimento</TableHead>
-                <TableHead className="h-9">Cliente</TableHead>
-                <TableHead className="h-9">Venda</TableHead>
-                {mostrarPrevisao ? (
-                  <TableHead className="h-9">Prev. receb.</TableHead>
-                ) : null}
-                <TableHead className="h-9 text-right">VGV</TableHead>
-                <TableHead className="h-9 text-right">
-                  {commissionColumnLabel}
-                </TableHead>
-                <TableHead className="h-9">Status</TableHead>
-                <TableHead className="h-9 text-right">Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
+        <div className={TABLE_SHELL}>
+          <div className="overflow-x-auto overflow-y-hidden">
+            <Table className={TABLE_LUX}>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={10} className="py-10 text-center">
-                    <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />
-                    <span className="mt-2 block text-sm text-muted-foreground">
-                      Carregando comissões…
-                    </span>
-                  </TableCell>
+                  <TableHead className="h-9">Corretor</TableHead>
+                  <TableHead className="h-9">Equipe</TableHead>
+                  <TableHead className="h-9">Empreendimento</TableHead>
+                  <TableHead className="h-9">Venda</TableHead>
+                  {mostrarPrevisao ? (
+                    <TableHead className="h-9">Prev. receb.</TableHead>
+                  ) : null}
+                  <TableHead className="h-9 text-right">VGV</TableHead>
+                  <TableHead className="h-9 text-right">
+                    {commissionColumnLabel}
+                  </TableHead>
+                  <TableHead className="h-9">Status</TableHead>
+                  <TableHead className="h-9 text-right">Ações</TableHead>
                 </TableRow>
-              ) : rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={10} className="py-8 text-center">
-                    {items.length > 0 ? (
-                      <div className="space-y-2">
-                        <p className="text-sm text-muted-foreground">
-                          Há {items.length} comissão(ões), mas nenhuma neste
-                          filtro.
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setPeriodo("tudo");
-                            setRecebimento("todos");
-                            setEquipe("todos");
-                            setSearch("");
-                          }}
-                        >
-                          Ver todas as comissões
-                        </Button>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">
-                        {lista === "rascunhos"
-                          ? "Nenhum rascunho salvo."
-                          : "Nenhuma comissão lançada ainda."}
-                      </p>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                pager.pageItems.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="py-2 font-medium">
-                      {relationName(item.corretor)}
-                    </TableCell>
-                    <TableCell className="py-2">
-                      {relationName(item.equipe)}
-                    </TableCell>
-                    <TableCell className="py-2">
-                      {relationName(item.empreendimento)}
-                    </TableCell>
-                    <TableCell className="py-2">
-                      {relationName(item.cliente)}
-                    </TableCell>
-                    <TableCell className="py-2 whitespace-nowrap tabular-nums">
-                      {formatDate(item.dataVenda)}
-                    </TableCell>
-                    {mostrarPrevisao ? (
-                    <TableCell className="py-2 whitespace-nowrap tabular-nums">
-                      {item.dataPrevistaRecebimento
-                        ? formatDate(item.dataPrevistaRecebimento)
-                        : "—"}
-                    </TableCell>
-                    ) : null}
-                    <TableCell className="py-2 text-right tabular-nums">
-                      {brl(numberValue(item.vgv))}
-                    </TableCell>
-                    <TableCell className="py-2 text-right font-semibold tabular-nums">
-                      {commissionValue(item) == null
-                        ? "—"
-                        : brl(numberValue(commissionValue(item)))}
-                    </TableCell>
-                    <TableCell className="py-2">
-                      {canEditFin && item.status !== "rascunho" ? (
-                        <Select
-                          value={item.status}
-                          onValueChange={(value) =>
-                            void handleStatus(item, value as ComissaoStatus)
-                          }
-                        >
-                          <SelectTrigger className="h-8 w-31 border-0 bg-transparent p-0 shadow-none">
-                            <Badge
-                              variant="outline"
-                              className={statusBadgeClass(item.status)}
-                            >
-                              {statusLabel(item.status)}
-                            </Badge>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {STATUS_OPTIONS.map((option) => (
-                              <SelectItem
-                                key={option.value}
-                                value={option.value}
-                              >
-                                {option.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className={statusBadgeClass(item.status)}
-                        >
-                          {statusLabel(item.status)}
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="py-2 text-right whitespace-nowrap">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setDetail(item)}
-                        aria-label="Ver detalhes da comissão"
-                        title="Ver detalhes"
-                      >
-                        <Eye className="size-4" />
-                      </Button>
-                      {canEditFin ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openEdit(item)}
-                          aria-label="Editar comissão"
-                          title="Editar"
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                      ) : null}
-                      {canDeleteFin ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setDeleteTarget(item)}
-                          aria-label="Excluir comissão"
-                          title="Excluir"
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      ) : null}
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="py-10 text-center">
+                      <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />
+                      <span className="mt-2 block text-sm text-muted-foreground">
+                        Carregando comissões…
+                      </span>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-          <TablePager
-            page={pager.page}
-            totalPages={pager.totalPages}
-            total={pager.total}
-            onPageChange={pager.setPage}
-          />
+                ) : rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="py-8 text-center">
+                      {items.length > 0 ? (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted-foreground">
+                            Há {items.length} comissão(ões), mas nenhuma neste
+                            filtro.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setPeriodo("tudo");
+                              setRecebimento("todos");
+                              setEquipe("todos");
+                              setSearch("");
+                              setLista("lancadas");
+                            }}
+                          >
+                            Ver todas as comissões
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          {lista === "rascunhos"
+                            ? "Nenhum rascunho salvo."
+                            : "Nenhuma comissão lançada ainda."}
+                        </p>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  pager.pageItems.map((item) => {
+                    const parcelada = comissaoParcelada(item);
+                    const expanded = expandedComissoes.has(item.id);
+                    const resumo = resumoParcelas(item);
+                    return (
+                      <Fragment key={item.id}>
+                        <TableRow
+                          className={cn(
+                            "cursor-pointer",
+                            parcelada &&
+                              "bg-violet-500/[0.10] hover:bg-violet-500/[0.16] dark:bg-violet-400/[0.12] dark:hover:bg-violet-400/[0.18]",
+                          )}
+                          onClick={() => setDetail(item)}
+                        >
+                          <TableCell className="py-2 font-medium">
+                            <div className="flex items-center gap-1.5">
+                              {parcelada ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  title={
+                                    expanded
+                                      ? "Recolher parcelas"
+                                      : "Expandir parcelas"
+                                  }
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    toggleComissao(item.id);
+                                  }}
+                                >
+                                  {expanded ? (
+                                    <ChevronDown className="size-4" />
+                                  ) : (
+                                    <ChevronRight className="size-4" />
+                                  )}
+                                </Button>
+                              ) : null}
+                              {parcelada ? (
+                                <Badge
+                                  variant="outline"
+                                  className="border-violet-300/70 bg-violet-500/15 text-[10px] font-semibold text-violet-800 dark:border-violet-300/30 dark:bg-violet-400/15 dark:text-violet-200"
+                                >
+                                  {resumo.n} parcelas
+                                </Badge>
+                              ) : null}
+                              {relationName(item.corretor)}
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-2">
+                            {relationName(item.equipe)}
+                          </TableCell>
+                          <TableCell className="py-2">
+                            {relationName(item.empreendimento)}
+                          </TableCell>
+                          <TableCell className="py-2 whitespace-nowrap tabular-nums">
+                            {formatDate(item.dataVenda)}
+                          </TableCell>
+                          {mostrarPrevisao ? (
+                            <TableCell className="py-2 whitespace-nowrap tabular-nums">
+                              {parcelada
+                                ? resumo.vencimento
+                                  ? formatDate(resumo.vencimento)
+                                  : "Sem previsão"
+                                : item.dataPrevistaRecebimento
+                                  ? formatDate(item.dataPrevistaRecebimento)
+                                  : "Sem previsão"}
+                            </TableCell>
+                          ) : null}
+                          <TableCell className="py-2 text-right tabular-nums">
+                            {brl(numberValue(item.vgv))}
+                          </TableCell>
+                          <TableCell className="py-2 text-right font-semibold tabular-nums">
+                            {commissionValue(item) == null
+                              ? "—"
+                              : brl(numberValue(commissionValue(item)))}
+                          </TableCell>
+                          <TableCell
+                            className="py-2 whitespace-nowrap"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {canEditFin && item.status !== "rascunho" ? (
+                              <Select
+                                value={item.status}
+                                onValueChange={(value) =>
+                                  void handleStatus(
+                                    item,
+                                    value as ComissaoStatus,
+                                  )
+                                }
+                              >
+                                <SelectTrigger className="h-8 w-auto gap-1 border-0 bg-transparent p-0 shadow-none dark:bg-transparent dark:focus:bg-transparent">
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      statusBadgeClass(item.status),
+                                      "w-auto",
+                                    )}
+                                  >
+                                    {statusLabel(item.status)}
+                                  </Badge>
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {STATUS_OPTIONS.map((option) => (
+                                    <SelectItem
+                                      key={option.value}
+                                      value={option.value}
+                                    >
+                                      {option.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  statusBadgeClass(item.status),
+                                  "w-auto",
+                                )}
+                              >
+                                {statusLabel(item.status)}
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell
+                            className="py-2 text-right whitespace-nowrap"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              {canEditFin &&
+                              !parcelada &&
+                              parcelaPodePagar(
+                                item,
+                                parcelasDaComissao(item)[0]?.status,
+                              ) ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className={RECEBER_BTN}
+                                  onClick={() => {
+                                    const parcela = parcelasDaComissao(
+                                      item,
+                                    )[0] ?? {
+                                      numero: 1,
+                                      percentual: 100,
+                                      valor: numberValue(item.comissaoBruta),
+                                      vencimento: item.dataPrevistaRecebimento,
+                                      status: "pendente" as const,
+                                    };
+                                    openPagarParcela(item, parcela);
+                                  }}
+                                >
+                                  <Banknote className="mr-1 size-3.5" />
+                                  Receber
+                                </Button>
+                              ) : null}
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8"
+                                    aria-label="Ações da comissão"
+                                    title="Ações"
+                                  >
+                                    <MoreHorizontal className="size-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                  align="end"
+                                  className="w-44"
+                                >
+                                  <DropdownMenuItem
+                                    onClick={() => setDetail(item)}
+                                  >
+                                    <Eye className="mr-2 size-4" />
+                                    Ver detalhes
+                                  </DropdownMenuItem>
+                                  {canEditFin &&
+                                  String(item.status) !== "rascunho" ? (
+                                    <DropdownMenuItem
+                                      onClick={() => setDetail(item)}
+                                    >
+                                      <Banknote className="mr-2 size-4" />
+                                      Pagamentos
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                  {canEditFin ? (
+                                    <DropdownMenuItem
+                                      onClick={() => openEdit(item)}
+                                    >
+                                      <Pencil className="mr-2 size-4" />
+                                      Editar
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                  {canDeleteFin ? (
+                                    <DropdownMenuItem
+                                      className="text-destructive focus:text-destructive"
+                                      onClick={() => setDeleteTarget(item)}
+                                    >
+                                      <Trash2 className="mr-2 size-4" />
+                                      Excluir
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                        {parcelada && expanded
+                          ? parcelasDaComissao(item).map((parcela) => (
+                              <TableRow
+                                key={`${item.id}-parcela-${parcela.numero}`}
+                                className="bg-violet-500/[0.05] hover:bg-violet-500/[0.10] dark:bg-violet-400/[0.07] dark:hover:bg-violet-400/[0.12]"
+                              >
+                                <TableCell className="py-2 pl-12">
+                                  <div className="flex flex-col gap-0.5">
+                                    <span className="text-sm font-medium">
+                                      Parcela {parcela.numero}/{resumo.n}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                      {relationName(item.corretor)}
+                                      {parcela.dataPagamento
+                                        ? ` · pago em ${formatDate(parcela.dataPagamento)}`
+                                        : ""}
+                                    </span>
+                                  </div>
+                                </TableCell>
+                                <TableCell className="py-2 text-sm">
+                                  {relationName(item.equipe)}
+                                </TableCell>
+                                <TableCell className="py-2 text-sm">
+                                  {relationName(item.empreendimento)}
+                                </TableCell>
+                                <TableCell className="py-2 whitespace-nowrap text-sm tabular-nums">
+                                  {formatDate(item.dataVenda)}
+                                </TableCell>
+                                {mostrarPrevisao ? (
+                                  <TableCell className="py-2 whitespace-nowrap text-sm tabular-nums">
+                                    {parcela.semPrevisao || !parcela.vencimento
+                                      ? "Sem previsão"
+                                      : formatDate(parcela.vencimento)}
+                                  </TableCell>
+                                ) : null}
+                                <TableCell className="py-2 text-right text-sm tabular-nums">
+                                  {brl(numberValue(item.vgv))}
+                                </TableCell>
+                                <TableCell className="py-2 text-right text-sm font-semibold tabular-nums">
+                                  {brl(numberValue(parcela.valor))}
+                                </TableCell>
+                                <TableCell className="py-2">
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      statusBadgeClass(
+                                        parcela.status === "paga"
+                                          ? "paga"
+                                          : parcela.status === "atrasado"
+                                            ? "atrasado"
+                                            : "pendente",
+                                      ),
+                                      "w-auto",
+                                    )}
+                                  >
+                                    {parcela.status === "paga"
+                                      ? "Paga"
+                                      : parcela.status === "atrasado"
+                                        ? "Atrasada"
+                                        : "Pendente"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="py-2 text-right">
+                                  {canEditFin &&
+                                  parcelaPodePagar(item, parcela.status) ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className={RECEBER_BTN}
+                                      onClick={() =>
+                                        openPagarParcela(item, parcela)
+                                      }
+                                    >
+                                      <Banknote className="mr-1 size-3.5" />
+                                      Receber parcela
+                                    </Button>
+                                  ) : null}
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          : null}
+                      </Fragment>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+            <TablePager
+              page={pager.page}
+              totalPages={pager.totalPages}
+              total={pager.total}
+              onPageChange={pager.setPage}
+            />
+          </div>
         </div>
-      </div>
       )}
       {vista === "tabela" ? (
-      <p className="mt-2 mb-4 text-xs text-muted-foreground">
-        VGV filtrado: {brl(kpis.vgv)} · {rows.length} de {items.length}{" "}
-        comissão(ões)
-      </p>
+        <p className="mt-2 mb-4 text-xs text-muted-foreground">
+          VGV filtrado: {brl(kpis.vgv)} · {rows.length} de {items.length}{" "}
+          comissão(ões)
+        </p>
       ) : (
         <p className="mt-3 mb-4 text-xs text-muted-foreground">
           {mostrarPrevisao
@@ -836,7 +1234,11 @@ function Page() {
         className="max-w-2xl"
         footer={
           <FormDialogActions>
-            <Button type="button" variant="outline" onClick={() => closeDetail()}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => closeDetail()}
+            >
               Fechar
             </Button>
             {canEditFin && detail && (
@@ -859,7 +1261,10 @@ function Page() {
           <FormDialogBody>
             <FormSection title="Venda">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <DetailField label="Cliente" value={relationName(detail.cliente)} />
+                <DetailField
+                  label="Cliente"
+                  value={relationName(detail.cliente)}
+                />
                 <DetailField
                   label="Empreendimento"
                   value={relationName(detail.empreendimento)}
@@ -881,19 +1286,16 @@ function Page() {
                   value={formatDate(detail.dataVenda)}
                 />
                 {mostrarPrevisao ? (
-                <DetailField
-                  label="Previsto recebimento"
-                  value={
-                    detail.dataPrevistaRecebimento
-                      ? formatDate(detail.dataPrevistaRecebimento)
-                      : "—"
-                  }
-                />
+                  <DetailField
+                    label="Previsto recebimento"
+                    value={
+                      detail.dataPrevistaRecebimento
+                        ? formatDate(detail.dataPrevistaRecebimento)
+                        : "Sem previsão"
+                    }
+                  />
                 ) : null}
-                <DetailField
-                  label="VGV"
-                  value={brl(numberValue(detail.vgv))}
-                />
+                <DetailField label="VGV" value={brl(numberValue(detail.vgv))} />
                 <DetailField
                   label="Status"
                   value={
@@ -996,17 +1398,55 @@ function Page() {
                         label="Nota fiscal"
                         value={
                           <span className="space-y-1">
-                            <span className="block">NF {detail.notaFiscal.numero}</span>
-                            {detail.notaFiscal.cliente ? <span className="block">Cliente: {detail.notaFiscal.cliente}</span> : null}
-                            {detail.notaFiscal.vgv != null ? <span className="block">VGV: {brl(detail.notaFiscal.vgv)}</span> : null}
-                            {detail.notaFiscal.corretor ? <span className="block">Corretor: {detail.notaFiscal.corretor}</span> : null}
-                            {detail.notaFiscal.construtora ? <span className="block">Construtora: {detail.notaFiscal.construtora}</span> : null}
-                            {detail.notaFiscal.empreendimento ? <span className="block">Empreendimento: {detail.notaFiscal.empreendimento}</span> : null}
-                            {detail.notaFiscal.torreBloco ? <span className="block">Torre/bloco: {detail.notaFiscal.torreBloco}</span> : null}
-                            {detail.notaFiscal.dataEmissao ? <span className="block">Emissão: {formatDate(detail.notaFiscal.dataEmissao)}</span> : null}
+                            <span className="block">
+                              NF {detail.notaFiscal.numero}
+                            </span>
+                            {detail.notaFiscal.cliente ? (
+                              <span className="block">
+                                Cliente: {detail.notaFiscal.cliente}
+                              </span>
+                            ) : null}
+                            {detail.notaFiscal.vgv != null ? (
+                              <span className="block">
+                                VGV: {brl(detail.notaFiscal.vgv)}
+                              </span>
+                            ) : null}
+                            {detail.notaFiscal.corretor ? (
+                              <span className="block">
+                                Corretor: {detail.notaFiscal.corretor}
+                              </span>
+                            ) : null}
+                            {detail.notaFiscal.construtora ? (
+                              <span className="block">
+                                Construtora: {detail.notaFiscal.construtora}
+                              </span>
+                            ) : null}
+                            {detail.notaFiscal.empreendimento ? (
+                              <span className="block">
+                                Empreendimento:{" "}
+                                {detail.notaFiscal.empreendimento}
+                              </span>
+                            ) : null}
+                            {detail.notaFiscal.torreBloco ? (
+                              <span className="block">
+                                Torre/bloco: {detail.notaFiscal.torreBloco}
+                              </span>
+                            ) : null}
+                            {detail.notaFiscal.dataEmissao ? (
+                              <span className="block">
+                                Emissão:{" "}
+                                {formatDate(detail.notaFiscal.dataEmissao)}
+                              </span>
+                            ) : null}
                             {detail.notaFiscal.arquivoUrl ? (
-                              <a className="block text-primary underline" href={detail.notaFiscal.arquivoUrl} target="_blank" rel="noreferrer">
-                                {detail.notaFiscal.arquivoNome || "Abrir arquivo"}
+                              <a
+                                className="block text-primary underline"
+                                href={detail.notaFiscal.arquivoUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {detail.notaFiscal.arquivoNome ||
+                                  "Abrir arquivo"}
                               </a>
                             ) : null}
                           </span>
@@ -1017,6 +1457,51 @@ function Page() {
                       label="Comissão bruta"
                       value={brl(numberValue(detail.comissaoBruta))}
                     />
+                    {(detail.parcelas?.length ?? 0) > 0 ? (
+                      detail.parcelas?.map((parcela) => (
+                        <DetailField
+                          key={`parcela-${parcela.numero}`}
+                          label={`Parcela ${parcela.numero}`}
+                          value={
+                            <span className="space-y-1">
+                              <span className="block">
+                                {brl(numberValue(parcela.valor))}
+                                {parcela.semPrevisao || !parcela.vencimento
+                                  ? " · Sem previsão"
+                                  : ` · ${formatDate(parcela.vencimento)}`}
+                              </span>
+                              <span className="block text-muted-foreground">
+                                {parcela.status === "paga"
+                                  ? `Paga${parcela.dataPagamento ? ` em ${formatDate(parcela.dataPagamento)}` : ""}`
+                                  : parcela.status === "atrasado"
+                                    ? "Atrasada"
+                                    : "Pendente"}
+                              </span>
+                              {canEditFin &&
+                              parcelaPodePagar(detail, parcela.status) ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className={cn("mt-1", RECEBER_BTN)}
+                                  onClick={() =>
+                                    openPagarParcela(detail, parcela)
+                                  }
+                                >
+                                  <Banknote className="mr-1 size-3.5" />
+                                  Receber parcela
+                                </Button>
+                              ) : null}
+                            </span>
+                          }
+                        />
+                      ))
+                    ) : (
+                      <DetailField
+                        label="Recebimento"
+                        value="1 parcela · 100%"
+                      />
+                    )}
                     <DetailField
                       label="ISS"
                       value={brl(numberValue(detail.valorIss))}
@@ -1088,10 +1573,196 @@ function Page() {
                     </div>
                   </FormSection>
                 )}
+                {canEditFin && String(detail.status) !== "rascunho" ? (
+                  <FormSection title="Pagamentos da comissão">
+                    <p className="text-xs text-muted-foreground">
+                      Aqui saem os valores a pagar: corretor, gerente, ISS e
+                      tributos. O botão Receber da lista só registra a entrada
+                      da imobiliária.
+                    </p>
+                    <div className="space-y-2">
+                      {(detail.pagamentos ?? []).length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                          Nenhum pagamento gerado para esta comissão.
+                        </p>
+                      ) : (
+                        detail.pagamentos?.map((pagamento) => {
+                          const pago = pagamento.status === "pago";
+                          return (
+                            <div
+                              key={pagamento.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 px-3 py-2"
+                            >
+                              <div>
+                                <p className="text-sm font-medium">
+                                  {PAGAMENTO_LABEL[pagamento.papel ?? ""] ??
+                                    pagamento.papel}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {brl(numberValue(pagamento.valor))}
+                                  {pago && pagamento.dataPagamento
+                                    ? ` · pago em ${formatDate(pagamento.dataPagamento)}`
+                                    : ` · vence ${formatDate(pagamento.vencimento)}`}
+                                </p>
+                              </div>
+                              {pago ? (
+                                <Badge
+                                  variant="outline"
+                                  className={cn(
+                                    statusBadgeClass("paga"),
+                                    "w-auto",
+                                  )}
+                                >
+                                  Pago
+                                </Badge>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className={RECEBER_BTN}
+                                  onClick={() => {
+                                    setPagamentoAlvo({
+                                      comissao: detail,
+                                      papel: pagamento.papel ?? "",
+                                      valor: numberValue(pagamento.valor),
+                                    });
+                                    setPagamentoData(todayIso());
+                                  }}
+                                >
+                                  Pagar
+                                </Button>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </FormSection>
+                ) : null}
               </>
             )}
           </FormDialogBody>
         )}
+      </FormDialogShell>
+
+      <FormDialogShell
+        open={Boolean(pagarAlvo)}
+        onOpenChange={(open) => !open && setPagarAlvo(null)}
+        icon={<Banknote className="size-5" />}
+        title="Receber parcela"
+        description={
+          pagarAlvo
+            ? `${relationName(pagarAlvo.comissao.cliente)} · Parcela ${pagarAlvo.numero}`
+            : undefined
+        }
+        footer={
+          <FormDialogActions>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPagarAlvo(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={pagando}
+              onClick={() => void handlePagarParcela()}
+            >
+              {pagando ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : null}
+              Confirmar recebimento
+            </Button>
+          </FormDialogActions>
+        }
+      >
+        {pagarAlvo ? (
+          <FormDialogBody>
+            <FormSection title="Recebimento">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <DetailField
+                  label="Valor da parcela"
+                  value={brl(pagarAlvo.valor)}
+                />
+                <DetailField
+                  label="Vencimento"
+                  value={
+                    pagarAlvo.vencimento
+                      ? formatDate(pagarAlvo.vencimento)
+                      : "Sem previsão"
+                  }
+                />
+                <div className="space-y-1.5">
+                  <Label htmlFor="comissao-parcela-pagamento">
+                    Data do recebimento
+                  </Label>
+                  <Input
+                    id="comissao-parcela-pagamento"
+                    type="date"
+                    value={pagarData}
+                    onChange={(event) => setPagarData(event.target.value)}
+                  />
+                </div>
+              </div>
+            </FormSection>
+          </FormDialogBody>
+        ) : null}
+      </FormDialogShell>
+
+      <FormDialogShell
+        open={Boolean(pagamentoAlvo)}
+        onOpenChange={(open) => !open && setPagamentoAlvo(null)}
+        icon={<Banknote className="size-5" />}
+        title="Pagar comissão"
+        description={
+          pagamentoAlvo
+            ? `${PAGAMENTO_LABEL[pagamentoAlvo.papel] ?? pagamentoAlvo.papel} · ${relationName(pagamentoAlvo.comissao.cliente)}`
+            : undefined
+        }
+        footer={
+          <FormDialogActions>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPagamentoAlvo(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={pagando}
+              onClick={() => void handlePagarObrigacao()}
+            >
+              {pagando ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : null}
+              Confirmar pagamento
+            </Button>
+          </FormDialogActions>
+        }
+      >
+        {pagamentoAlvo ? (
+          <FormDialogBody>
+            <FormSection title="Pagamento">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <DetailField label="Valor" value={brl(pagamentoAlvo.valor)} />
+                <div className="space-y-1.5">
+                  <Label htmlFor="comissao-obrigacao-pagamento">
+                    Data do pagamento
+                  </Label>
+                  <Input
+                    id="comissao-obrigacao-pagamento"
+                    type="date"
+                    value={pagamentoData}
+                    onChange={(event) => setPagamentoData(event.target.value)}
+                  />
+                </div>
+              </div>
+            </FormSection>
+          </FormDialogBody>
+        ) : null}
       </FormDialogShell>
 
       <AlertDialog

@@ -14,6 +14,7 @@ export type DashboardComissaoResumo = {
   pendente: number;
   liberada: number;
   paga: number;
+  semPrevisao: number;
   vendas: number;
   vgv: number;
 };
@@ -114,6 +115,7 @@ export type DashboardAdmin = {
     pendente: DashboardMetric;
     liberada: DashboardMetric;
     paga: DashboardMetric;
+    semPrevisao: DashboardMetric;
     vendas: DashboardMetric;
     vgv: DashboardMetric;
     papel: "gerente" | "admin" | "corretor";

@@ -2,19 +2,26 @@ import { jsPDF } from "jspdf";
 import { brl } from "@/lib/crm-types";
 import {
   formatPropostaDate,
-  PROPOSTA_COMPOSICAO_LABEL,
   PROPOSTA_LISTA_KEYS,
   PROPOSTA_SIMPLES_KEYS,
   PROPOSTA_EVOLUCAO_OBSERVACAO,
   PROPOSTA_IGPM_TEXTO,
   PROPOSTA_INCC_TEXTO,
   propostaComposicaoTotal,
+  itensDespesasProposta,
   propostaTemDespesas,
   propostaValorLiquido,
   type Proposta,
   type PropostaListaKey,
   type PropostaSimplesKey,
 } from "@/lib/propostas-api";
+import {
+  ehDestaqueComposicao,
+  indiceOrdemValor,
+  labelValorProposta,
+  valorParcelaCaixa,
+  type PropostaValorChave,
+} from "@/lib/proposta-valores-ordem";
 import type { TenantBranding } from "@/lib/auth";
 import { parseHexRgb, sampleLogoPalette } from "@/lib/brand-hue";
 
@@ -48,6 +55,7 @@ export type PropostaVisualPalette = {
   page: string;
   line: string;
   divider: string;
+  destaque: string;
 };
 
 function clamp(n: number, min: number, max: number) {
@@ -137,6 +145,7 @@ function paletteFromSeeds(seeds: Rgb[]): PropostaVisualPalette {
     page: rgbHex(hslToRgb(hue, clamp(sat * 0.28, 0, 0.22), 0.975)),
     line: rgbHex(hslToRgb(hue, clamp(sat * 0.22, 0, 0.2), 0.88)),
     divider: rgbHex(mixRgb(header, hi, 0.55)),
+    destaque: rgbHex(mixRgb(hi, [255, 255, 255], 0.72)),
   };
 }
 
@@ -157,17 +166,6 @@ function asRgb(hex: string, fallback: Rgb): Rgb {
   return parseHexRgb(hex) ?? fallback;
 }
 
-const ORDER = [
-  "SINAL",
-  "PRÉ-CHAVES",
-  "PÓS-CHAVES",
-  "INTERCALADAS",
-  "FGTS",
-  "MORA BEM",
-  "MCMV",
-  "FINANCIAMENTO",
-  "PARCELA CAIXA (INFORMATIVO)",
-] as const;
 
 function splitAgencyName(name: string) {
   const trimmed = name.trim() || "Imobiliária";
@@ -193,6 +191,7 @@ type PayRow = {
   valor: string;
   subtotal: string;
   data?: string;
+  chave?: string;
 };
 
 function dataBr(raw?: string | null): string {
@@ -213,27 +212,33 @@ function paymentRows(p: Proposta): PayRow[] {
           qtd: "1",
           descricao: nome
             ? nome.toUpperCase()
-            : PROPOSTA_COMPOSICAO_LABEL.entrada.toUpperCase(),
+            : labelValorProposta("entrada").toUpperCase(),
           valor: brl(value),
           subtotal: brl(value),
+          chave: "entrada",
           ...(data ? { data } : {}),
         });
       });
       continue;
     }
+    if (key === "parcelaCaixa") continue;
     const value = p[key as PropostaSimplesKey];
     if (value == null) continue;
     rows.push({
       qtd: "1",
-      descricao: PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase(),
+      descricao: labelValorProposta(key as PropostaValorChave).toUpperCase(),
       valor: brl(value),
       subtotal: brl(value),
+      chave: key,
     });
   }
   for (const key of PROPOSTA_LISTA_KEYS) {
     const values = p[key as PropostaListaKey] ?? [];
     if (!values.length) continue;
-    const descricao = PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase();
+    const descricao = labelValorProposta(
+      key as PropostaValorChave,
+      p.intercaladasTipo,
+    ).toUpperCase();
     if (key === "intercaladas" || key === "preChaves" || key === "posChaves") {
       const datas =
         key === "preChaves"
@@ -260,6 +265,7 @@ function paymentRows(p: Proposta): PayRow[] {
           descricao,
           valor: brl(grupo.valor),
           subtotal: brl(grupo.qtd * grupo.valor),
+          chave: key,
           ...(grupo.data ? { data: grupo.data } : {}),
         });
       }
@@ -272,13 +278,12 @@ function paymentRows(p: Proposta): PayRow[] {
       descricao,
       valor: equal ? brl(values[0] ?? 0) : "valores variados",
       subtotal: brl(subtotal),
+      chave: key,
     });
   }
-  return rows.sort((a, b) => {
-    const ia = ORDER.indexOf(a.descricao as (typeof ORDER)[number]);
-    const ib = ORDER.indexOf(b.descricao as (typeof ORDER)[number]);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-  });
+  return rows.sort(
+    (a, b) => indiceOrdemValor(a.chave ?? "") - indiceOrdemValor(b.chave ?? ""),
+  );
 }
 
 export async function buildPropostaPdfVisual(
@@ -315,6 +320,7 @@ export async function buildPropostaPdfVisual(
   const LINE = asRgb(palette.line, BRAND_SEED);
   const MIST = asRgb(palette.mist, [210, 220, 230]);
   const DIVIDER = asRgb(palette.divider, BRAND_SEED);
+  const DESTAQUE = asRgb(palette.destaque, [214, 236, 246]);
   const rows = paymentRows(p);
   const tableRows = rows.length
     ? rows
@@ -449,7 +455,8 @@ export async function buildPropostaPdfVisual(
     doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
     doc.setCharSpace(1.1);
-    doc.text("PROPONENTE", rightX, lineY + 18);
+    const segundoNome = p.proponente2?.nome?.trim();
+    doc.text(segundoNome ? "PROPONENTE 01" : "PROPONENTE", rightX, lineY + 18);
     doc.setCharSpace(0);
     doc.setFontSize(7);
     doc.text("NOME DO CLIENTE", rightX, lineY + 32);
@@ -461,6 +468,20 @@ export async function buildPropostaPdfVisual(
       colW,
     );
     doc.text(client.slice(0, 2), rightX, lineY + 48);
+    if (segundoNome) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(...MUTED);
+      doc.setCharSpace(1.1);
+      doc.text("PROPONENTE 02", rightX, lineY + 68);
+      doc.setCharSpace(0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(...INK);
+      const segundo = doc.splitTextToSize(segundoNome.toUpperCase(), colW);
+      doc.text(segundo.slice(0, 2), rightX, lineY + 84);
+      return Math.max(afterName + 52, lineY + 84 + 20);
+    }
     return Math.max(afterName + 52, lineY + 48 + 20);
   }
 
@@ -507,6 +528,10 @@ export async function buildPropostaPdfVisual(
 
     slice.forEach((row) => {
       x = margin;
+      if (ehDestaqueComposicao(row.chave)) {
+        doc.setFillColor(...DESTAQUE);
+        doc.rect(margin, y, contentW, rowH, "F");
+      }
         const cells = [
           row.qtd,
           row.data ? `${row.descricao}  ${row.data}` : row.descricao,
@@ -530,7 +555,8 @@ export async function buildPropostaPdfVisual(
   }
 
   function drawTotals(y: number) {
-    const barH = 86;
+    const parcelaCaixa = valorParcelaCaixa(p.parcelaCaixa);
+    const barH = 108;
     doc.setFillColor(...HEADER);
     doc.roundedRect(margin, y, contentW, barH, 10, 10, "F");
     const split = margin + contentW * 0.52;
@@ -550,7 +576,7 @@ export async function buildPropostaPdfVisual(
     doc.setFont("times", "normal");
     doc.setFontSize(26);
     doc.setTextColor(255, 255, 255);
-    doc.text(brl(propostaComposicaoTotal(p)), margin + 22, y + 64);
+    doc.text(brl(propostaComposicaoTotal(p)), margin + 22, y + 74);
 
     const desconto = p.desconto ?? 0;
     doc.setFont("helvetica", "normal");
@@ -559,6 +585,7 @@ export async function buildPropostaPdfVisual(
     doc.setCharSpace(0.8);
     doc.text("DESCONTO DO IMÓVEL", split + 22, y + 32);
     doc.text("VALOR NEGOCIADO", split + 22, y + 58);
+    doc.text("PARCELA DE FINANCIAMENTO", split + 22, y + 84);
     doc.setCharSpace(0);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(11);
@@ -566,6 +593,9 @@ export async function buildPropostaPdfVisual(
     doc.text(brl(desconto), pageW - margin - 22, y + 32, { align: "right" });
     doc.setFontSize(12);
     doc.text(brl(propostaValorLiquido(p)), pageW - margin - 22, y + 58, {
+      align: "right",
+    });
+    doc.text(brl(parcelaCaixa), pageW - margin - 22, y + 84, {
       align: "right",
     });
     return y + barH;
@@ -618,36 +648,39 @@ export async function buildPropostaPdfVisual(
     doc.setCharSpace(0);
     doc.setFontSize(9);
     doc.setTextColor(...MUTED);
-    doc.text("Custos da aquisição e condições do empreendimento", margin, y + 16);
+    doc.text(
+      p.propostaUsado
+        ? "Custos da aquisição"
+        : "Custos da aquisição e condições do empreendimento",
+      margin,
+      y + 16,
+    );
     y += 32;
 
-    const itens: Array<{
-      label: string;
-      gratis: boolean;
-      valor: number | null | undefined;
-    }> = [];
-    if (p.itbiGratis || (p.itbi != null && p.itbi > 0)) {
-      itens.push({ label: "ITBI", gratis: !!p.itbiGratis, valor: p.itbi });
-    }
-    if (p.registroGratis || (p.registro != null && p.registro > 0)) {
-      itens.push({
-        label: "Registro",
-        gratis: !!p.registroGratis,
-        valor: p.registro,
-      });
-    }
-    if (p.tac != null && p.tac > 0) {
-      itens.push({ label: "TAC", gratis: false, valor: p.tac });
-    }
+    const itens = itensDespesasProposta(p);
 
     if (itens.length) {
       const colW = (contentW - 12) / 2;
-      const cardH = 52;
+      const descricoes = itens.map((item) => {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        return doc.splitTextToSize(item.descricao, colW - 28) as string[];
+      });
+      const alturas = itens.map((_, index) => 58 + descricoes[index]!.length * 10);
+      const linhas = Math.ceil(itens.length / 2);
+      const alturaLinha = Array.from({ length: linhas }, (_, row) =>
+        Math.max(
+          alturas[row * 2] ?? 0,
+          alturas[row * 2 + 1] ?? 0,
+        ),
+      );
       itens.forEach((item, index) => {
         const col = index % 2;
         const row = Math.floor(index / 2);
         const x = margin + col * (colW + 12);
-        const cardY = y + row * (cardH + 10);
+        const cardY =
+          y + alturaLinha.slice(0, row).reduce((soma, altura) => soma + altura + 10, 0);
+        const cardH = alturaLinha[row] ?? 58;
         doc.setFillColor(...LAVENDER);
         doc.roundedRect(x, cardY, colW, cardH, 6, 6, "F");
         doc.setFont("helvetica", "normal");
@@ -660,21 +693,26 @@ export async function buildPropostaPdfVisual(
         doc.setFontSize(13);
         doc.setTextColor(...INK);
         const valorTxt = brl(item.valor ?? 0);
-        doc.text(valorTxt, x + 14, cardY + 40);
+        doc.text(valorTxt, x + 14, cardY + 38);
         if (item.gratis) {
           const valorW = doc.getTextWidth(valorTxt);
           doc.setFont("helvetica", "bold");
           doc.setFontSize(14);
           doc.setTextColor(185, 28, 28);
-          doc.text("X", x + 18 + valorW, cardY + 40);
+          doc.text("X", x + 18 + valorW, cardY + 38);
           doc.setFont("helvetica", "normal");
           doc.setFontSize(8);
-          doc.text("Grátis", x + 32 + valorW, cardY + 38);
+          doc.text(p.propostaUsado ? "Gratuito" : "Grátis", x + 32 + valorW, cardY + 36);
         }
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(...MUTED);
+        doc.text(descricoes[index]!, x + 14, cardY + 54);
       });
-      y += Math.ceil(itens.length / 2) * (cardH + 10) + 6;
+      y += alturaLinha.reduce((soma, altura) => soma + altura + 10, 0) + 6;
     }
 
+    if (!p.propostaUsado) {
     const inccLines = doc.splitTextToSize(PROPOSTA_INCC_TEXTO, contentW - 28);
     const igpmLines = doc.splitTextToSize(PROPOSTA_IGPM_TEXTO, contentW - 28);
     const noteH = 36 + inccLines.length * 12 + 18 + igpmLines.length * 12;
@@ -704,6 +742,7 @@ export async function buildPropostaPdfVisual(
     doc.setTextColor(...INK);
     doc.text(igpmLines, margin + 14, igpmTitleY + 14);
     y += noteH + 22;
+    }
 
     const temEvolucao =
       (p.evolucaoParcelas != null && p.evolucaoParcelas > 0) ||

@@ -51,6 +51,7 @@ import {
   ChevronRight,
   ClipboardList,
   CalendarDays,
+  CalendarX,
   Clock3,
   FileCheck2,
   FileText,
@@ -1457,6 +1458,16 @@ function DashboardAdminView() {
               tone="emerald"
               variant="dash"
             />
+            <FinanceKpiCard
+              label="Comissão sem previsão"
+              value={summary.comissao.semPrevisao?.valor ?? 0}
+              evolucaoPct={summary.comissao.semPrevisao?.evolucaoPct}
+              valorMesAnterior={summary.comissao.semPrevisao?.valorMesAnterior}
+              icon={CalendarX}
+              tone="red"
+              variant="dash"
+              className="col-span-2"
+            />
           </div>
         </PagePanel>
         ) : null}
@@ -2428,6 +2439,14 @@ function DashboardCorretorView() {
               icon={CheckCircle2}
               tone="emerald"
               variant="dash"
+            />
+            <FinanceKpiCard
+              label="Comissão sem previsão"
+              value={summary.comissao.semPrevisao ?? 0}
+              icon={CalendarX}
+              tone="red"
+              variant="dash"
+              className="col-span-2"
             />
           </div>
         </PagePanel>

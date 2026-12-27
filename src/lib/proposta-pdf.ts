@@ -5,7 +5,6 @@ import { phoneDigits, formatPhone } from "@/lib/phone";
 import { formatCep, formatCpfCnpj, formatRg } from "@/lib/utils";
 import {
   formatPropostaDate,
-  PROPOSTA_COMPOSICAO_LABEL,
   PROPOSTA_LISTA_KEYS,
   PROPOSTA_SIMPLES_KEYS,
   propostaComposicaoTotal,
@@ -15,6 +14,14 @@ import {
   type PropostaListaKey,
   type PropostaSimplesKey,
 } from "@/lib/propostas-api";
+import {
+  carregarPropostaValoresOrdem,
+  ehDestaqueComposicao,
+  indiceOrdemValor,
+  labelValorProposta,
+  valorParcelaCaixa,
+  type PropostaValorChave,
+} from "@/lib/proposta-valores-ordem";
 
 type Rgb = [number, number, number];
 
@@ -63,19 +70,9 @@ type CompositionLine = {
   label: string;
   detail?: string;
   value: number;
+  chave?: string;
 };
 
-const COMPOSITION_ORDER = [
-  "SINAL",
-  "PRÉ-CHAVES",
-  "PÓS-CHAVES",
-  "INTERCALADAS",
-  "FGTS",
-  "MORA BEM",
-  "MCMV",
-  "FINANCIAMENTO",
-  "PARCELA CAIXA (INFORMATIVO)",
-] as const;
 
 type LoadedLogo = {
   dataUrl: string;
@@ -283,24 +280,30 @@ function compositionLines(p: Proposta): CompositionLine[] {
       for (const value of p.sinais) {
         if (value <= 0) continue;
         lines.push({
-          label: PROPOSTA_COMPOSICAO_LABEL.entrada.toUpperCase(),
+          label: labelValorProposta("entrada").toUpperCase(),
           value,
+          chave: "entrada",
         });
       }
       continue;
     }
+    if (key === "parcelaCaixa") continue;
     const value = p[key as PropostaSimplesKey];
     if (value == null) continue;
     lines.push({
-      label: PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase(),
+      label: labelValorProposta(key as PropostaValorChave).toUpperCase(),
       value,
+      chave: key,
     });
   }
 
   for (const key of PROPOSTA_LISTA_KEYS) {
     const values = p[key as PropostaListaKey] ?? [];
     if (!values.length) continue;
-    const label = PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase();
+    const label = labelValorProposta(
+      key as PropostaValorChave,
+      p.intercaladasTipo,
+    ).toUpperCase();
     if (key === "intercaladas" || key === "preChaves" || key === "posChaves") {
       const grupos = new Map<number, number>();
       for (const value of values) {
@@ -312,6 +315,7 @@ function compositionLines(p: Proposta): CompositionLine[] {
           label,
           detail: `${qtd} × ${brl(unit)}`,
           value: qtd * unit,
+          chave: key,
         });
       }
       continue;
@@ -327,13 +331,12 @@ function compositionLines(p: Proposta): CompositionLine[] {
       label,
       detail,
       value: subtotal,
+      chave: key,
     });
   }
 
   return lines.sort(
-    (a, b) =>
-      COMPOSITION_ORDER.indexOf(a.label as (typeof COMPOSITION_ORDER)[number]) -
-      COMPOSITION_ORDER.indexOf(b.label as (typeof COMPOSITION_ORDER)[number]),
+    (a, b) => indiceOrdemValor(a.chave ?? "") - indiceOrdemValor(b.chave ?? ""),
   );
 }
 
@@ -853,7 +856,9 @@ async function buildPropostaPdfDescritivo(
       ) as CompositionLine[];
       pair.forEach((line, col) => {
         const x = margin + col * (colW + gap);
-        doc.setFillColor(...C.band);
+        doc.setFillColor(
+          ...(ehDestaqueComposicao(line.chave) ? C.goldSoft : C.band),
+        );
         roundedRect(doc, x, y, colW, rowH, 8, "F");
 
         // Ícone/marcador dourado
@@ -1046,6 +1051,27 @@ async function propostaComCadastroLead(p: Proposta): Promise<FichaProposta> {
               id: lead.empreendimento.id,
               nome: lead.empreendimento.nome,
               cidade: lead.empreendimento.cidade ?? null,
+            }
+          : null),
+      proponente2:
+        p.proponente2 ??
+        (lead.temConjuge && lead.conjuge?.nome
+          ? {
+              nome: lead.conjuge.nome ?? null,
+              cpf: lead.conjuge.cpf ?? null,
+              rg: lead.conjuge.rg ?? null,
+              rgOrgaoEmissor: null,
+              dataNascimento: null,
+              nacionalidade: null,
+              estadoCivil: lead.conjuge.estadoCivil ?? null,
+              renda: lead.conjuge.renda ?? null,
+              telefone: lead.conjuge.telefone ?? null,
+              email: lead.conjuge.email ?? null,
+              profissao: null,
+              endereco: null,
+              bairro: null,
+              cidade: null,
+              cep: null,
             }
           : null),
     };
@@ -1318,6 +1344,100 @@ async function buildPropostaPdfFormulario(
     { label: "Fone 2", value: p.clienteTelefoneComercial2, fraction: 0.25 },
   ]);
 
+  const segundo = p.proponente2;
+  if (segundo?.nome || segundo?.cpf) {
+    const garantir = (need: number) => {
+      if (y + need > pageH - 36) {
+        doc.addPage();
+        y = margin;
+      }
+    };
+    garantir(18 + 27 * 6);
+    y = section("PROPONENTE 02", y + 7);
+    y = row(y, [
+      { label: "Nome completo", value: segundo.nome, fraction: 0.67 },
+      {
+        label: "CPF",
+        value: segundo.cpf ? formatCpfCnpj(segundo.cpf) : "----",
+        fraction: 0.33,
+      },
+    ]);
+    y = row(y, [
+      { label: "Identidade (RG)", value: segundo.rg, fraction: 0.3 },
+      { label: "Órgão emissor", value: segundo.rgOrgaoEmissor, fraction: 0.18 },
+      {
+        label: "Nascimento",
+        value: segundo.dataNascimento
+          ? formatPropostaDate(segundo.dataNascimento)
+          : "----",
+        fraction: 0.24,
+      },
+      { label: "Nacionalidade", value: segundo.nacionalidade, fraction: 0.28 },
+    ]);
+    y = row(y, [
+      { label: "Estado civil", value: segundo.estadoCivil, fraction: 0.33 },
+      { label: "Regime de bens", value: "----", fraction: 0.34 },
+      { label: "Data do casamento", value: "----", fraction: 0.33 },
+    ]);
+    y = row(y, [
+      { label: "Filiação — pai", value: "----", fraction: 0.5 },
+      { label: "Filiação — mãe", value: "----", fraction: 0.5 },
+    ]);
+    y = row(y, [
+      {
+        label: "Renda",
+        value: segundo.renda == null ? null : brl(segundo.renda),
+        fraction: 0.25,
+      },
+      { label: "Celular", value: segundo.telefone, fraction: 0.25 },
+      { label: "Telefone", value: "----", fraction: 0.25 },
+      { label: "E-mail", value: segundo.email, fraction: 0.25 },
+    ]);
+    y = row(y, [
+      { label: "Tipo de renda", value: "----", fraction: 0.34 },
+      { label: "Origem", value: "----", fraction: 0.33 },
+      { label: "Corretor", value: p.corretor?.name, fraction: 0.33 },
+    ]);
+
+    garantir(18 + 27 * 2);
+    y = section("ENDEREÇO — PROPONENTE 02", y + 7);
+    y = row(y, [
+      {
+        label: "Endereço residencial",
+        value: segundo.endereco,
+        fraction: 0.67,
+      },
+      { label: "Bairro", value: segundo.bairro, fraction: 0.33 },
+    ]);
+    y = row(y, [
+      { label: "Cidade", value: segundo.cidade, fraction: 0.42 },
+      { label: "UF", value: "----", fraction: 0.12 },
+      { label: "CEP", value: segundo.cep, fraction: 0.2 },
+      { label: "Cobrança aqui?", value: "----", fraction: 0.26 },
+    ]);
+
+    garantir(18 + 27 * 3);
+    y = section("DADOS DA EMPRESA — PROPONENTE 02", y + 7);
+    y = row(y, [
+      { label: "Empresa onde trabalha", value: "----", fraction: 0.5 },
+      { label: "Profissão", value: segundo.profissao, fraction: 0.5 },
+    ]);
+    y = row(y, [
+      { label: "Endereço comercial", value: "----", fraction: 0.67 },
+      { label: "Bairro", value: "----", fraction: 0.33 },
+    ]);
+    y = row(y, [
+      { label: "Cidade", value: "----", fraction: 0.42 },
+      { label: "UF", value: "----", fraction: 0.12 },
+      { label: "CEP", value: "----", fraction: 0.2 },
+      { label: "Cobrança aqui?", value: "----", fraction: 0.26 },
+    ]);
+  }
+
+  if (y + 220 > pageH - 36) {
+    doc.addPage();
+    y = margin;
+  }
   y = section(
     `PLANO DE PAGAMENTO — CLIENTE: ${pdfText(p.clienteNome, "----")}`,
     y + 7,
@@ -1357,6 +1477,10 @@ async function buildPropostaPdfFormulario(
         index === values.length - 1
           ? pageW - margin - tableX
           : Math.round(contentW * tableColumns[index]!);
+      if (ehDestaqueComposicao(line.chave)) {
+        doc.setFillColor(...C.goldSoft);
+        doc.rect(tableX, y, width, 17, "F");
+      }
       doc.setDrawColor(...C.gold);
       doc.rect(tableX, y, width, 17);
       write(
@@ -1379,6 +1503,7 @@ async function buildPropostaPdfFormulario(
   const summary = [
     ["VALOR DO IMÓVEL", brl(p.valor)],
     ["TOTAL NEGOCIADO", brl(valorLiquido)],
+    ["PARCELA DE FINANCIAMENTO", brl(valorParcelaCaixa(p.parcelaCaixa))],
     ["SITUAÇÃO", "----"],
   ];
   summary.forEach(([label, value]) => {
@@ -1429,6 +1554,7 @@ async function buildPropostaPdfClienteResumido(
   p: Proposta,
   brand?: PropostaPdfBrand,
 ) {
+  await carregarPropostaValoresOrdem();
   const { buildPropostaPdfVisual } = await import("@/lib/proposta-pdf-visual");
   return buildPropostaPdfVisual(p, brand);
 }
@@ -1447,6 +1573,7 @@ export async function downloadPropostaPdfCorretor(
   brand?: PropostaPdfBrand,
 ) {
   const filename = `proposta-corretor-${safeFilename(p.codigo)}.pdf`;
+  await carregarPropostaValoresOrdem();
   const pdf = await buildPropostaPdfFormulario(
     await propostaComCadastroLead(p),
     brand,

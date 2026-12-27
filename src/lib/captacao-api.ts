@@ -158,6 +158,7 @@ export type Imovel = {
   titulo: string;
   valor: number | null;
   valorM2?: number | null;
+  visivelNoSite?: boolean;
   empreendimentoId?: string | null;
   captacao: { id: string; etapa: string | null } | null;
   proprietario?: { id: string; nome: string; telefone?: string; email?: string };

@@ -77,7 +77,10 @@ import {
   type VendaUsado,
 } from "@/lib/imoveis-usados-api";
 import { canViewModule, isCorretorLike } from "@/lib/permissions";
-import { canImportVendasPlanilha } from "@/lib/user-permissions";
+import {
+  canImportVendasPlanilha,
+  sessionHasModuleVerb,
+} from "@/lib/user-permissions";
 import { isTenantOperationEnabled } from "@/lib/tenant-modules";
 import { origemBadgeClass } from "@/lib/catalog-colors";
 import { fetchConstrutoras, type Construtora } from "@/lib/construtoras-api";
@@ -395,7 +398,9 @@ function VendasDocumentacaoPage() {
     !canImportVendasPlanilha(user?.role ?? "corretor", user?.permissions);
   const showTeamFilters = !isSolo && !ownSalesOnly;
   const canView = canViewModule(user, "vendas");
-  const canEdit = user?.role === "admin";
+  const canEdit =
+    sessionHasModuleVerb(user, "vendas", "edit") ||
+    sessionHasModuleVerb(user, "documentacao", "edit");
   const [docs, setDocs] = useState<Documentacao[]>([]);
   const [equipes, setEquipes] = useState<Equipe[]>([]);
   const [loading, setLoading] = useState(true);

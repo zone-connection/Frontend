@@ -75,7 +75,7 @@ import {
 } from "@/lib/money-input";
 import { getSession } from "@/lib/auth";
 import { canViewTeamData, isCorretorLike } from "@/lib/permissions";
-import { hasModuleVerb } from "@/lib/user-permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -614,25 +614,13 @@ function DocumentacaoPage() {
   const canOwnCarteira = isAdmin || isGerente;
 
   const docPermitido = (verb: "view" | "create" | "edit" | "delete") =>
-    Boolean(
-      user &&
-        hasModuleVerb(
-          user.role,
-          user.permissions,
-          "documentacao",
-          verb,
-          user.tenant?.plano,
-        ),
-    );
+    sessionHasModuleVerb(user, "documentacao", verb);
   const canCreateDoc =
-    user?.role === "admin" ||
-    user?.role === "analista" ||
-    user?.role === "gerente" ||
-    user?.role === "treinee" ||
-    docPermitido("create");
-  const canMutateDocs =
-    user?.role === "admin" || user?.role === "analista" || docPermitido("delete");
-  const canEditDocs = canMutateDocs || user?.role === "gerente" || docPermitido("edit");
+    docPermitido("create") &&
+    (user?.role !== "corretor" ||
+      user.permissions?.actions?.["documentacao.create"] === true);
+  const canMutateDocs = docPermitido("delete");
+  const canEditDocs = docPermitido("edit");
   const { assignees, leads, requestLeads } = useLeads();
   const {
     documentacaoFontes,
@@ -644,11 +632,11 @@ function DocumentacaoPage() {
   const fonteCatalog = documentacaoFontes;
   const status1Catalog = documentacaoStatus1;
   const status2Catalog = documentacaoStatus2;
-  const canQuickCreateEmpreendimento =
-    user?.role === "admin" ||
-    user?.role === "gerente" ||
-    user?.role === "analista" ||
-    user?.role === "treinee";
+  const canQuickCreateEmpreendimento = sessionHasModuleVerb(
+    user,
+    "imoveis",
+    "create",
+  );
   const canCreateStatus = true;
 
   const [items, setItems] = useState<Documentacao[]>([]);

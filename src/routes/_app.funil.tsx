@@ -1,7 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { ConverterLeadButton } from "@/components/converter-lead-button";
-import { TornarClienteButton } from "@/components/tornar-cliente-button";
+import {
+  TornarClienteButton,
+  TornarClienteDialog,
+} from "@/components/tornar-cliente-button";
 import { FiltrosPainel, FILTRO_CAMPO } from "@/components/filtros-painel";
 import { FunilColumnShell } from "@/components/funil-column-shell";
 import { Card } from "@/components/ui/card";
@@ -50,23 +53,49 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { DocumentacoesLeadPanel } from "@/components/documentacoes-lead-panel";
+import {
   brl,
+  interessesAtivos,
   rendaExibicao,
   rendaParaTotal,
+  vgvVendaExibicao,
+  vgvVendaLead,
   isLeadCarteiraPropria,
   type AnaliseStatus,
   type Lead,
   type StageId,
 } from "@/lib/crm-types";
+import {
+  FUNIL_PERIODO_OPTIONS,
+  FUNIL_PERIODO_RECORTE_LABEL,
+  currentYearMonth,
+  isRecorteFunilPeriodo,
+  leadNoPeriodoFunil,
+  listRecorteFunilOptions,
+  periodoFunilAtivo,
+  periodoFunilVazio,
+  resolveFunilPeriodo,
+  snapYearMonth,
+  type FunilPeriodo,
+} from "@/lib/funil-periodo";
 import { getSession } from "@/lib/auth";
 import { getAdminVerClientesCorretor } from "@/lib/clientes-nav-prefs";
 import {
+  canAccessRoute,
   canReassignLead as roleCanReassignLead,
   canViewTeamData,
   canWriteTriagem as roleCanWriteTriagem,
   isCorretorLike,
   isLeadInAtrasoScope,
 } from "@/lib/permissions";
+import { contratoTemplatesForRole } from "@/lib/contratos-templates";
 import { useLiveLeads } from "@/lib/leads-store";
 import { EmpreendimentosInteresseChips } from "@/components/empreendimentos-interesse-panel";
 import { useCatalog } from "@/lib/catalog-store";
@@ -102,6 +131,7 @@ import {
   DetailField,
 } from "@/components/form-dialog";
 import { fetchConstrutoras, type Construtora } from "@/lib/construtoras-api";
+import { fetchCaptacaoImoveis, type Imovel } from "@/lib/captacao-api";
 import {
   createEmpreendimento,
   fetchEmpreendimentos,
@@ -160,9 +190,11 @@ import {
   ChevronLeft,
   ChevronRight,
   CalendarClock,
+  CalendarDays,
   Bot,
   ClipboardList,
   UserRoundCog,
+  UserRoundPlus,
   Loader2,
   Plus,
   Check,
@@ -174,6 +206,9 @@ import {
   Home,
   MoreHorizontal,
   ArrowRight,
+  FileText,
+  Trash2,
+  Upload,
 } from "lucide-react";
 import { SkeletonKanban } from "@/components/skeletons";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
@@ -541,6 +576,7 @@ export function ComercialFunilBoard({
   const [filterMeusLeads, setFilterMeusLeads] = useState(false);
   const [filterMonitoramento, setFilterMonitoramento] =
     useState<MonitoramentoFiltro>("todos");
+  const [filterPeriodo, setFilterPeriodo] = useState(periodoFunilVazio);
   const [corretorFilterOpen, setCorretorFilterOpen] = useState(false);
   const [recoveringStages, setRecoveringStages] = useState(false);
   const fichaGuiada =
@@ -552,6 +588,15 @@ export function ComercialFunilBoard({
     lead: Lead;
     stage: StageId;
   } | null>(null);
+  const [negociacaoAlvo, setNegociacaoAlvo] = useState<{
+    lead: Lead;
+    stage: StageId;
+  } | null>(null);
+  const [negociacaoCriarProposta, setNegociacaoCriarProposta] = useState<
+    boolean | null
+  >(null);
+  const [propostaDoFunil, setPropostaDoFunil] = useState<Lead | null>(null);
+  const [negociacaoSaving, setNegociacaoSaving] = useState(false);
   const [propostaId, setPropostaId] = useState("");
   const [propostaPickerOpen, setPropostaPickerOpen] = useState(false);
   const [criarProposta, setCriarProposta] = useState(false);
@@ -567,13 +612,17 @@ export function ComercialFunilBoard({
     lead: Lead;
     stage: StageId;
     comStatus?: boolean;
+    perguntarProposta?: boolean;
   } | null>(null);
   const [fichaConstrutoraId, setFichaConstrutoraId] = useState("");
   const [fichaEmpreendimentoId, setFichaEmpreendimentoId] = useState("");
   const [fichaFonte, setFichaFonte] = useState("");
+  const [fichaUsado, setFichaUsado] = useState(false);
   const [fichaSaving, setFichaSaving] = useState(false);
   const [construtoras, setConstrutoras] = useState<Construtora[]>([]);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
+  const [imoveisCatalogo, setImoveisCatalogo] = useState<Imovel[]>([]);
+  const [catalogoFichaPronto, setCatalogoFichaPronto] = useState(false);
   const [vendaConferencia, setVendaConferencia] = useState<{
     lead: Lead;
     stage: StageId;
@@ -583,6 +632,10 @@ export function ComercialFunilBoard({
   const [vendaObs, setVendaObs] = useState("");
   const [vendaStatus1, setVendaStatus1] = useState("");
   const [vendaStatus2, setVendaStatus2] = useState("Vendido");
+  const [vendaPropostas, setVendaPropostas] = useState<Proposta[]>([]);
+  const [vendaPropostaId, setVendaPropostaId] = useState("");
+  const [vendaExigirProposta, setVendaExigirProposta] = useState(false);
+  const [criarPropostaVenda, setCriarPropostaVenda] = useState(false);
   const [escolhaVenda, setEscolhaVenda] = useState<{
     lead: Lead;
     stage: StageId;
@@ -592,6 +645,7 @@ export function ComercialFunilBoard({
     lead: Lead;
     stage: StageId;
     doc: Documentacao;
+    perguntarProposta?: boolean;
   } | null>(null);
   const [statusEtapa1, setStatusEtapa1] = useState("");
   const [statusEtapa2, setStatusEtapa2] = useState("");
@@ -676,6 +730,22 @@ export function ComercialFunilBoard({
         : (corretorOptions.find((c) => c.id === filterCorretorId)?.name ??
           "Corretor");
 
+  const recortePeriodoOptions = useMemo(
+    () =>
+      isRecorteFunilPeriodo(filterPeriodo.periodo)
+        ? listRecorteFunilOptions(
+            filterPeriodo.periodo,
+            allLeads.map((lead) => lead.createdAt ?? lead.updatedAtIso),
+          )
+        : [],
+    [allLeads, filterPeriodo.periodo],
+  );
+
+  const intervaloPeriodo = useMemo(
+    () => resolveFunilPeriodo(filterPeriodo),
+    [filterPeriodo],
+  );
+
   const teamScope = useMemo(() => {
     const memberIds = new Set<string>();
     const equipeIds = new Set<string>();
@@ -758,6 +828,12 @@ export function ComercialFunilBoard({
       list = list.filter((l) => isLeadCarteiraPropria(l, user.id));
     }
 
+    if (intervaloPeriodo) {
+      list = list.filter((l) =>
+        leadNoPeriodoFunil(l.createdAt, l.updatedAtIso, intervaloPeriodo),
+      );
+    }
+
     if (filterMonitoramento !== "todos") {
       list = list.filter((l) => {
         const mon = l.monitoramento;
@@ -791,6 +867,7 @@ export function ComercialFunilBoard({
     filterEquipeId,
     filterMeusLeads,
     filterMonitoramento,
+    intervaloPeriodo,
     funilAtivo,
     isAdmin,
     isClientesFunil,
@@ -873,6 +950,11 @@ export function ComercialFunilBoard({
     setDetailLead((cur) => (cur ? decorateLeadMonitoramento(cur) : cur));
   }, [funilAtivo]);
   const boardRef = useRef<HTMLDivElement>(null);
+  const [boardEl, setBoardEl] = useState<HTMLDivElement | null>(null);
+  const bindBoardRef = useCallback((node: HTMLDivElement | null) => {
+    boardRef.current = node;
+    setBoardEl(node);
+  }, []);
   const dragOverlayRef = useRef<HTMLDivElement>(null);
   const dragSession = useRef<{
     leadId: string;
@@ -896,11 +978,37 @@ export function ComercialFunilBoard({
   const boardRectRef = useRef<{ left: number; right: number } | null>(null);
   const activeDropStageRef = useRef<StageId | null>(null);
   const dragMoveRafRef = useRef<number | null>(null);
+  const panSession = useRef<{
+    pointerId: number;
+    startX: number;
+    startScroll: number;
+    moved: boolean;
+    onMove: ((e: PointerEvent) => void) | null;
+    onUp: ((e: PointerEvent) => void) | null;
+  } | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
   // Fluxo de perda ao soltar o card na coluna "Perdido".
   const [lostTarget, setLostTarget] = useState<Lead | null>(null);
+  const [arquivosLead, setArquivosLead] = useState<Lead | null>(null);
+  const [contratoLead, setContratoLead] = useState<Lead | null>(null);
+  const [clienteLead, setClienteLead] = useState<Lead | null>(null);
+  const clienteNoMenu = user?.role === "admin";
+  const canContratos = Boolean(
+    user &&
+      canAccessRoute(
+        user.role,
+        "/contratos",
+        user.tenant?.modules ?? null,
+        user.tenant?.plano,
+        user.permissions,
+      ),
+  );
+  const contratoModelos = useMemo(
+    () => contratoTemplatesForRole(user?.role),
+    [user?.role],
+  );
   const [lostMotivo, setLostMotivo] = useState("");
   const [lostMotivoOutro, setLostMotivoOutro] = useState("");
 
@@ -1198,8 +1306,12 @@ export function ComercialFunilBoard({
   }, []);
 
   useEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
+    const el = boardEl;
+    if (!el) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
     updateScrollButtons();
     el.addEventListener("scroll", updateScrollButtons, { passive: true });
     const ro = new ResizeObserver(updateScrollButtons);
@@ -1208,12 +1320,139 @@ export function ComercialFunilBoard({
       el.removeEventListener("scroll", updateScrollButtons);
       ro.disconnect();
     };
-  }, [updateScrollButtons, boardStages.length, loading, catalogLoading]);
+  }, [
+    boardEl,
+    updateScrollButtons,
+    boardStages.length,
+    loading,
+    catalogLoading,
+  ]);
+
+  useEffect(() => {
+    const el = boardEl;
+    if (!el) return;
+
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    const findScroller = () => {
+      let parent: HTMLElement | null = el.parentElement;
+      while (parent) {
+        const overflowY = window.getComputedStyle(parent).overflowY;
+        if (
+          (overflowY === "auto" || overflowY === "scroll") &&
+          parent.scrollHeight > parent.clientHeight + 1
+        ) {
+          return parent;
+        }
+        parent = parent.parentElement;
+      }
+      return null;
+    };
+
+    let scroller = findScroller();
+    let target = scroller ? scroller.scrollTop : window.scrollY;
+    let pending = 0;
+    let frame = 0;
+    let smoothing = false;
+
+    const readScroll = () => (scroller ? scroller.scrollTop : window.scrollY);
+    const writeScroll = (value: number) => {
+      if (scroller) scroller.scrollTop = value;
+      else window.scrollTo(0, value);
+    };
+    const maxScroll = () =>
+      scroller
+        ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        : Math.max(
+            0,
+            document.documentElement.scrollHeight - window.innerHeight,
+          );
+    const clampScroll = (value: number) =>
+      Math.min(maxScroll(), Math.max(0, value));
+
+    const tick = () => {
+      if (smoothing) {
+        const current = readScroll();
+        const diff = target - current;
+        if (Math.abs(diff) < 0.6) {
+          writeScroll(target);
+          frame = 0;
+          smoothing = false;
+          return;
+        }
+        writeScroll(current + diff * 0.38);
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+
+      const delta = pending;
+      pending = 0;
+      frame = 0;
+      if (delta !== 0) writeScroll(clampScroll(readScroll() + delta));
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (dragSession.current?.activated || panSession.current?.moved) return;
+      if (event.shiftKey) return;
+
+      const absX = Math.abs(event.deltaX);
+      const absY = Math.abs(event.deltaY);
+      // Touchpad lateral continua rolando o funil na horizontal.
+      if (absX > absY) return;
+      if (event.deltaY === 0) return;
+
+      // A roda vertical sobe e desce os leads. Sem isso, o overflow-x
+      // do quadro transforma a rolagem do mouse em movimento lateral.
+      const delta =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? event.deltaY * 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? event.deltaY * window.innerHeight
+            : event.deltaY;
+
+      event.preventDefault();
+      if (!frame) scroller = findScroller();
+
+      // O touchpad já manda deltas pequenos e contínuos. A roda do mouse
+      // chega em saltos; aí a animação evita o tranco.
+      const mouseNotch =
+        event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || Math.abs(delta) >= 48;
+
+      if (reduceMotion || !mouseNotch) {
+        smoothing = false;
+        pending += delta;
+        if (!frame) frame = requestAnimationFrame(tick);
+        return;
+      }
+
+      if (!smoothing) {
+        target = readScroll() + pending;
+        pending = 0;
+        smoothing = true;
+      }
+      target = clampScroll(target + delta);
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [boardEl]);
 
   function scrollBoard(direction: -1 | 1) {
     const el = boardRef.current;
     if (!el) return;
-    el.scrollBy({ left: direction * COLUMN_STEP_PX, behavior: "smooth" });
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    const next = Math.min(
+      max,
+      Math.max(0, el.scrollLeft + direction * COLUMN_STEP_PX),
+    );
+    el.scrollTo({ left: next, behavior: "smooth" });
+    window.setTimeout(updateScrollButtons, 280);
   }
 
   useEffect(() => {
@@ -1231,8 +1470,92 @@ export function ComercialFunilBoard({
       }
       document.body.classList.remove("funil-card-dragging");
       dragSession.current = null;
+      const pan = panSession.current;
+      if (pan?.onMove) window.removeEventListener("pointermove", pan.onMove);
+      if (pan?.onUp) {
+        window.removeEventListener("pointerup", pan.onUp);
+        window.removeEventListener("pointercancel", pan.onUp);
+      }
+      document.body.classList.remove("funil-board-panning");
+      panSession.current = null;
     };
   }, []);
+
+  function stopBoardPan(pointerId: number) {
+    const pan = panSession.current;
+    if (!pan || pan.pointerId !== pointerId) return;
+    if (pan.onMove) window.removeEventListener("pointermove", pan.onMove);
+    if (pan.onUp) {
+      window.removeEventListener("pointerup", pan.onUp);
+      window.removeEventListener("pointercancel", pan.onUp);
+    }
+    panSession.current = null;
+    document.body.classList.remove("funil-board-panning");
+    boardRef.current?.classList.add("scroll-smooth");
+    updateScrollButtons();
+  }
+
+  function onBoardPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    if (dragSession.current || panSession.current) return;
+    const board = e.currentTarget;
+    if (board.scrollWidth <= board.clientWidth + 1) return;
+    const rect = board.getBoundingClientRect();
+    if (e.clientY > rect.top + board.clientHeight) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        "button, a, input, textarea, select, [data-lead-card], [role='button']",
+      )
+    ) {
+      return;
+    }
+
+    const pointerId = e.pointerId;
+    let panFrame = 0;
+    let pendingX = e.clientX;
+    const applyPan = () => {
+      panFrame = 0;
+      const pan = panSession.current;
+      if (!pan || pan.pointerId !== pointerId) return;
+      const dx = pendingX - pan.startX;
+      if (!pan.moved) {
+        if (Math.abs(dx) < 4) return;
+        pan.moved = true;
+        board.classList.remove("scroll-smooth");
+        document.body.classList.add("funil-board-panning");
+      }
+      const max = Math.max(0, board.scrollWidth - board.clientWidth);
+      board.scrollLeft = Math.min(max, Math.max(0, pan.startScroll - dx));
+    };
+    const onMove = (ev: PointerEvent) => {
+      const pan = panSession.current;
+      if (!pan || pan.pointerId !== ev.pointerId) return;
+      pendingX = ev.clientX;
+      if (!panFrame) panFrame = requestAnimationFrame(applyPan);
+    };
+    const onUp = (ev: PointerEvent) => {
+      pendingX = ev.clientX;
+      if (panFrame) {
+        cancelAnimationFrame(panFrame);
+        panFrame = 0;
+      }
+      applyPan();
+      stopBoardPan(ev.pointerId);
+    };
+
+    panSession.current = {
+      pointerId,
+      startX: e.clientX,
+      startScroll: board.scrollLeft,
+      moved: false,
+      onMove,
+      onUp,
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
 
   function cacheColumnRects() {
     const board = boardRef.current;
@@ -1473,21 +1796,70 @@ export function ComercialFunilBoard({
   }
 
   async function loadCatalogoFicha() {
-    if (construtoras.length > 0 && empreendimentos.length > 0) return;
+    if (catalogoFichaPronto) return;
     try {
-      const [c, e] = await Promise.all([
+      const [c, e, imoveis] = await Promise.all([
         fetchConstrutoras(),
         fetchEmpreendimentos(),
+        fetchCaptacaoImoveis().catch(() => [] as Imovel[]),
       ]);
       setConstrutoras(c);
       setEmpreendimentos(e);
+      setImoveisCatalogo(imoveis);
+      setCatalogoFichaPronto(true);
     } catch (err) {
       toast.error(
         err instanceof ApiError
           ? err.message
-          : "Não foi possível carregar construtoras e empreendimentos.",
+          : "Não foi possível carregar o catálogo de imóveis.",
       );
     }
+  }
+
+  const catalogoFicha = useMemo(() => {
+    const idsEspelho = new Set(
+      empreendimentos
+        .map((item) => item.imovelId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const idsEmpreendimento = new Set(empreendimentos.map((item) => item.id));
+    const itens = [
+      ...empreendimentos.map((item) => ({
+        value: item.id,
+        nome: item.nome,
+        usado: Boolean(item.imovelId),
+        empreendimentoId: item.id,
+        imovelId: item.imovelId ?? null,
+        construtoraId: item.construtoraId,
+      })),
+      ...imoveisCatalogo
+        .filter(
+          (item) =>
+            !idsEspelho.has(item.id) &&
+            !(item.empreendimentoId && idsEmpreendimento.has(item.empreendimentoId)),
+        )
+        .map((item) => ({
+          value: `imovel:${item.id}`,
+          nome: item.titulo || "Imóvel usado",
+          usado: true,
+          empreendimentoId: item.empreendimentoId ?? null,
+          imovelId: item.id,
+          construtoraId: null as string | null,
+        })),
+    ];
+    itens.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return itens;
+  }, [empreendimentos, imoveisCatalogo]);
+
+  const catalogoFichaDaConstrutora = useMemo(() => {
+    if (!fichaConstrutoraId) return catalogoFicha;
+    return catalogoFicha.filter(
+      (item) => item.construtoraId === fichaConstrutoraId,
+    );
+  }, [catalogoFicha, fichaConstrutoraId]);
+
+  function itemCatalogoFicha(value: string) {
+    return catalogoFicha.find((item) => item.value === value) ?? null;
   }
 
   async function carregarPropostasDoLead(leadId: string) {
@@ -1499,9 +1871,20 @@ export function ComercialFunilBoard({
     }
   }
 
+  function resetFichaEntradaCampos() {
+    setFichaConstrutoraId("");
+    setFichaEmpreendimentoId("");
+    setFichaFonte("");
+    setFichaUsado(false);
+    setStatusEtapa1("");
+    setStatusEtapa2("");
+    setNegociacaoCriarProposta(null);
+  }
+
   function abrirAnaliseDireta(lead: Lead, stage: StageId) {
     setFichaConstrutoraId(lead.construtoraId ?? "");
     setFichaEmpreendimentoId(lead.empreendimentoId ?? "");
+    setFichaUsado(false);
     setFichaEntrada({ lead, stage });
     void loadCatalogoFicha();
   }
@@ -1511,6 +1894,97 @@ export function ComercialFunilBoard({
     setPropostaValor("");
     setPropostaAlvo({ lead, stage });
     void carregarPropostasDoLead(lead.id);
+  }
+
+  function perguntarPropostaNaNegociacao(lead: Lead, stage: StageId) {
+    setNegociacaoCriarProposta(null);
+    setNegociacaoAlvo({ lead, stage });
+  }
+
+  function statusPedeProposta(status1: string) {
+    return !/reprov/i.test(status1);
+  }
+
+  async function marcarPropostasEmNegociacao(leadId: string) {
+    const doLead = (await fetchPropostas()).filter(
+      (item) => item.leadId === leadId,
+    );
+    await Promise.all(
+      doLead
+        .filter(
+          (item) => item.status === "rascunho" || item.status === "enviada",
+        )
+        .map((item) => updateProposta(item.id, { status: "negociacao" })),
+    );
+  }
+
+  async function abrirNegociacaoComStatus(lead: Lead, stage: StageId) {
+    if (!fichaGuiada) {
+      perguntarPropostaNaNegociacao(lead, stage);
+      return;
+    }
+    try {
+      const docs = await fetchDocumentacoes();
+      const doc = docs.find((item) => item.leadId === lead.id);
+      setNegociacaoCriarProposta(null);
+      if (!doc || antesDaAnalise(lead.stage)) {
+        resetFichaEntradaCampos();
+        setFichaEntrada({
+          lead,
+          stage,
+          comStatus: true,
+          perguntarProposta: true,
+        });
+        void loadCatalogoFicha();
+        return;
+      }
+      if (doc.autor.id !== getSession()?.id) {
+        toast.error("Só quem abriu a ficha pode atualizar os status.");
+        return;
+      }
+      setStatusEtapa1(doc.status1 || "");
+      setStatusEtapa2(doc.status2 || "");
+      setStatusEtapa({ lead, stage, doc, perguntarProposta: true });
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível abrir a ficha.",
+      );
+    }
+  }
+
+  async function confirmarNegociacao(criarPropostaAgora: boolean) {
+    if (!negociacaoAlvo) return;
+    const { lead, stage } = negociacaoAlvo;
+    const stageName = funnelStages.find((s) => s.id === stage)?.name ?? stage;
+    setNegociacaoSaving(true);
+    try {
+      await updateLeadStage(
+        lead.id,
+        stage,
+        isCorretor ? { omitTriagem: true } : undefined,
+      );
+      const doLead = (await fetchPropostas()).filter((item) => item.leadId === lead.id);
+      await Promise.all(
+        doLead
+          .filter((item) => item.status === "rascunho" || item.status === "enviada")
+          .map((item) => updateProposta(item.id, { status: "negociacao" })),
+      );
+      setNegociacaoAlvo(null);
+      toast.success(`${lead.nome} movido para ${stageName}`);
+      if (criarPropostaAgora) {
+        setPropostaDoFunil(lead);
+        return;
+      }
+      afterStageAdvanced(lead, stage);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Não foi possível mover o lead.",
+      );
+    } finally {
+      setNegociacaoSaving(false);
+    }
   }
 
   function abrirVendaDireta(lead: Lead, stage: StageId) {
@@ -1706,6 +2180,15 @@ export function ComercialFunilBoard({
     return indice >= 0 && indice < indiceEtapa(analise.id);
   }
 
+  function saiuDaAnaliseParaPosterior(lead: Lead, stage: StageId) {
+    const papelAtual = funnelStages.find((item) => item.id === lead.stage)?.papel;
+    if (papelAtual !== "analise") return false;
+    const analise = etapaPorPapel("analise");
+    if (!analise) return false;
+    const destino = indiceEtapa(stage);
+    return destino > indiceEtapa(analise.id);
+  }
+
   function etapaDoStatus(status1: string, escolhida: StageId) {
     if (/reprov/i.test(status1)) {
       return etapaPorPapel("reprovado")?.id ?? escolhida;
@@ -1715,12 +2198,29 @@ export function ComercialFunilBoard({
 
   async function confirmarEntradaAnalise() {
     if (!fichaEntrada) return;
-    if (!fichaConstrutoraId || !fichaEmpreendimentoId || !fichaFonte) {
-      toast.error("Informe a construtora, o empreendimento e a fonte.");
+    const itemCatalogo = itemCatalogoFicha(fichaEmpreendimentoId);
+    const usado = fichaUsado || Boolean(itemCatalogo?.usado);
+    if (
+      !fichaFonte ||
+      (!usado && (!fichaConstrutoraId || !itemCatalogo?.empreendimentoId))
+    ) {
+      toast.error(
+        usado
+          ? "Informe a fonte."
+          : "Informe a construtora, o empreendimento e a fonte.",
+      );
       return;
     }
     if (fichaEntrada.comStatus && (!statusEtapa1 || !statusEtapa2)) {
       toast.error("Informe o status da análise e o status do andamento.");
+      return;
+    }
+    if (
+      fichaEntrada.perguntarProposta &&
+      statusPedeProposta(statusEtapa1) &&
+      negociacaoCriarProposta == null
+    ) {
+      toast.error("Diga se quer criar a proposta agora.");
       return;
     }
     setFichaSaving(true);
@@ -1728,9 +2228,15 @@ export function ComercialFunilBoard({
       const doc = await abrirFichaGuiada({
         leadId: fichaEntrada.lead.id,
         nome: fichaEntrada.lead.nome,
-        construtoraId: fichaConstrutoraId,
-        empreendimentoId: fichaEmpreendimentoId,
+        construtoraId: usado
+          ? itemCatalogo?.construtoraId || fichaConstrutoraId || null
+          : fichaConstrutoraId,
+        empreendimentoId: usado
+          ? itemCatalogo?.empreendimentoId || null
+          : itemCatalogo?.empreendimentoId || fichaEmpreendimentoId,
+        imovelId: itemCatalogo?.imovelId || null,
         fonte: fichaFonte,
+        origem: usado ? "usado" : "lancamento",
       });
       const destino = fichaEntrada.comStatus
         ? etapaDoStatus(statusEtapa1, fichaEntrada.stage)
@@ -1742,6 +2248,14 @@ export function ComercialFunilBoard({
         });
       }
       await updateLeadStage(fichaEntrada.lead.id, destino);
+      const papelDestino = funnelStages.find((item) => item.id === destino)?.papel;
+      const criarPropostaAgora =
+        Boolean(fichaEntrada.perguntarProposta) &&
+        papelDestino === "proposta" &&
+        negociacaoCriarProposta === true;
+      if (papelDestino === "proposta") {
+        await marcarPropostasEmNegociacao(fichaEntrada.lead.id);
+      }
       const stageName =
         funnelStages.find((item) => item.id === destino)?.name ?? destino;
       toast.success(
@@ -1749,7 +2263,13 @@ export function ComercialFunilBoard({
           ? `${fichaEntrada.lead.nome} foi para ${stageName}.`
           : `${fichaEntrada.lead.nome} entrou em análise e a ficha foi aberta.`,
       );
+      const leadMovido = fichaEntrada.lead;
       setFichaEntrada(null);
+      if (criarPropostaAgora) {
+        setPropostaDoFunil(leadMovido);
+      } else if (papelDestino === "proposta") {
+        afterStageAdvanced(leadMovido, destino);
+      }
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -1768,6 +2288,10 @@ export function ComercialFunilBoard({
 
   async function prepararVenda(lead: Lead, stage: StageId) {
     try {
+      if (fichaGuiada) {
+        await seguirParaVenda(lead, stage);
+        return;
+      }
       const propostas = await propostasDoLead(lead.id);
       if (propostas.length !== 1) {
         setEscolhaVenda({ lead, stage, propostas });
@@ -1817,10 +2341,21 @@ export function ComercialFunilBoard({
         toast.error("Só quem abriu a ficha pode registrar a venda.");
         return;
       }
+      const propostas = await propostasDoLead(lead.id);
       setVendaVgv(doc.vgv != null ? formatMoneyInput(doc.vgv) : "");
       setVendaObs(doc.obs ?? "");
       setVendaStatus1(doc.status1);
       setVendaStatus2("Vendido");
+      setVendaPropostas(propostas);
+      setVendaPropostaId(
+        doc.propostaId && propostas.some((item) => item.id === doc.propostaId)
+          ? doc.propostaId
+          : propostas.length === 1
+            ? propostas[0].id
+            : "",
+      );
+      setVendaExigirProposta(false);
+      setCriarPropostaVenda(false);
       setVendaConferencia({ lead, stage, doc });
     } catch (err) {
       toast.error(
@@ -1838,14 +2373,23 @@ export function ComercialFunilBoard({
       toast.error("Informe o valor da venda.");
       return;
     }
+    if (vendaExigirProposta && !vendaPropostaId) {
+      toast.error("Selecione ou crie a proposta desta venda.");
+      return;
+    }
     setFichaSaving(true);
     try {
+      if (vendaPropostaId) {
+        await definirPropostaDaVenda(vendaPropostaId, vendaPropostas);
+      }
       await updateDocumentacao(vendaConferencia.doc.id, {
         status1: vendaStatus1 || vendaConferencia.doc.status1,
         status2: vendaStatus2 || "Vendido",
         vgv,
         obs: vendaObs.trim() || null,
         dataVenda: new Date().toISOString().slice(0, 10),
+        propostaId: vendaPropostaId || null,
+        vendaSemProposta: !vendaPropostaId,
       });
       await updateLeadStage(vendaConferencia.lead.id, vendaConferencia.stage);
       toast.success(`${vendaConferencia.lead.nome} foi para venda.`);
@@ -1864,11 +2408,7 @@ export function ComercialFunilBoard({
       const docs = await fetchDocumentacoes();
       const doc = docs.find((item) => item.leadId === lead.id);
       if (!doc || antesDaAnalise(lead.stage)) {
-        setFichaConstrutoraId("");
-        setFichaEmpreendimentoId("");
-        setFichaFonte("");
-        setStatusEtapa1("");
-        setStatusEtapa2("");
+        resetFichaEntradaCampos();
         setFichaEntrada({ lead, stage, comStatus: true });
         void loadCatalogoFicha();
         return;
@@ -1895,6 +2435,14 @@ export function ComercialFunilBoard({
       toast.error("Informe o status da análise e o status do andamento.");
       return;
     }
+    if (
+      statusEtapa.perguntarProposta &&
+      statusPedeProposta(statusEtapa1) &&
+      negociacaoCriarProposta == null
+    ) {
+      toast.error("Diga se quer criar a proposta agora.");
+      return;
+    }
     setFichaSaving(true);
     try {
       await updateDocumentacao(statusEtapa.doc.id, {
@@ -1902,15 +2450,29 @@ export function ComercialFunilBoard({
         status2: statusEtapa2,
       });
       const destino = etapaDoStatus(statusEtapa1, statusEtapa.stage);
+      const papelDestino = funnelStages.find((s) => s.id === destino)?.papel;
       await updateLeadStage(
         statusEtapa.lead.id,
         destino,
         isCorretor ? { omitTriagem: true } : undefined,
       );
+      const criarPropostaAgora =
+        Boolean(statusEtapa.perguntarProposta) &&
+        papelDestino === "proposta" &&
+        negociacaoCriarProposta === true;
+      if (papelDestino === "proposta") {
+        await marcarPropostasEmNegociacao(statusEtapa.lead.id);
+      }
       const stageName =
         funnelStages.find((s) => s.id === destino)?.name ?? destino;
       toast.success(`${statusEtapa.lead.nome} foi para ${stageName}.`);
+      const leadMovido = statusEtapa.lead;
       setStatusEtapa(null);
+      if (criarPropostaAgora) {
+        setPropostaDoFunil(leadMovido);
+      } else if (papelDestino === "proposta") {
+        afterStageAdvanced(leadMovido, destino);
+      }
     } catch (err) {
       toast.error(
         err instanceof ApiError ? err.message : "Não foi possível atualizar a ficha.",
@@ -1939,40 +2501,23 @@ export function ComercialFunilBoard({
       return;
     }
     if (fichaGuiada && papel === "analise") {
-      setFichaConstrutoraId("");
-      setFichaEmpreendimentoId("");
-      setFichaFonte("");
+      resetFichaEntradaCampos();
       setFichaEntrada({ lead, stage });
       void loadCatalogoFicha();
       return;
     }
     if (papel === "proposta") {
-      try {
-        await updateLeadStage(
-          leadId,
-          stage,
-          isCorretor ? { omitTriagem: true } : undefined,
-        );
-        const doLead = (await fetchPropostas()).filter((item) => item.leadId === lead.id);
-        await Promise.all(
-          doLead
-            .filter((item) => item.status === "rascunho" || item.status === "enviada")
-            .map((item) => updateProposta(item.id, { status: "negociacao" })),
-        );
-        toast.success(`${lead.nome} foi para a etapa de proposta.`);
-        void navigate({ to: "/propostas", search: { lead: lead.id } });
-      } catch (err) {
-        toast.error(
-          err instanceof Error ? err.message : "Não foi possível mover o lead.",
-        );
-      }
+      void abrirNegociacaoComStatus(lead, stage);
       return;
     }
     if (papel === "venda") {
       void prepararVenda(lead, stage);
       return;
     }
-    if (fichaGuiada && depoisDaAnalise(stage)) {
+    if (
+      fichaGuiada &&
+      (depoisDaAnalise(stage) || saiuDaAnaliseParaPosterior(lead, stage))
+    ) {
       void abrirStatusEtapa(lead, stage);
       return;
     }
@@ -2097,11 +2642,15 @@ export function ComercialFunilBoard({
     if (fichaGuiada && papelDetalhe === "analise") {
       const target = detailLead;
       setDetailLead(null);
-      setFichaConstrutoraId("");
-      setFichaEmpreendimentoId("");
-      setFichaFonte("");
+      resetFichaEntradaCampos();
       setFichaEntrada({ lead: target, stage });
       void loadCatalogoFicha();
+      return;
+    }
+    if (papelDetalhe === "proposta") {
+      const target = detailLead;
+      setDetailLead(null);
+      void abrirNegociacaoComStatus(target, stage);
       return;
     }
     if (papelDetalhe === "venda") {
@@ -2110,7 +2659,10 @@ export function ComercialFunilBoard({
       void prepararVenda(target, stage);
       return;
     }
-    if (fichaGuiada && depoisDaAnalise(stage)) {
+    if (
+      fichaGuiada &&
+      (depoisDaAnalise(stage) || saiuDaAnaliseParaPosterior(detailLead, stage))
+    ) {
       const target = detailLead;
       setDetailLead(null);
       void abrirStatusEtapa(target, stage);
@@ -2217,7 +2769,7 @@ export function ComercialFunilBoard({
               )}
               <FiltrosPainel
                 kicker={isClientesFunil ? "Clientes" : "Funil"}
-                description="Escolha equipe, corretor e prazo."
+                description="Escolha equipe, corretor, prazo e período."
                 confirmLabel="Ver funil"
                 resultCount={leads.length}
                 activeCount={
@@ -2226,6 +2778,7 @@ export function ComercialFunilBoard({
                     showTeamFilters && isManager && filterCorretorId !== "__all__",
                     !isClientesFunil && isGerente && filterMeusLeads,
                     filterMonitoramento !== "todos",
+                    periodoFunilAtivo(filterPeriodo),
                   ].filter(Boolean).length
                 }
                 onClear={() => {
@@ -2233,6 +2786,7 @@ export function ComercialFunilBoard({
                   setFilterCorretorId("__all__");
                   setFilterMeusLeads(false);
                   setFilterMonitoramento("todos");
+                  setFilterPeriodo(periodoFunilVazio());
                 }}
               >
               {showTeamFilters && isAdmin && (
@@ -2400,6 +2954,113 @@ export function ComercialFunilBoard({
                 </SelectContent>
               </Select>
               </div>
+              <div className="space-y-1.5 sm:col-span-2">
+              <Label className="flex items-center gap-1.5">
+                <CalendarDays className="size-3.5 text-[#079ED4]" />
+                Período
+              </Label>
+              <Select
+                value={filterPeriodo.periodo}
+                onValueChange={(value) => {
+                  const periodo = value as FunilPeriodo;
+                  setFilterPeriodo((atual) => ({
+                    periodo,
+                    recorte: isRecorteFunilPeriodo(periodo)
+                      ? snapYearMonth(
+                          atual.recorte || currentYearMonth(),
+                          periodo,
+                        )
+                      : atual.recorte,
+                    data: periodo === "data" ? atual.data : "",
+                    de: periodo === "personalizado" ? atual.de : "",
+                    ate: periodo === "personalizado" ? atual.ate : "",
+                  }));
+                }}
+              >
+                <SelectTrigger className={FILTRO_CAMPO}>
+                  <SelectValue placeholder="Período" />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {FUNIL_PERIODO_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {isRecorteFunilPeriodo(filterPeriodo.periodo) ? (
+                <Select
+                  value={snapYearMonth(
+                    filterPeriodo.recorte,
+                    filterPeriodo.periodo,
+                  )}
+                  onValueChange={(recorte) =>
+                    setFilterPeriodo((atual) => ({ ...atual, recorte }))
+                  }
+                >
+                  <SelectTrigger className={FILTRO_CAMPO}>
+                    <SelectValue
+                      placeholder={
+                        FUNIL_PERIODO_RECORTE_LABEL[filterPeriodo.periodo] ??
+                        "Recorte"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-72">
+                    {recortePeriodoOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+              {filterPeriodo.periodo === "data" ? (
+                <Input
+                  type="date"
+                  className={FILTRO_CAMPO}
+                  value={filterPeriodo.data}
+                  aria-label="Data específica"
+                  onChange={(e) =>
+                    setFilterPeriodo((atual) => ({
+                      ...atual,
+                      data: e.target.value,
+                    }))
+                  }
+                />
+              ) : null}
+              {filterPeriodo.periodo === "personalizado" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    type="date"
+                    className={FILTRO_CAMPO}
+                    value={filterPeriodo.de}
+                    aria-label="Início do período"
+                    onChange={(e) =>
+                      setFilterPeriodo((atual) => ({
+                        ...atual,
+                        de: e.target.value,
+                      }))
+                    }
+                  />
+                  <Input
+                    type="date"
+                    className={FILTRO_CAMPO}
+                    value={filterPeriodo.ate}
+                    aria-label="Fim do período"
+                    onChange={(e) =>
+                      setFilterPeriodo((atual) => ({
+                        ...atual,
+                        ate: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              ) : null}
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                Leads que chegaram no período escolhido.
+              </p>
+              </div>
               </FiltrosPainel>
               {isPlatformAdmin ? (
                 <Button
@@ -2513,10 +3174,11 @@ export function ComercialFunilBoard({
       )}
 
       <div
-        ref={boardRef}
+        ref={bindBoardRef}
         data-guia="funil-board"
+        onPointerDown={onBoardPointerDown}
         className={cn(
-          "flex gap-3 overflow-x-auto pb-4 -mx-6 px-6 scroll-smooth",
+          "flex gap-3 overflow-x-auto overflow-y-clip pb-4 -mx-6 px-6 scroll-smooth cursor-grab",
         )}
       >
         {boardStages.map((stage) => {
@@ -2530,7 +3192,12 @@ export function ComercialFunilBoard({
             visibleByStage[stage.id] ?? FUNIL_CARDS_PER_COLUMN;
           const visibleLeads = stageLeads.slice(0, cap);
           const hiddenCount = stageLeads.length - visibleLeads.length;
-          const total = stageLeads.reduce((s, l) => s + rendaParaTotal(l.renda), 0);
+          const etapaVendidos = stage.papel === "venda";
+          const total = stageLeads.reduce(
+            (s, l) =>
+              s + (etapaVendidos ? vgvVendaLead(l) : rendaParaTotal(l.renda)),
+            0,
+          );
           return (
             <FunilColumnShell
               key={stage.id}
@@ -2544,6 +3211,7 @@ export function ComercialFunilBoard({
                 {visibleLeads.map((l) => (
                   <Card
                     key={l.id}
+                    data-lead-card={l.id}
                     onPointerDown={(e) => onCardPointerDown(e, l.id)}
                     onClick={() => openDetail(l)}
                     className={cn(
@@ -2706,8 +3374,11 @@ export function ComercialFunilBoard({
                         className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                         aria-hidden
                       />
-                      <span className="text-sm font-semibold leading-tight text-primary">
-                        {rendaExibicao(l)}
+                      <span
+                        className="text-sm font-semibold leading-tight text-primary"
+                        title={etapaVendidos ? "VGV da venda" : "Renda"}
+                      >
+                        {etapaVendidos ? vgvVendaExibicao(l) : rendaExibicao(l)}
                       </span>
                     </div>
                     <EmpreendimentosInteresseChips interesses={l.interesses} />
@@ -2726,19 +3397,11 @@ export function ComercialFunilBoard({
                       </div>
                     </div>
                     <div className="mt-2 flex w-full flex-col gap-1.5">
-                      <div
-                        className={cn(
-                          "flex w-full gap-1.5",
-                          canReassign &&
-                            leadPodeRedistribuir(
-                              l,
-                              funnelStages.find((s) => s.id === l.stage)?.papel,
-                            )
-                            ? "flex-row"
-                            : "flex-col",
-                        )}
-                      >
-                        {l.tipo === "lead" && !isClientesFunil && !isPlatformAdmin ? (
+                      <div className="flex w-full flex-row gap-1.5">
+                        {l.tipo === "lead" &&
+                        !isClientesFunil &&
+                        !isPlatformAdmin &&
+                        !clienteNoMenu ? (
                           <TornarClienteButton
                             compact
                             leadId={l.id}
@@ -2782,6 +3445,73 @@ export function ComercialFunilBoard({
                             Reatribuir
                           </button>
                         ) : null}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              title="Mais ações"
+                              aria-label="Mais ações"
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/30 text-foreground hover:border-primary/30 hover:bg-muted/60"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="w-52"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {clienteNoMenu &&
+                            l.tipo === "lead" &&
+                            !isClientesFunil ? (
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setClienteLead(l);
+                                }}
+                              >
+                                <UserRoundPlus className="mr-2 h-4 w-4" />
+                                Cliente
+                              </DropdownMenuItem>
+                            ) : null}
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setArquivosLead(l);
+                              }}
+                            >
+                              <Upload className="mr-2 h-4 w-4" />
+                              Documentação
+                            </DropdownMenuItem>
+                            {canContratos ? (
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setContratoLead(l);
+                                }}
+                              >
+                                <FileText className="mr-2 h-4 w-4" />
+                                Contratos
+                              </DropdownMenuItem>
+                            ) : null}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setLostMotivo("");
+                                setLostMotivoOutro("");
+                                setLostTarget(l);
+                              }}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Dar perda
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                       <LeadFunilAlerta
                         lead={l}
@@ -3018,6 +3748,44 @@ export function ComercialFunilBoard({
       </Dialog>
 
       <Dialog
+        open={!!negociacaoAlvo}
+        onOpenChange={(open) =>
+          !open && !negociacaoSaving && setNegociacaoAlvo(null)
+        }
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Criar proposta?</DialogTitle>
+            <DialogDescription>
+              {negociacaoAlvo
+                ? `${negociacaoAlvo.lead.nome} vai para ${
+                    funnelStages.find((s) => s.id === negociacaoAlvo.stage)?.name ??
+                    "Negociação"
+                  }. Quer criar uma proposta agora?`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={negociacaoSaving}
+              onClick={() => void confirmarNegociacao(false)}
+            >
+              Não, só mover
+            </Button>
+            <Button
+              type="button"
+              disabled={negociacaoSaving}
+              onClick={() => void confirmarNegociacao(true)}
+            >
+              Sim, criar proposta
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
         open={!!propostaAlvo}
         onOpenChange={(open) => !open && !fichaSaving && setPropostaAlvo(null)}
       >
@@ -3205,6 +3973,52 @@ export function ComercialFunilBoard({
       </Dialog>
 
       <PropostaCadastroDialog
+        open={criarPropostaVenda && !!vendaConferencia}
+        seed={{
+          nome: vendaConferencia?.lead.nome,
+          leadId: vendaConferencia?.lead.id,
+          construtoraId: vendaConferencia?.doc.construtoraId ?? vendaConferencia?.lead.construtoraId ?? undefined,
+          empreendimentoId: vendaConferencia?.doc.empreendimentoId ?? vendaConferencia?.lead.empreendimentoId ?? undefined,
+          corretorId: vendaConferencia?.lead.corretorId ?? undefined,
+          valor: vendaVgv || undefined,
+        }}
+        onOpenChange={(open) => {
+          if (!open) setCriarPropostaVenda(false);
+        }}
+        onCreated={(proposta) => {
+          setVendaPropostas((prev) => [
+            proposta,
+            ...prev.filter((item) => item.id !== proposta.id),
+          ]);
+          setVendaPropostaId(proposta.id);
+          const valorAtual = parseOptionalMoneyInput(vendaVgv);
+          if (valorAtual == null || valorAtual === 0) {
+            setVendaVgv(formatMoneyInput(proposta.valor));
+          }
+          setCriarPropostaVenda(false);
+          toast.success("Proposta criada e vinculada nesta venda.");
+        }}
+      />
+
+      <PropostaCadastroDialog
+        open={!!propostaDoFunil}
+        seed={{
+          nome: propostaDoFunil?.nome,
+          leadId: propostaDoFunil?.id,
+          construtoraId: propostaDoFunil?.construtoraId ?? undefined,
+          empreendimentoId: propostaDoFunil?.empreendimentoId ?? undefined,
+          corretorId: propostaDoFunil?.corretorId ?? undefined,
+        }}
+        onOpenChange={(open) => {
+          if (!open) setPropostaDoFunil(null);
+        }}
+        onCreated={() => {
+          setPropostaDoFunil(null);
+          toast.success("Proposta criada.");
+        }}
+      />
+
+      <PropostaCadastroDialog
         open={criarProposta && !!vendaDiretaAlvo}
         seed={{
           nome: vendaDiretaAlvo?.lead.nome,
@@ -3235,15 +4049,31 @@ export function ComercialFunilBoard({
             </DialogTitle>
             <DialogDescription>
               {fichaEntrada
-                ? fichaEntrada.comStatus
-                  ? `Informe a construtora, o empreendimento, a fonte e os dois status de ${fichaEntrada.lead.nome}. Sem isso o lead não avança.`
-                  : `Informe a construtora, o empreendimento e a fonte de ${fichaEntrada.lead.nome}. Os três são obrigatórios.`
+                ? fichaUsado
+                  ? fichaEntrada.comStatus
+                    ? `Informe a fonte e os dois status de ${fichaEntrada.lead.nome}. Construtora e empreendimento ficaram opcionais.`
+                    : `Informe a fonte de ${fichaEntrada.lead.nome}. Construtora e empreendimento ficaram opcionais.`
+                  : fichaEntrada.comStatus
+                    ? `Informe a construtora, o empreendimento, a fonte e os dois status de ${fichaEntrada.lead.nome}. Sem isso o lead não avança.`
+                    : `Informe a construtora, o empreendimento e a fonte de ${fichaEntrada.lead.nome}. Os três são obrigatórios.`
                 : null}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3" key={fichaEntrada?.lead.id ?? "ficha"}>
+            <Button
+              type="button"
+              variant={fichaUsado ? "default" : "outline"}
+              className="w-full"
+              disabled={fichaSaving}
+              aria-pressed={fichaUsado}
+              onClick={() => setFichaUsado((atual) => !atual)}
+            >
+              {fichaUsado ? "Imóvel usado ligado" : "Imóvel usado"}
+            </Button>
             <div className="space-y-1.5">
-              <Label>Construtora</Label>
+              <Label>
+                Construtora{fichaUsado ? " (opcional)" : ""}
+              </Label>
               <Select
                 value={fichaConstrutoraId}
                 onValueChange={(id) => {
@@ -3260,15 +4090,33 @@ export function ComercialFunilBoard({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Empreendimento</Label>
-              <Select value={fichaEmpreendimentoId} onValueChange={setFichaEmpreendimentoId}>
+              <Label>
+                Empreendimento{fichaUsado ? " (opcional)" : ""}
+              </Label>
+              <Select
+                value={fichaEmpreendimentoId}
+                onValueChange={(id) => {
+                  const item = itemCatalogoFicha(id);
+                  setFichaEmpreendimentoId(id);
+                  setFichaUsado(Boolean(item?.usado));
+                  if (item?.construtoraId) setFichaConstrutoraId(item.construtoraId);
+                }}
+              >
                 <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                 <SelectContent>
-                  {empreendimentos
-                    .filter((item) => !fichaConstrutoraId || item.construtoraId === fichaConstrutoraId)
-                    .map((item) => (
-                      <SelectItem key={item.id} value={item.id}>{item.nome}</SelectItem>
-                    ))}
+                  {catalogoFichaDaConstrutora.length === 0 ? (
+                    <SelectItem value="__none__" disabled>
+                      {fichaConstrutoraId
+                        ? "Nenhum imóvel vinculado a esta construtora"
+                        : "Nenhum imóvel disponível"}
+                    </SelectItem>
+                  ) : (
+                    catalogoFichaDaConstrutora.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.nome}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -3307,6 +4155,46 @@ export function ComercialFunilBoard({
                     </SelectContent>
                   </Select>
                 </div>
+                {fichaEntrada.perguntarProposta &&
+                statusPedeProposta(statusEtapa1) ? (
+                  <div className="space-y-2 rounded-xl border bg-background/70 px-3 py-3">
+                    <Label>Criar proposta?</Label>
+                    <p className="text-xs text-muted-foreground">
+                      {fichaEntrada.lead.nome} vai para{" "}
+                      {funnelStages.find((s) => s.id === fichaEntrada.stage)
+                        ?.name ?? "Negociação"}
+                      . Quer criar uma proposta agora?
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                          negociacaoCriarProposta === false
+                            ? "default"
+                            : "outline"
+                        }
+                        disabled={fichaSaving}
+                        onClick={() => setNegociacaoCriarProposta(false)}
+                      >
+                        Não, só mover
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                          negociacaoCriarProposta === true
+                            ? "default"
+                            : "outline"
+                        }
+                        disabled={fichaSaving}
+                        onClick={() => setNegociacaoCriarProposta(true)}
+                      >
+                        Sim, criar proposta
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
               </>
             ) : null}
           </div>
@@ -3329,7 +4217,9 @@ export function ComercialFunilBoard({
             </DialogTitle>
             <DialogDescription>
               {statusEtapa
-                ? `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}. Reprovado envia o lead para a etapa de reprovado.`
+                ? statusEtapa.perguntarProposta
+                  ? `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}. Reprovado envia o lead para a etapa de reprovado. Se seguir para negociação, diga se quer criar a proposta agora.`
+                  : `Escolha o status da análise e o status do andamento de ${statusEtapa.lead.nome}. Reprovado envia o lead para a etapa de reprovado.`
                 : null}
             </DialogDescription>
           </DialogHeader>
@@ -3356,6 +4246,42 @@ export function ComercialFunilBoard({
                 </SelectContent>
               </Select>
             </div>
+            {statusEtapa?.perguntarProposta &&
+            statusPedeProposta(statusEtapa1) ? (
+              <div className="space-y-2 rounded-xl border bg-background/70 px-3 py-3">
+                <Label>Criar proposta?</Label>
+                <p className="text-xs text-muted-foreground">
+                  {statusEtapa.lead.nome} vai para{" "}
+                  {funnelStages.find((s) => s.id === statusEtapa.stage)?.name ??
+                    "Negociação"}
+                  . Quer criar uma proposta agora?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={
+                      negociacaoCriarProposta === false ? "default" : "outline"
+                    }
+                    disabled={fichaSaving}
+                    onClick={() => setNegociacaoCriarProposta(false)}
+                  >
+                    Não, só mover
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={
+                      negociacaoCriarProposta === true ? "default" : "outline"
+                    }
+                    disabled={fichaSaving}
+                    onClick={() => setNegociacaoCriarProposta(true)}
+                  >
+                    Sim, criar proposta
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setStatusEtapa(null)}>
@@ -3452,47 +4378,145 @@ export function ComercialFunilBoard({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!vendaConferencia} onOpenChange={(open) => !open && !fichaSaving && setVendaConferencia(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Conferir a venda</DialogTitle>
-            <DialogDescription>
-              Revise a ficha e informe o valor. Você pode ajustar a observação antes de confirmar.
-            </DialogDescription>
-          </DialogHeader>
-          {vendaConferencia ? (
-            <div className="space-y-2 text-sm">
-              <p><span className="text-muted-foreground">Lead: </span>{vendaConferencia.doc.nome}</p>
-              <p><span className="text-muted-foreground">Construtora: </span>{vendaConferencia.doc.construtora?.nome ?? "—"}</p>
-              <p><span className="text-muted-foreground">Empreendimento: </span>{vendaConferencia.doc.empreendimento?.nome ?? "—"}</p>
+      <FormDialogShell
+        open={!!vendaConferencia}
+        onOpenChange={(open) => {
+          if (!open && !fichaSaving) {
+            setVendaConferencia(null);
+            setCriarPropostaVenda(false);
+          }
+        }}
+        icon={<Banknote className="size-5" />}
+        title="Conferir a venda"
+        description="Revise a ficha, escolha a proposta se quiser e informe o valor antes de confirmar."
+        centered
+        footer={
+          <FormDialogActions>
+            <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setVendaConferencia(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" disabled={fichaSaving} onClick={() => void confirmarVenda()}>
+              Confirmar venda
+            </Button>
+          </FormDialogActions>
+        }
+      >
+        {vendaConferencia ? (
+          <FormDialogBody className="space-y-4">
+            <FormSection
+              icon={<User className="size-4" />}
+              title={vendaConferencia.doc.nome}
+              description="Dados da ficha que entram nesta venda."
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <DetailField label="Construtora" value={vendaConferencia.doc.construtora?.nome ?? "—"} />
+                <DetailField label="Empreendimento" value={vendaConferencia.doc.empreendimento?.nome ?? "—"} />
+                <DetailField label="Quem abriu" value={vendaConferencia.doc.autor.name} />
+                <DetailField label="Gerente" value={vendaConferencia.doc.gerente?.name ?? "—"} />
+              </div>
+            </FormSection>
+
+            <FormSection
+              icon={<ClipboardList className="size-4" />}
+              title="Status da ficha"
+              description="Ajuste a análise e o andamento antes de fechar a venda."
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Status da análise</Label>
+                  <Select value={vendaStatus1} onValueChange={setVendaStatus1}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {documentacaoStatus1.map((label) => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Status do andamento</Label>
+                  <Select value={vendaStatus2} onValueChange={setVendaStatus2}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {documentacaoStatus2.map((label) => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </FormSection>
+
+            <FormSection
+              icon={<FileText className="size-4" />}
+              title="Proposta"
+              description="A proposta é opcional. Ative a exigência só quando a venda precisar dela."
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setCriarPropostaVenda(true)}
+                >
+                  <Plus className="mr-1 size-3.5" />
+                  Criar proposta
+                </Button>
+              }
+            >
+              <div className="flex items-center justify-between gap-3 rounded-xl border bg-background/70 px-3 py-3">
+                <div>
+                  <p className="text-sm font-medium">Exigir proposta nesta venda</p>
+                  <p className="text-xs text-muted-foreground">
+                    {vendaExigirProposta
+                      ? "Ligado: a venda só confirma com uma proposta vinculada."
+                      : "Desligado: a venda pode seguir sem proposta."}
+                  </p>
+                </div>
+                <Switch
+                  checked={vendaExigirProposta}
+                  onCheckedChange={setVendaExigirProposta}
+                  aria-label="Exigir proposta nesta venda"
+                />
+              </div>
               <div className="space-y-1.5">
-                <Label>Status da análise</Label>
-                <Select value={vendaStatus1} onValueChange={setVendaStatus1}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Label>Proposta do lead</Label>
+                <Select
+                  value={vendaPropostaId || "__none__"}
+                  onValueChange={(value) => {
+                    const id = value === "__none__" ? "" : value;
+                    setVendaPropostaId(id);
+                    const escolhida = vendaPropostas.find((item) => item.id === id);
+                    const valorAtual = parseOptionalMoneyInput(vendaVgv);
+                    if (escolhida && (valorAtual == null || valorAtual === 0)) {
+                      setVendaVgv(formatMoneyInput(escolhida.valor));
+                    }
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione a proposta" />
+                  </SelectTrigger>
                   <SelectContent>
-                    {documentacaoStatus1.map((label) => (
-                      <SelectItem key={label} value={label}>{label}</SelectItem>
+                    <SelectItem value="__none__">Sem proposta</SelectItem>
+                    {vendaPropostas.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.codigo} · {brl(item.valor)} · {rotuloProposta(item)}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {vendaPropostas.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Este lead ainda não tem proposta. Crie uma para vincular aqui.
+                  </p>
+                ) : null}
               </div>
-              <div className="space-y-1.5">
-                <Label>Status do andamento</Label>
-                <Select value={vendaStatus2} onValueChange={setVendaStatus2}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {documentacaoStatus2.map((label) => (
-                      <SelectItem key={label} value={label}>{label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <p><span className="text-muted-foreground">Quem abriu: </span>{vendaConferencia.doc.autor.name}</p>
-              <p><span className="text-muted-foreground">Gerente: </span>{vendaConferencia.doc.gerente?.name ?? "—"}</p>
-              <div className="space-y-1.5 pt-2">
-                <Label>Observação</Label>
-                <Textarea value={vendaObs} onChange={(e) => setVendaObs(e.target.value)} rows={3} />
-              </div>
+            </FormSection>
+
+            <FormSection
+              icon={<Banknote className="size-4" />}
+              title="Fechamento"
+              description="Informe o valor e, se precisar, ajuste a observação."
+            >
               <div className="space-y-1.5">
                 <Label>Valor da venda</Label>
                 <Input
@@ -3501,18 +4525,14 @@ export function ComercialFunilBoard({
                   placeholder="0,00"
                 />
               </div>
-            </div>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={fichaSaving} onClick={() => setVendaConferencia(null)}>
-              Cancelar
-            </Button>
-            <Button type="button" disabled={fichaSaving} onClick={() => void confirmarVenda()}>
-              Confirmar venda
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <div className="space-y-1.5">
+                <Label>Observação</Label>
+                <Textarea value={vendaObs} onChange={(e) => setVendaObs(e.target.value)} rows={3} />
+              </div>
+            </FormSection>
+          </FormDialogBody>
+        ) : null}
+      </FormDialogShell>
 
       <AlertDialog
         open={!!lostTarget}
@@ -3559,6 +4579,95 @@ export function ComercialFunilBoard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <TornarClienteDialog
+        lead={clienteLead}
+        onClose={() => setClienteLead(null)}
+        onConverted={applyLead}
+      />
+
+      <FormDialogShell
+        open={Boolean(arquivosLead)}
+        onOpenChange={(open) => {
+          if (!open) setArquivosLead(null);
+        }}
+        icon={<Upload className="size-5" />}
+        title="Documentação"
+        description={
+          arquivosLead
+            ? `Envie e consulte os documentos de ${arquivosLead.nome}.`
+            : "Envie e consulte os documentos do lead."
+        }
+        contentClassName="px-4 py-5 sm:px-6"
+      >
+        {arquivosLead ? (
+          <DocumentacoesLeadPanel
+            leadId={arquivosLead.id}
+            leadResumo={{
+              nome: arquivosLead.nome,
+              cpf: arquivosLead.cpf,
+              telefone: arquivosLead.telefone,
+              email: arquivosLead.email,
+              empreendimento:
+                arquivosLead.empreendimento?.nome ??
+                interessesAtivos(arquivosLead.interesses).find(
+                  (item) => item.empreendimento?.nome,
+                )?.empreendimento?.nome ??
+                null,
+            }}
+          />
+        ) : null}
+      </FormDialogShell>
+
+      <Dialog
+        open={Boolean(contratoLead)}
+        onOpenChange={(open) => {
+          if (!open) setContratoLead(null);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Contrato</DialogTitle>
+            <DialogDescription>
+              {contratoLead
+                ? `Escolha o modelo. Os dados de ${contratoLead.nome} entram no formulário.`
+                : "Escolha o modelo de contrato."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid max-h-[60vh] gap-2 overflow-y-auto pr-1">
+            {contratoModelos.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                className="rounded-xl border px-3 py-2.5 text-left hover:border-primary/40 hover:bg-primary/5"
+                onClick={() => {
+                  if (!contratoLead) return;
+                  const leadId = contratoLead.id;
+                  setContratoLead(null);
+                  void navigate({
+                    to: "/contratos",
+                    search: { lead: leadId, modelo: template.id },
+                  });
+                }}
+              >
+                <div className="text-sm font-semibold">{template.titulo}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  {template.descricao}
+                </div>
+              </button>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setContratoLead(null)}
+            >
+              Cancelar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <TriagemFunilDialog
         lead={triagemLead}

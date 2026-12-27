@@ -98,7 +98,7 @@ export type Comissao = {
   gerente?: string | ComissaoRelacionamento | null;
   equipe?: string | ComissaoRelacionamento | null;
   dataVenda: string;
-  dataPrevistaRecebimento?: string;
+  dataPrevistaRecebimento?: string | null;
   vgv: number;
   percentualImobiliaria?: number;
   comissaoBruta?: number;
@@ -127,6 +127,33 @@ export type Comissao = {
   percentualPremiacaoGerente?: number;
   valorPremiacaoGerente?: number;
   valorPremiacaoRestante?: number;
+  quantidadeParcelas?: number;
+  parcelas?: Array<{
+    numero: number;
+    percentual: number;
+    valor: number;
+    percentualImobiliaria?: number;
+    percentualIss?: number;
+    percentualTributos?: number;
+    percentualCorretor?: number;
+    percentualGerente?: number;
+    percentualCaixa?: number;
+    percentualSocios?: number;
+    valorCaixa?: number;
+    valorSocios?: number;
+    vencimento?: string | null;
+    semPrevisao?: boolean;
+    status?: "pendente" | "atrasado" | "paga";
+    dataPagamento?: string | null;
+  }>;
+  pagamentos?: Array<{
+    id: string;
+    papel: string | null;
+    valor: number;
+    status: string;
+    vencimento: string;
+    dataPagamento?: string | null;
+  }>;
   status: ComissaoStatus;
   observacao?: string;
   createdAt: string;
@@ -169,23 +196,43 @@ export type ComissaoPremiacao = {
   valorPremiacaoRestante?: number;
 };
 
+export type ComissaoParcelasInput = {
+  quantidadeParcelas?: number;
+  parcelas?: Array<{
+    percentual?: number;
+    percentualImobiliaria?: number;
+    percentualIss?: number;
+    percentualTributos?: number;
+    percentualCorretor?: number;
+    percentualGerente?: number;
+    percentualCaixa?: number;
+    percentualSocios?: number;
+    vencimento?: string;
+    semPrevisao?: boolean;
+  }>;
+};
+
 export type CreateComissaoInput = ComissaoPercentuais &
-  ComissaoPremiacao & {
+  ComissaoPremiacao &
+  ComissaoParcelasInput & {
     documentacaoId: string;
-    dataPrevistaRecebimento: string;
+    dataPrevistaRecebimento?: string;
+    semPrevisao?: boolean;
     status?: ComissaoStatus;
     observacao?: string;
   };
 
 export type CreateComissaoVendaAvulsaInput = ComissaoPercentuais &
-  ComissaoPremiacao & {
+  ComissaoPremiacao &
+  ComissaoParcelasInput & {
     clienteNome: string;
     vgv: number;
     dataVenda: string;
     corretorId: string;
     construtoraId?: string;
     empreendimentoId?: string;
-    dataPrevistaRecebimento: string;
+    dataPrevistaRecebimento?: string;
+    semPrevisao?: boolean;
     status?: ComissaoStatus;
     observacao?: string;
     registrarDocumentacao?: boolean;
@@ -197,8 +244,10 @@ export type CreateTituloComissaoResponse = {
 };
 
 export type UpdateComissaoInput = Partial<ComissaoPercentuais> &
-  Partial<ComissaoPremiacao> & {
+  Partial<ComissaoPremiacao> &
+  ComissaoParcelasInput & {
     dataPrevistaRecebimento?: string;
+    semPrevisao?: boolean;
     status?: ComissaoStatus;
     observacao?: string;
     notaFiscalId?: string | null;
@@ -522,6 +571,31 @@ export async function deleteComissao(id: string): Promise<void> {
   });
 }
 
+export async function pagarParcelaComissao(
+  id: string,
+  numero: number,
+  input: { dataPagamento: string; formaPagamento?: string },
+): Promise<Comissao> {
+  return apiFetch<Comissao>(
+    `/financeiro/comissoes/${id}/parcelas/${numero}/pagar`,
+    {
+      method: "POST",
+      body: input,
+    },
+  );
+}
+
+export async function pagarObrigacaoComissao(
+  id: string,
+  papel: string,
+  input: { dataPagamento: string; formaPagamento?: string },
+): Promise<Comissao> {
+  return apiFetch<Comissao>(`/financeiro/comissoes/${id}/pagamentos/${papel}`, {
+    method: "POST",
+    body: input,
+  });
+}
+
 export async function fetchVisaoGeral(params?: {
   ano?: number;
   mes?: number;
@@ -796,7 +870,9 @@ export type NotaFiscalPdfLeitura = {
   torreBloco: string | null;
 };
 
-export async function lerNotaFiscalPdf(file: File): Promise<NotaFiscalPdfLeitura> {
+export async function lerNotaFiscalPdf(
+  file: File,
+): Promise<NotaFiscalPdfLeitura> {
   const body = new FormData();
   body.set("file", file);
   return apiFetch<NotaFiscalPdfLeitura>("/financeiro/notas-fiscais/ler-pdf", {
@@ -816,7 +892,8 @@ export async function saveNotaFiscal(
   body.set("construtora", input.construtora ?? "");
   body.set("empreendimento", input.empreendimento ?? "");
   body.set("torreBloco", input.torreBloco ?? "");
-  if (input.vgv != null && !Number.isNaN(input.vgv)) body.set("vgv", String(input.vgv));
+  if (input.vgv != null && !Number.isNaN(input.vgv))
+    body.set("vgv", String(input.vgv));
   if (input.dataEmissao) body.set("dataEmissao", input.dataEmissao);
   if (input.file) body.set("file", input.file);
   return apiFetch<NotaFiscal>(

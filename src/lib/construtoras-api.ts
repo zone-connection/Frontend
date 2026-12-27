@@ -7,11 +7,13 @@ export type Construtora = {
   codigo?: string;
   cor: string | null;
   contato: string | null;
+  email?: string | null;
   endereco: string | null;
   cep?: string | null;
   viabilizadorNome: string | null;
   viabilizadorContato: string | null;
   cca: string | null;
+  ccas?: string[] | null;
   driveFolderUrl: string | null;
   logoUrl: string | null;
   createdAt: string;
@@ -46,11 +48,13 @@ export type CreateConstrutoraInput = {
   nome: string;
   cor?: string | null;
   contato?: string;
+  email?: string | null;
   endereco?: string;
   cep?: string | null;
   viabilizadorNome?: string;
   viabilizadorContato?: string;
   cca?: string | null;
+  ccas?: string[] | null;
   driveFolderUrl?: string | null;
   localidadeIds?: string[];
 };
@@ -59,14 +63,24 @@ export type UpdateConstrutoraInput = {
   nome?: string;
   cor?: string | null;
   contato?: string | null;
+  email?: string | null;
   endereco?: string | null;
   cep?: string | null;
   viabilizadorNome?: string | null;
   viabilizadorContato?: string | null;
   cca?: string | null;
+  ccas?: string[] | null;
   driveFolderUrl?: string | null;
   localidadeIds?: string[];
 };
+
+export function construtoraCcas(item: {
+  cca?: string | null;
+  ccas?: string[] | null;
+}) {
+  if (item.ccas?.length) return item.ccas;
+  return item.cca ? [item.cca] : [];
+}
 
 export const CONSTRUTORA_CORES_PRESET = [
   "#3b82f6",
@@ -113,6 +127,7 @@ export async function importarConstrutorasPlanilha(
     nome: string;
     cca?: string;
     telefone?: string;
+    email?: string;
     endereco?: string;
     cep?: string;
     viabilizador?: string;

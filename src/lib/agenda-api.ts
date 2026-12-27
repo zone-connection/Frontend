@@ -61,6 +61,29 @@ export const AGENDAMENTO_TIPO_LABEL: Record<AgendamentoTipo, string> = {
   retirada_chave: "Retirada de chave",
 };
 
+const PREFIXOS_TIPO = AGENDAMENTO_TIPOS.map(
+  (tipo) => AGENDAMENTO_TIPO_LABEL[tipo],
+);
+
+export function prefixoTituloTipo(tipo: AgendamentoTipo) {
+  return `${AGENDAMENTO_TIPO_LABEL[tipo].toLocaleUpperCase("pt-BR")}: `;
+}
+
+export function tituloSemPrefixoTipo(titulo: string) {
+  const texto = titulo.trim();
+  const padrao = new RegExp(
+    `^(${PREFIXOS_TIPO.map((label) =>
+      label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    ).join("|")})\\s*:\\s*`,
+    "i",
+  );
+  return texto.replace(padrao, "").trim();
+}
+
+export function tituloComPrefixoTipo(tipo: AgendamentoTipo, titulo: string) {
+  return `${prefixoTituloTipo(tipo)}${tituloSemPrefixoTipo(titulo)}`;
+}
+
 export const AGENDAMENTO_STATUS_LABEL: Record<AgendamentoStatus, string> = {
   agendado: "Agendado",
   concluido: "Concluído",
@@ -101,7 +124,12 @@ export const WEEKDAY_OPTIONS = [
 
 /** Origem visual no calendário: quem criou o compromisso. */
 export type AgendamentoOrigem =
-  "admin" | "gerente" | "corretor" | "aniversario" | "bloqueio";
+  | "admin"
+  | "gerente"
+  | "corretor"
+  | "aniversario"
+  | "bloqueio"
+  | "google";
 
 export const AGENDAMENTO_ORIGEM_LABEL: Record<AgendamentoOrigem, string> = {
   admin: "Administrador",
@@ -109,6 +137,7 @@ export const AGENDAMENTO_ORIGEM_LABEL: Record<AgendamentoOrigem, string> = {
   corretor: "Corretor (lead/cliente)",
   aniversario: "Aniversário",
   bloqueio: "Bloqueado",
+  google: "Google Agenda",
 };
 
 /** Bolinha do autor na linha do horário (a cor do evento vem do tipo). */
@@ -118,17 +147,19 @@ export const AGENDAMENTO_ORIGEM_DOT: Record<AgendamentoOrigem, string> = {
   corretor: "bg-amber-500",
   aniversario: "bg-rose-500",
   bloqueio: "bg-slate-500",
+  google: "bg-[#4285F4]",
 };
 
 /**
  * Chave visual do evento: o tipo de atividade, mais o aniversário (evento
  * virtual, sem tipo). Define a cor do bloco no calendário.
  */
-export type AgendamentoVisual = AgendamentoTipo | "aniversario";
+export type AgendamentoVisual = AgendamentoTipo | "aniversario" | "google";
 
 export const AGENDAMENTO_VISUAL_LABEL: Record<AgendamentoVisual, string> = {
   ...AGENDAMENTO_TIPO_LABEL,
   aniversario: "Aniversário",
+  google: "Google Agenda",
 };
 
 /**
@@ -151,6 +182,7 @@ export const AGENDAMENTO_TIPO_BLOCK: Record<AgendamentoVisual, string> = {
   bloqueio: `bg-[#d45c5c] border-[#b94a4a] text-white ${BLOQUEIO_HATCH}`,
   retirada_chave: "bg-[#075a82] border-[#054a6b] text-white",
   aniversario: "bg-[#d46aa8] border-[#b85590] text-white",
+  google: "bg-[#4285F4] border-[#3367d6] text-white",
 };
 
 /** Badges e ícones suaves. */
@@ -163,6 +195,7 @@ export const AGENDAMENTO_TIPO_SOFT: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c]/12 text-[#a63d3d] border-[#d45c5c]/30",
   retirada_chave: "bg-[#075a82]/12 text-[#075a82] border-[#075a82]/30",
   aniversario: "bg-[#d46aa8]/12 text-[#a34a80] border-[#d46aa8]/30",
+  google: "bg-[#4285F4]/12 text-[#1a56c4] border-[#4285F4]/30",
 };
 
 /** Ícone (cards, seletor de tipo). */
@@ -175,6 +208,7 @@ export const AGENDAMENTO_TIPO_WELL: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c] text-white",
   retirada_chave: "bg-[#075a82] text-white",
   aniversario: "bg-[#d46aa8] text-white",
+  google: "bg-[#4285F4] text-white",
 };
 
 /** Faixa / acento sólido do tipo. */
@@ -187,6 +221,7 @@ export const AGENDAMENTO_TIPO_ACCENT: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c]",
   retirada_chave: "bg-[#075a82]",
   aniversario: "bg-[#d46aa8]",
+  google: "bg-[#4285F4]",
 };
 
 /** Cards da visão lista: fundo do sistema + faixa colorida à esquerda. */
@@ -200,6 +235,7 @@ export const AGENDAMENTO_TIPO_CARD: Record<AgendamentoVisual, string> = {
     "bg-muted/40 border-[#d45c5c]/40 border-l-[#d45c5c] text-foreground",
   retirada_chave: "bg-card border-border border-l-[#075a82] text-foreground",
   aniversario: "bg-card border-border border-l-[#d46aa8] text-foreground",
+  google: "bg-card border-border border-l-[#4285F4] text-foreground",
 };
 
 /** Marcador da legenda e dos seletores de tipo. */
@@ -212,6 +248,7 @@ export const AGENDAMENTO_TIPO_DOT: Record<AgendamentoVisual, string> = {
   bloqueio: "bg-[#d45c5c]",
   retirada_chave: "bg-[#075a82]",
   aniversario: "bg-[#d46aa8]",
+  google: "bg-[#4285F4]",
 };
 
 export function isAgendamentoAniversario(item: {
@@ -219,6 +256,17 @@ export function isAgendamentoAniversario(item: {
   isAniversario?: boolean;
 }) {
   return Boolean(item.isAniversario) || item.id.startsWith("aniversario:");
+}
+
+export function isAgendamentoGooglePessoal(item: {
+  id: string;
+  isGooglePessoal?: boolean;
+}) {
+  return Boolean(item.isGooglePessoal) || item.id.startsWith("google:");
+}
+
+export function googlePessoalEventId(id: string) {
+  return id.startsWith("google:") ? id.slice("google:".length) || null : null;
 }
 
 export function isAgendamentoBloqueio(item: { tipo: AgendamentoTipo }) {
@@ -328,19 +376,23 @@ export function getAgendamentoCardSubtitle(item: {
 export function getAgendamentoVisual(item: {
   id: string;
   isAniversario?: boolean;
+  isGooglePessoal?: boolean;
   tipo?: AgendamentoTipo;
 }): AgendamentoVisual {
   if (isAgendamentoAniversario(item)) return "aniversario";
+  if (isAgendamentoGooglePessoal(item)) return "google";
   return item.tipo ?? "outro";
 }
 
 export function getAgendamentoOrigem(item: {
   id: string;
   isAniversario?: boolean;
+  isGooglePessoal?: boolean;
   tipo?: AgendamentoTipo;
   autor: { role: Role };
 }): AgendamentoOrigem {
   if (isAgendamentoAniversario(item)) return "aniversario";
+  if (isAgendamentoGooglePessoal(item)) return "google";
   if (item.tipo === "bloqueio") return "bloqueio";
   if (item.autor.role === "admin") return "admin";
   if (item.autor.role === "gerente") return "gerente";
@@ -374,6 +426,8 @@ export interface Agendamento {
   updatedAt: string;
   /** Evento virtual (aniversário de corretor) — somente leitura. */
   isAniversario?: boolean;
+  /** Evento pessoal do Google Agenda — só o dono vê. */
+  isGooglePessoal?: boolean;
   autor: { id: string; name: string; role: Role };
   atribuidoPara: { id: string; name: string; role: Role } | null;
   aprovadoPor: { id: string; name: string } | null;

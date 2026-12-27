@@ -68,6 +68,7 @@ import {
   type ContratoDocumento,
 } from "@/lib/contratos-api";
 import { ApiError } from "@/lib/api";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 
 /** Modelos que o corretor não pode emitir. */
 const TEMPLATES_BLOQUEADOS_CORRETOR: ReadonlySet<ContratoTemplateId> = new Set([
@@ -77,13 +78,16 @@ const TEMPLATES_BLOQUEADOS_CORRETOR: ReadonlySet<ContratoTemplateId> = new Set([
 function canManageListasDocumentos() {
   const session = getSession();
   if (!session) return false;
-  if (session.role === "admin" || session.role === "gerente") return true;
-  return session.role === "super_admin" && Boolean(session.tenantId);
+  if (session.role === "super_admin") return Boolean(session.tenantId);
+  return (
+    sessionHasModuleVerb(session, "contratos", "edit") ||
+    sessionHasModuleVerb(session, "documentacao", "edit")
+  );
 }
 
 function canViewListasDocumentos() {
   if (canManageListasDocumentos()) return true;
-  return getSession()?.role === "corretor";
+  return sessionHasModuleVerb(getSession(), "contratos", "view");
 }
 
 function canUseContratoTemplate(templateId: ContratoTemplateId): boolean {

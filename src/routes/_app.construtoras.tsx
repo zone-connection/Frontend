@@ -36,6 +36,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   FormDialogActions,
   FormDialogBody,
   FormDialogShell,
@@ -44,6 +52,7 @@ import {
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { canViewRankingVendas, isCorretorLike } from "@/lib/permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -74,9 +83,12 @@ import { useCatalog } from "@/lib/catalog-store";
 import {
   catalogColorBadgeClass,
   catalogColorBadgeStyle,
+  isHexColor,
 } from "@/lib/catalog-colors";
 import {
   construtoraBadgeStyle,
+  construtoraCcas,
+  CONSTRUTORA_CORES_PRESET,
   CONSTRUTORA_MAX_IMAGES,
   createConstrutora,
   deleteConstrutora,
@@ -224,11 +236,12 @@ type FormState = {
   nome: string;
   cor: string;
   contato: string;
+  email: string;
   endereco: string;
   cep: string;
   viabilizadorNome: string;
   viabilizadorContato: string;
-  cca: string;
+  ccas: string[];
   driveFolderUrl: string;
 };
 
@@ -236,11 +249,12 @@ const emptyForm = (): FormState => ({
   nome: "",
   cor: "",
   contato: "",
+  email: "",
   endereco: "",
   cep: "",
   viabilizadorNome: "",
   viabilizadorContato: "",
-  cca: "",
+  ccas: [],
   driveFolderUrl: "",
 });
 
@@ -323,19 +337,13 @@ function ConstrutorasPage() {
   const routeSearch = Route.useSearch();
   const navigate = Route.useNavigate();
   const user = getSession();
-  const isAdmin = user?.role === "admin";
   const canViewVendas = canViewRankingVendas(user);
   const showVgvTotal = canViewVendas && !isCorretorLike(user?.role);
-  const canManage =
-    isAdmin ||
-    user?.role === "gerente" ||
-    user?.role === "analista" ||
-    user?.role === "treinee" ||
-    user?.role === "corretor";
-  const canDelete = isAdmin || user?.role === "treinee";
-  const canCreate = canManage;
+  const canCreate = sessionHasModuleVerb(user, "construtoras", "create");
+  const canManage = sessionHasModuleVerb(user, "construtoras", "edit");
+  const canDelete = sessionHasModuleVerb(user, "construtoras", "delete");
   const canSeeViabilizadorContato = user?.role !== "corretor";
-  const { catalog } = useCatalog();
+  const { catalog, addItem } = useCatalog();
   const ccas = catalog.cca ?? [];
 
   const [items, setItems] = useState<Construtora[]>([]);
@@ -350,6 +358,11 @@ function ConstrutorasPage() {
   const [codigoVisivel, setCodigoVisivel] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [ccaCreateOpen, setCcaCreateOpen] = useState(false);
+  const [ccaNome, setCcaNome] = useState("");
+  const [ccaEmail, setCcaEmail] = useState("");
+  const [ccaCor, setCcaCor] = useState<string>(CONSTRUTORA_CORES_PRESET[0]);
+  const [ccaSaving, setCcaSaving] = useState(false);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
   const [selectedEmpreendimentos, setSelectedEmpreendimentos] = useState<
     string[]
@@ -622,13 +635,14 @@ function ConstrutorasPage() {
       nome: item.nome,
       cor: item.cor ?? "",
       contato: item.contato ? formatPhone(item.contato) : "",
+      email: item.email ?? "",
       endereco: item.endereco ?? "",
       cep: item.cep ? formatCep(item.cep) : "",
       viabilizadorNome: item.viabilizadorNome ?? "",
       viabilizadorContato: item.viabilizadorContato
         ? formatPhone(item.viabilizadorContato)
         : "",
-      cca: item.cca ?? "",
+      ccas: construtoraCcas(item),
       driveFolderUrl: item.driveFolderUrl ?? "",
     });
     setCodigoVisivel(item.codigo ?? "");
@@ -681,6 +695,11 @@ function ConstrutorasPage() {
       toast.error(PHONE_INVALID_MESSAGE);
       return;
     }
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setFormTab("contato");
+      toast.error("Informe um e-mail válido ou deixe em branco.");
+      return;
+    }
     if (
       form.viabilizadorContato.trim() &&
       !isValidPhone(form.viabilizadorContato)
@@ -706,13 +725,15 @@ function ConstrutorasPage() {
       nome: form.nome.trim(),
       cor: form.cor.trim() || null,
       contato: form.contato.trim() || null,
+      email: form.email.trim() || null,
       endereco: form.endereco.trim() || null,
       cep: form.cep.trim() || null,
       viabilizadorNome: form.viabilizadorNome.trim() || null,
       ...(canSeeViabilizadorContato
         ? { viabilizadorContato: form.viabilizadorContato.trim() || null }
         : {}),
-      cca: form.cca.trim() || null,
+      cca: form.ccas[0] ?? null,
+      ccas: form.ccas,
       driveFolderUrl: driveFolderUrl || null,
       localidadeIds: selectedLocalidades,
     };
@@ -724,6 +745,7 @@ function ConstrutorasPage() {
           nome: payload.nome,
           cor: payload.cor,
           contato: payload.contato ?? undefined,
+          email: payload.email,
           endereco: payload.endereco ?? undefined,
           cep: payload.cep,
           viabilizadorNome: payload.viabilizadorNome ?? undefined,
@@ -734,6 +756,7 @@ function ConstrutorasPage() {
               }
             : {}),
           cca: payload.cca,
+          ccas: payload.ccas,
           driveFolderUrl: payload.driveFolderUrl,
           localidadeIds: payload.localidadeIds,
         });
@@ -785,6 +808,56 @@ function ConstrutorasPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  function openCcaCreate() {
+    setCcaNome("");
+    setCcaEmail("");
+    setCcaCor(
+      CONSTRUTORA_CORES_PRESET[ccas.length % CONSTRUTORA_CORES_PRESET.length],
+    );
+    setCcaCreateOpen(true);
+  }
+
+  async function criarCca() {
+    const nome = ccaNome.trim();
+    const email = ccaEmail.trim();
+    if (!nome) {
+      toast.error("Informe o nome do CCA.");
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("Informe um e-mail válido para o CCA.");
+      return;
+    }
+    if (!isHexColor(ccaCor)) {
+      toast.error("Informe a cor hexadecimal do CCA (#RRGGBB).");
+      return;
+    }
+    setCcaSaving(true);
+    try {
+      const criado = await addItem({
+        type: "cca",
+        label: nome,
+        color: ccaCor,
+        email,
+      });
+      setForm((prev) =>
+        prev.ccas.includes(criado.label)
+          ? prev
+          : { ...prev, ccas: [...prev.ccas, criado.label] },
+      );
+      setCcaCreateOpen(false);
+      setCcaNome("");
+      setCcaEmail("");
+      toast.success("CCA cadastrado.");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Não foi possível cadastrar o CCA.",
+      );
+    } finally {
+      setCcaSaving(false);
     }
   }
 
@@ -1440,21 +1513,26 @@ function ConstrutorasPage() {
                           {item.codigo || "—"}
                         </TableCell>
                         <TableCell>
-                          {item.cca ? (
-                            <Badge
-                              className={cn(
-                                catalogColorBadgeClass(
-                                  ccas.find((c) => c.label === item.cca)?.color,
-                                ),
-                                "!h-6 !w-auto max-w-[9rem] justify-center rounded-full px-2.5",
-                              )}
-                              style={catalogColorBadgeStyle(
-                                ccas.find((c) => c.label === item.cca)?.color,
-                              )}
-                              title={item.cca}
-                            >
-                              {item.cca}
-                            </Badge>
+                          {construtoraCcas(item).length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {construtoraCcas(item).map((cca) => (
+                                <Badge
+                                  key={cca}
+                                  className={cn(
+                                    catalogColorBadgeClass(
+                                      ccas.find((c) => c.label === cca)?.color,
+                                    ),
+                                    "!h-6 !w-auto max-w-[9rem] justify-center rounded-full px-2.5",
+                                  )}
+                                  style={catalogColorBadgeStyle(
+                                    ccas.find((c) => c.label === cca)?.color,
+                                  )}
+                                  title={cca}
+                                >
+                                  {cca}
+                                </Badge>
+                              ))}
+                            </div>
                           ) : (
                             "—"
                           )}
@@ -1878,7 +1956,7 @@ function ConstrutorasPage() {
                   className="gap-1.5 rounded-full px-3"
                 >
                   <User className="h-3.5 w-3.5" />
-                  Viabilizador
+                  CCA e viabilizador
                 </TabsTrigger>
                 <TabsTrigger value="book" className="gap-1.5 rounded-full px-3">
                   <FolderOpen className="h-3.5 w-3.5" />
@@ -1973,49 +2051,6 @@ function ConstrutorasPage() {
                     onChange={(hex) => setField("cor", hex)}
                     disabled={readOnly}
                   />
-                  <div className="space-y-2">
-                    <Label>CCA</Label>
-                    <Select
-                      value={form.cca || "__none__"}
-                      onValueChange={(value) =>
-                        setField("cca", value === "__none__" ? "" : value)
-                      }
-                      disabled={readOnly}
-                    >
-                      <SelectTrigger className="h-10">
-                        <SelectValue placeholder="Selecione o CCA" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">Sem CCA</SelectItem>
-                        {form.cca && !ccas.some((c) => c.label === form.cca) ? (
-                          <SelectItem value={form.cca}>{form.cca}</SelectItem>
-                        ) : null}
-                        {ccas.map((item) => (
-                          <SelectItem key={item.id} value={item.label}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {form.cca ? (
-                      <Badge
-                        className={catalogColorBadgeClass(
-                          ccas.find((c) => c.label === form.cca)?.color,
-                        )}
-                        style={catalogColorBadgeStyle(
-                          ccas.find((c) => c.label === form.cca)?.color,
-                        )}
-                        title={form.cca}
-                      >
-                        {form.cca}
-                      </Badge>
-                    ) : null}
-                    {!readOnly && ccas.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        Cadastre CCAs em Configurações para selecionar aqui.
-                      </p>
-                    ) : null}
-                  </div>
                 </div>
               </div>
             </FormSection>
@@ -2025,7 +2060,7 @@ function ConstrutorasPage() {
             <FormSection
               icon={<Phone className="h-4 w-4" />}
               title="Contato"
-              description="Telefone e endereço da construtora."
+              description="Telefone, e-mail e endereço da construtora."
             >
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -2041,6 +2076,20 @@ function ConstrutorasPage() {
                     }
                     disabled={readOnly}
                     maxLength={15}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="email">E-mail</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    placeholder="contato@construtora.com"
+                    value={form.email}
+                    onChange={(e) => setField("email", e.target.value)}
+                    disabled={readOnly}
+                    maxLength={255}
                   />
                 </div>
                 <CampoCep
@@ -2069,47 +2118,122 @@ function ConstrutorasPage() {
               <TabsContent value="viabilizador" className="mt-4">
             <FormSection
               icon={<User className="h-4 w-4" />}
-              title="Viabilizador"
-              description="Pessoa de referência para viabilizar propostas nesta construtora."
+              title="CCA e viabilizador"
+              description="CCAs da construtora e pessoa de referência para viabilizar propostas."
             >
-              <div
-                className={
-                  canSeeViabilizadorContato
-                    ? "grid gap-4 sm:grid-cols-2"
-                    : "grid gap-4"
-                }
-              >
+              <div className="grid gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="viabilizadorNome">Nome</Label>
-                  <Input
-                    id="viabilizadorNome"
-                    value={form.viabilizadorNome}
-                    onChange={(e) =>
-                      setField("viabilizadorNome", e.target.value)
-                    }
-                    disabled={readOnly}
-                  />
+                  <Label>CCA</Label>
+                  <div className="flex gap-2">
+                    <Select
+                      key={form.ccas.join("\0")}
+                      onValueChange={(value) => {
+                        if (!value || form.ccas.includes(value)) return;
+                        setField("ccas", [...form.ccas, value]);
+                      }}
+                      disabled={readOnly}
+                    >
+                      <SelectTrigger className="h-10 flex-1">
+                        <SelectValue placeholder="Adicionar CCA" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ccas
+                          .filter((item) => !form.ccas.includes(item.label))
+                          .map((item) => (
+                            <SelectItem key={item.id} value={item.label}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    {!readOnly ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-10 shrink-0"
+                        onClick={openCcaCreate}
+                      >
+                        <Plus className="mr-1 h-3.5 w-3.5" />
+                        Cadastrar CCA
+                      </Button>
+                    ) : null}
+                  </div>
+                  {form.ccas.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {form.ccas.map((cca) => (
+                        <Badge
+                          key={cca}
+                          className={cn(
+                            catalogColorBadgeClass(
+                              ccas.find((c) => c.label === cca)?.color,
+                            ),
+                            "!h-6 !w-auto max-w-full justify-center gap-1 rounded-full px-2.5",
+                          )}
+                          style={catalogColorBadgeStyle(
+                            ccas.find((c) => c.label === cca)?.color,
+                          )}
+                          title={cca}
+                        >
+                          {cca}
+                          {!readOnly ? (
+                            <button
+                              type="button"
+                              className="rounded-full p-0.5 hover:bg-black/10"
+                              aria-label={`Remover ${cca}`}
+                              onClick={() =>
+                                setField(
+                                  "ccas",
+                                  form.ccas.filter((item) => item !== cca),
+                                )
+                              }
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          ) : null}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                {canSeeViabilizadorContato ? (
+                <div
+                  className={
+                    canSeeViabilizadorContato
+                      ? "grid gap-4 sm:grid-cols-2"
+                      : "grid gap-4"
+                  }
+                >
                   <div className="space-y-2">
-                    <Label htmlFor="viabilizadorContato">Telefone</Label>
+                    <Label htmlFor="viabilizadorNome">Nome</Label>
                     <Input
-                      id="viabilizadorContato"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      placeholder={PHONE_PLACEHOLDER}
-                      value={form.viabilizadorContato}
+                      id="viabilizadorNome"
+                      value={form.viabilizadorNome}
                       onChange={(e) =>
-                        setField(
-                          "viabilizadorContato",
-                          formatPhone(e.target.value),
-                        )
+                        setField("viabilizadorNome", e.target.value)
                       }
                       disabled={readOnly}
-                      maxLength={15}
                     />
                   </div>
-                ) : null}
+                  {canSeeViabilizadorContato ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="viabilizadorContato">Telefone</Label>
+                      <Input
+                        id="viabilizadorContato"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        placeholder={PHONE_PLACEHOLDER}
+                        value={form.viabilizadorContato}
+                        onChange={(e) =>
+                          setField(
+                            "viabilizadorContato",
+                            formatPhone(e.target.value),
+                          )
+                        }
+                        disabled={readOnly}
+                        maxLength={15}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               </div>
             </FormSection>
               </TabsContent>
@@ -2379,6 +2503,64 @@ function ConstrutorasPage() {
           </FormDialogActions>
         </form>
       </FormDialogShell>
+
+      <Dialog open={ccaCreateOpen} onOpenChange={setCcaCreateOpen}>
+        <DialogContent className="z-[60] sm:max-w-md" overlayClassName="z-[60]">
+          <DialogHeader>
+            <DialogTitle>Cadastrar CCA</DialogTitle>
+            <DialogDescription>
+              Informe o nome, o e-mail e a cor do CCA.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="construtora-cca-nome">Nome</Label>
+              <Input
+                id="construtora-cca-nome"
+                value={ccaNome}
+                onChange={(event) => setCcaNome(event.target.value)}
+                placeholder="Ex.: CCA Norte"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="construtora-cca-email">E-mail</Label>
+              <Input
+                id="construtora-cca-email"
+                type="email"
+                value={ccaEmail}
+                onChange={(event) => setCcaEmail(event.target.value)}
+                placeholder="cca@email.com"
+              />
+            </div>
+            <CorPicker
+              id="construtora-cca-cor"
+              label="Cor"
+              value={ccaCor}
+              onChange={setCcaCor}
+              previewLabel={ccaNome || "Prévia"}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCcaCreateOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={ccaSaving}
+              onClick={() => void criarCca()}
+            >
+              {ccaSaving ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : null}
+              Salvar CCA
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog
         open={!!deleteId}

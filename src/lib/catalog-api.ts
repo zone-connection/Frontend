@@ -36,6 +36,7 @@ export interface CatalogItem {
   label: string;
   slug: string | null;
   color: string | null;
+  email?: string | null;
   sortOrder: number;
   active: boolean;
   /** Presente em etapas do funil (via funil ativo). */
@@ -51,11 +52,13 @@ export interface CreateCatalogInput {
   label: string;
   /** Classes Tailwind da badge (etapas, origens, tags, motivos). */
   color?: string;
+  email?: string | null;
 }
 
 export interface UpdateCatalogInput {
   label?: string;
   color?: string;
+  email?: string | null;
   active?: boolean;
 }
 

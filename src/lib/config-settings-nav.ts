@@ -16,6 +16,7 @@ export const CONFIG_ITEMS = [
   "automacoes",
   "metas",
   "financeiro",
+  "propostas",
   "listas",
   "tags-documentos",
   "documentacao",
@@ -156,6 +157,7 @@ export function buildConfigModules(flags: ConfigNavFlags): ConfigNavModule[] {
     if (flags.showFinanceiro) {
       operacaoItems.push({ id: "financeiro", label: "Financeiro" });
     }
+    operacaoItems.push({ id: "propostas", label: "Propostas" });
   } else if (flags.showFunil) {
     operacaoItems.push({ id: "funil", label: "Funis" });
     if (flags.showAutomacoes) {

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -148,6 +149,81 @@ function errorMessage(err: unknown, fallback: string) {
   if (err instanceof ApiError) return err.message;
   if (err instanceof Error && err.message) return err.message;
   return fallback;
+}
+
+const CONJUGE_PREVIEW_KEY = "crm-lead-conjuge-preview";
+
+function localhostConjugePreview() {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname;
+  return host === "localhost" || host === "127.0.0.1";
+}
+
+function apiAindaSemConjuge(err: unknown) {
+  const message = errorMessage(err, "");
+  return /should not exist/i.test(message) && /temConjuge|conjuge/i.test(message);
+}
+
+function readConjugePreview(leadId: string): {
+  temConjuge: boolean;
+  conjuge: Lead["conjuge"];
+} | null {
+  if (!localhostConjugePreview()) return null;
+  try {
+    const raw = sessionStorage.getItem(CONJUGE_PREVIEW_KEY);
+    if (!raw) return null;
+    const all = JSON.parse(raw) as Record<
+      string,
+      { temConjuge?: boolean; conjuge?: Lead["conjuge"] }
+    >;
+    const item = all[leadId];
+    if (!item) return null;
+    return {
+      temConjuge: item.temConjuge === true,
+      conjuge: item.conjuge ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeConjugePreview(
+  leadId: string,
+  preview: { temConjuge: boolean; conjuge: Lead["conjuge"] },
+) {
+  if (!localhostConjugePreview()) return;
+  let all: Record<string, { temConjuge: boolean; conjuge: Lead["conjuge"] }> = {};
+  try {
+    const raw = sessionStorage.getItem(CONJUGE_PREVIEW_KEY);
+    if (raw) all = JSON.parse(raw) as typeof all;
+  } catch {
+    all = {};
+  }
+  all[leadId] = preview;
+  sessionStorage.setItem(CONJUGE_PREVIEW_KEY, JSON.stringify(all));
+}
+
+function clearConjugePreview(leadId: string) {
+  if (!localhostConjugePreview()) return;
+  try {
+    const raw = sessionStorage.getItem(CONJUGE_PREVIEW_KEY);
+    if (!raw) return;
+    const all = JSON.parse(raw) as Record<string, unknown>;
+    delete all[leadId];
+    sessionStorage.setItem(CONJUGE_PREVIEW_KEY, JSON.stringify(all));
+  } catch {
+    sessionStorage.removeItem(CONJUGE_PREVIEW_KEY);
+  }
+}
+
+function withConjugePreview(lead: Lead): Lead {
+  const preview = readConjugePreview(lead.id);
+  if (!preview) return lead;
+  return {
+    ...lead,
+    temConjuge: preview.temConjuge,
+    conjuge: preview.conjuge ?? lead.conjuge ?? null,
+  };
 }
 
 type FieldKind = "text" | "phone" | "money" | "select";
@@ -574,6 +650,10 @@ export function LeadDetalheDialog({
   onAddAtividade?: () => void;
 }) {
   const { funnelStages, origens, colorByLabel } = useCatalog();
+  const fichaLead = useMemo(
+    () => (lead ? withConjugePreview(lead) : null),
+    [lead],
+  );
   const hasOzapChat = getSession()?.tenant?.hasOzapConnection === true;
   const [tab, setTab] = useState("atividade");
   const [triagemTexto, setTriagemTexto] = useState("");
@@ -786,7 +866,7 @@ export function LeadDetalheDialog({
                 Detalhes de {lead.nome}
               </DialogDescription>
             <LeadFichaView
-                      lead={lead}
+                      lead={fichaLead ?? lead}
               stages={stagesDoLead}
               funnelName={leadFunil?.name}
               email={email}
@@ -803,6 +883,61 @@ export function LeadDetalheDialog({
                     money,
                     required: field === "nome" || field === "telefone",
                   });
+                } catch (err) {
+                  toast.error(errorMessage(err, "Não foi possível salvar."));
+                  throw err;
+                }
+              }}
+              onToggleConjuge={async (ativo) => {
+                if (!lead) return;
+                try {
+                  await patch({ temConjuge: ativo });
+                  clearConjugePreview(lead.id);
+                } catch (err) {
+                  if (apiAindaSemConjuge(err)) {
+                    const base = fichaLead ?? lead;
+                    const next = { ...base, temConjuge: ativo };
+                    writeConjugePreview(lead.id, {
+                      temConjuge: ativo,
+                      conjuge: next.conjuge ?? null,
+                    });
+                    onUpdated?.(next);
+                    return;
+                  }
+                  toast.error(
+                    errorMessage(err, "Não foi possível atualizar o cônjuge."),
+                  );
+                  throw err;
+                }
+              }}
+              onSaveConjuge={async (field, value) => {
+                const base = fichaLead ?? lead;
+                if (!base) return;
+                const atual = base.conjuge ?? {};
+                let nextValue: string | number | null = value.trim() || null;
+                try {
+                  if (field === "telefone" && value.trim()) {
+                    if (!isAcceptedLeadPhone(value)) {
+                      throw new Error(
+                        "Telefone inválido. Use (81) 99999-9999 ou + e o código do país.",
+                      );
+                    }
+                    nextValue = formatPhone(value);
+                  }
+                  if (field === "renda") {
+                    const parsed = parseOptionalMoneyInput(value);
+                    nextValue = parsed != null ? Math.round(parsed) : null;
+                  }
+                  const conjuge = { ...atual, [field]: nextValue };
+                  try {
+                    await patch({ conjuge });
+                    clearConjugePreview(base.id);
+                  } catch (err) {
+                    if (!apiAindaSemConjuge(err)) throw err;
+                    const next = { ...base, temConjuge: true, conjuge };
+                    writeConjugePreview(base.id, { temConjuge: true, conjuge });
+                    onUpdated?.(next);
+                  }
                 } catch (err) {
                   toast.error(errorMessage(err, "Não foi possível salvar."));
                   throw err;

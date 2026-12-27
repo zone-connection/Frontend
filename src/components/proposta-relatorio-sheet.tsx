@@ -8,9 +8,15 @@ import {
   PROPOSTA_EVOLUCAO_OBSERVACAO,
   PROPOSTA_IGPM_TEXTO,
   PROPOSTA_INCC_TEXTO,
+  itensDespesasProposta,
   propostaTemDespesas,
   type PropostaDespesas,
 } from "@/lib/propostas-api";
+import {
+  ehDestaqueComposicao,
+  indiceOrdemValor,
+  valorParcelaCaixa,
+} from "@/lib/proposta-valores-ordem";
 
 export type RelatorioLinha = {
   qtd: string;
@@ -18,25 +24,12 @@ export type RelatorioLinha = {
   valor: string;
   subtotal: string;
   data?: string;
+  chave?: string;
 };
-
-const ORDEM = [
-  "SINAL",
-  "PRÉ-CHAVES",
-  "PÓS-CHAVES",
-  "INTERCALADAS",
-  "FGTS",
-  "MORA BEM",
-  "MCMV",
-  "FINANCIAMENTO",
-  "PARCELA CAIXA (INFORMATIVO)",
-];
 
 export function ordenarLinhasRelatorio(linhas: RelatorioLinha[]) {
   return [...linhas].sort((a, b) => {
-    const ia = ORDEM.indexOf(a.descricao);
-    const ib = ORDEM.indexOf(b.descricao);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    return indiceOrdemValor(a.chave ?? "") - indiceOrdemValor(b.chave ?? "");
   });
 }
 
@@ -58,11 +51,13 @@ export function PropostaRelatorioSheet({
   codigo,
   data,
   clienteNome,
+  segundoProponente,
   subtituloImobiliaria,
   linhas,
   total,
   desconto,
   valorNegociado,
+  parcelaCaixa,
   despesas,
   accent,
 }: {
@@ -71,15 +66,20 @@ export function PropostaRelatorioSheet({
   codigo: string;
   data: string;
   clienteNome: string;
+  segundoProponente?: string | null;
   subtituloImobiliaria: string;
   linhas: RelatorioLinha[];
   total: number;
   desconto: number;
   valorNegociado: number;
+  parcelaCaixa?: number | null;
   despesas?: PropostaDespesas | null;
   accent?: string | null;
 }) {
-  const visiveis = ordenarLinhasRelatorio(linhas);
+  const visiveis = ordenarLinhasRelatorio(linhas).filter(
+    (linha) => linha.chave !== "parcelaCaixa",
+  );
+  const parcelaCaixaVisivel = valorParcelaCaixa(parcelaCaixa);
   const { kicker, display } = splitAgencyName(companyName);
   const [palette, setPalette] = useState<PropostaVisualPalette | null>(null);
 
@@ -104,6 +104,7 @@ export function PropostaRelatorioSheet({
     page: "#F4F7F8",
     line: "#E2E8EC",
     divider: "#079ED4",
+    destaque: "#D6ECF6",
   };
   const style = {
     "--pv-ink": tone.ink,
@@ -116,6 +117,7 @@ export function PropostaRelatorioSheet({
     "--pv-page": tone.page,
     "--pv-line": tone.line,
     "--pv-divider": tone.divider,
+    "--pv-destaque": tone.destaque,
   } as CSSProperties;
 
   return (
@@ -195,7 +197,7 @@ export function PropostaRelatorioSheet({
             </p>
             <span className="mt-4 block h-px w-full bg-[var(--pv-line)]" />
             <p className="mt-4 text-[10px] tracking-[0.18em] text-[var(--pv-muted)]">
-              PROPONENTE
+              {segundoProponente?.trim() ? "PROPONENTE 01" : "PROPONENTE"}
             </p>
             <p className="mt-1 text-[9px] tracking-[0.12em] text-[var(--pv-muted)]">
               NOME DO CLIENTE
@@ -203,6 +205,16 @@ export function PropostaRelatorioSheet({
             <p className="mt-1 text-[14px] font-semibold uppercase">
               {clienteNome.trim() || "----"}
             </p>
+            {segundoProponente?.trim() ? (
+              <>
+                <p className="mt-3 text-[10px] tracking-[0.18em] text-[var(--pv-muted)]">
+                  PROPONENTE 02
+                </p>
+                <p className="mt-1 text-[14px] font-semibold uppercase">
+                  {segundoProponente.trim()}
+                </p>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -237,6 +249,14 @@ export function PropostaRelatorioSheet({
                 </span>
                 <span className="text-[14px] font-medium tabular-nums">
                   {brl(valorNegociado)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[10px] tracking-[0.14em] text-[var(--pv-mist)]">
+                  PARCELA DE FINANCIAMENTO
+                </span>
+                <span className="text-[14px] font-medium tabular-nums">
+                  {brl(parcelaCaixaVisivel)}
                 </span>
               </div>
             </div>
@@ -275,6 +295,11 @@ export function PropostaRelatorioSheet({
                   <tr
                     key={`${linha.descricao}-${linha.qtd}-${index}`}
                     className="border-t border-[var(--pv-line)]"
+                    style={
+                      ehDestaqueComposicao(linha.chave)
+                        ? { backgroundColor: "var(--pv-destaque)" }
+                        : undefined
+                    }
                   >
                     <td className="px-4 py-3 tabular-nums">{linha.qtd}</td>
                     <td className="px-3 py-3 font-semibold uppercase">
@@ -318,20 +343,7 @@ export function PropostaRelatorioSheet({
 }
 
 function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
-  const itens: Array<{ label: string; gratis: boolean; valor: number | null | undefined }> = [];
-  if (despesas.itbiGratis || (despesas.itbi != null && despesas.itbi > 0)) {
-    itens.push({ label: "ITBI", gratis: !!despesas.itbiGratis, valor: despesas.itbi });
-  }
-  if (despesas.registroGratis || (despesas.registro != null && despesas.registro > 0)) {
-    itens.push({
-      label: "Registro",
-      gratis: !!despesas.registroGratis,
-      valor: despesas.registro,
-    });
-  }
-  if (despesas.tac != null && despesas.tac > 0) {
-    itens.push({ label: "TAC", gratis: false, valor: despesas.tac });
-  }
+  const itens = itensDespesasProposta(despesas);
   const temEvolucao =
     (despesas.evolucaoParcelas != null && despesas.evolucaoParcelas > 0) ||
     (despesas.evolucaoInicial != null && despesas.evolucaoInicial > 0) ||
@@ -344,7 +356,9 @@ function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
           DESPESAS ADICIONAIS
         </p>
         <p className="mt-1 text-[12px] text-[var(--pv-muted)]">
-          Custos da aquisição e condições do empreendimento
+          {despesas.propostaUsado
+            ? "Custos da aquisição"
+            : "Custos da aquisição e condições do empreendimento"}
         </p>
       </div>
       {itens.length ? (
@@ -361,14 +375,21 @@ function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
                 <span>{brl(item.valor ?? 0)}</span>
                 {item.gratis ? (
                   <span className="text-[18px] leading-none text-red-700">
-                    X <span className="text-[12px] font-medium">Grátis</span>
+                    X{" "}
+                    <span className="text-[12px] font-medium">
+                      {despesas.propostaUsado ? "Gratuito" : "Grátis"}
+                    </span>
                   </span>
                 ) : null}
+              </p>
+              <p className="mt-2 text-[11px] leading-relaxed text-[var(--pv-muted)]">
+                {item.descricao}
               </p>
             </div>
           ))}
         </div>
       ) : null}
+      {despesas.propostaUsado ? null : (
       <div className="rounded-lg border border-amber-400/70 bg-amber-50 px-4 py-3 text-[12px] leading-relaxed text-[var(--pv-ink)]">
         <p className="text-[10px] font-semibold tracking-[0.14em] text-amber-800">
           INCC
@@ -379,6 +400,7 @@ function DespesasPreview({ despesas }: { despesas: PropostaDespesas }) {
         </p>
         <p className="mt-1">{PROPOSTA_IGPM_TEXTO}</p>
       </div>
+      )}
       {temEvolucao ? (
         <div className="space-y-3">
           <p className="text-[13px] tracking-[0.22em] text-[var(--pv-ink)]">

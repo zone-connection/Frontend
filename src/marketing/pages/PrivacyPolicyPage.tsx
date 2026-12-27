@@ -7,7 +7,7 @@ const CONTACT_MSG =
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalDocument title="Política de Privacidade" updatedAt="22 de agosto de 2026">
+    <LegalDocument title="Política de Privacidade" updatedAt="20 de dezembro de 2026">
       <LegalSection id="introducao" title="1. Introdução">
         <p>
           Esta Política de Privacidade descreve como a{" "}
@@ -51,6 +51,12 @@ export default function PrivacyPolicyPage() {
             o CRM ou produtos autenticados, dados de cadastro, uso da
             plataforma e conteúdo operacional tratados conforme o contrato e
             termos do serviço contratado.
+          </li>
+          <li>
+            <strong>Dados do Google Agenda:</strong> se você conectar a própria
+            conta Google no CRM, tratamos o e-mail da conta, o token de acesso
+            e os dados dos eventos necessários para a sincronização descrita na
+            seção 6.1.
           </li>
         </ul>
       </LegalSection>
@@ -142,19 +148,44 @@ export default function PrivacyPolicyPage() {
         <h3>6.1. Google Agenda (OAuth)</h3>
         <p>
           Usuários autenticados no CRM podem, se quiserem, conectar a própria
-          conta Google em Configurações → Conexões. Pedimos apenas o escopo{" "}
+          conta Google em Configurações → Conexões. Pedimos o escopo{" "}
           <code>calendar.events</code>, além de e-mail para identificar a
-          conta. Com isso, criamos, atualizamos e removemos no Google Agenda as
-          cópias dos compromissos que o usuário já vê no CRM (visitas, ligações,
-          reuniões e tarefas). A sincronização é só do CRM para o Google: não
-          importamos nem alteramos eventos que existam apenas no Calendar.
+          conta. Esse acesso serve só para a agenda do próprio usuário.
         </p>
         <p>
-          O token de acesso fica criptografado e associado à conta do CRM. Não
-          usamos dados do Calendar para anúncios, não vendemos esses dados e não
-          acessamos outros calendários além do necessário para gravar essas
-          cópias. O usuário pode trocar de conta ou desconectar a qualquer
-          momento no CRM; também pode revogar o acesso em{" "}
+          Com a conexão, o CRM cria, atualiza e remove no Google Agenda as
+          cópias dos compromissos que o usuário já vê no sistema, como visitas,
+          ligações, reuniões e tarefas. Bloqueios de horário não são enviados
+          ao Google.
+        </p>
+        <p>
+          O CRM também lê os eventos que existem só no Google Agenda do usuário
+          conectado e os mostra na agenda dele dentro do sistema. Esses eventos
+          pessoais ficam visíveis apenas para quem conectou a conta. Gerente,
+          administrador e demais usuários da imobiliária não veem a agenda
+          pessoal de outra pessoa. O dono pode editar ou excluir esses eventos
+          pelo CRM; a alteração é gravada no Google Agenda.
+        </p>
+        <p>
+          Os eventos pessoais do Google são consultados na hora de abrir a
+          agenda e não viram compromissos do CRM. Guardamos o e-mail da conta
+          conectada, o token de acesso criptografado e o vínculo entre cada
+          compromisso do CRM e a cópia correspondente no Google. Não usamos
+          dados do Calendar para anúncios, não vendemos esses dados e não
+          acessamos a agenda de outra pessoa.
+        </p>
+        <p>
+          O uso das informações recebidas das APIs do Google segue a{" "}
+          <a
+            href="https://developers.google.com/terms/api-services-user-data-policy"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Política de Dados do Usuário dos Serviços de API do Google
+          </a>
+          , inclusive os requisitos de Uso Limitado. O usuário pode trocar de
+          conta ou desconectar a qualquer momento no CRM; também pode revogar o
+          acesso em{" "}
           <a
             href="https://myaccount.google.com/permissions"
             target="_blank"
@@ -162,8 +193,8 @@ export default function PrivacyPolicyPage() {
           >
             myaccount.google.com/permissions
           </a>
-          . Ao desconectar, paramos de enviar novos eventos; os que já foram
-          criados no Google permanecem lá até o usuário apagá-los.
+          . Ao desconectar, o CRM para de ler e enviar eventos. As cópias que
+          já foram criadas no Google permanecem lá até o usuário apagá-las.
         </p>
       </LegalSection>
 

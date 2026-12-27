@@ -189,7 +189,7 @@ export function isTenantOperationEnabled(
   modules: Record<string, boolean> | null | undefined,
   key: OperationKey,
 ): boolean {
-  if (key === "imoveisUsados" || key === "locacao" || key === "parcerias") {
+  if (key === "locacao" || key === "parcerias") {
     return false;
   }
   if (typeof modules?.[key] === "boolean") return modules[key] === true;

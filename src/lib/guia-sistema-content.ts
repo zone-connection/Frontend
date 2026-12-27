@@ -165,7 +165,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Arrastar o card entre etapas",
             detail:
-              "Cada coluna é uma etapa. O papel da etapa dispara regra: Análise abre documentação/fila do analista; Perdido pede motivo; Venda amarra o fechamento.",
+              "Cada coluna é uma etapa. O papel da etapa dispara regra: Análise abre documentação/fila do analista; Negociação pergunta se quer criar proposta; Perdido pede motivo; Venda amarra o fechamento.",
           },
           {
             title: "Abrir o card",
@@ -207,7 +207,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         tips: [
           "Colunas intermediárias não têm papel especial — só organizam o atendimento.",
           "O Funil de Clientes é o mesmo quadro, filtrado em tipo Cliente.",
-          "Borda vermelha no card: prazo da etapa, inatividade ou follow-up atrasado. Registrar uma tarefa tira o lead do atraso e essa tarefa não volta a colocá-lo em atraso.",
+          "Borda vermelha no card: o lead parou sem lembrete, sem histórico e sem avançar etapa. Lead com agendamento, lead aprovado e etapas a partir de análise não entram em atraso. Lead com agendamento aberto e etapas a partir da análise também não são redistribuídos.",
         ],
       },
       {
@@ -254,7 +254,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Google Agenda",
             detail:
-              "A conexão fica em Configurações → Conexões. Eventos do CRM (incluindo os de todas as equipes) vão para o Calendar de quem conectou.",
+              "A conexão fica em Configurações → Conexões. Eventos do CRM vão para o Calendar. Eventos criados só no Google aparecem na agenda de quem conectou; gerente e admin não veem essa agenda pessoal.",
           },
           {
             title: "Criar compromisso",
@@ -612,7 +612,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Montar a composição",
             detail:
-              "Sinal, apartado, pré-chaves, pós-chaves, intercaladas, FGTS, Mora Bem, MCMV, financiamento. Parcela Caixa é só informativa — não entra na soma.",
+              "Sinal, apartado, pré-chaves, pós-chaves, intercaladas, FGTS, Mora Bem, MCMV, financiamento. Parcela de Financiamento é só informativa — não entra na soma.",
           },
           {
             title: "Fechar a diferença",
@@ -640,7 +640,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
             title: "Composição",
             expression:
               "sinal + apartado + pré-chaves + pós-chaves + intercaladas + FGTS + Mora Bem + MCMV + financiamento",
-            note: "Parcela Caixa não entra na soma.",
+            note: "Parcela de Financiamento não entra na soma.",
           },
           {
             title: "Diferença (precisa ser zero)",
@@ -791,12 +791,12 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         href: "/atrasos",
         who: "Só admin e gerente. Admin vê o time todo; gerente vê a própria equipe.",
         summary:
-          "Lista, por corretor, os leads parados, fora do prazo da etapa ou com tarefa vencida. Não depende do período do Ranking — é a foto de agora, para cobrar ação no dia.",
+          "Lista, por corretor, os leads sem lembrete, sem histórico e sem avanço de etapa. Não depende do período do Ranking — é a foto de agora, para cobrar ação no dia.",
         actions: [
           {
             title: "Ler os indicadores",
             detail:
-              "Sem movimentação usa o tempo de inatividade configurado no funil; fora do prazo é a etapa que passou do tempo; follow-ups atrasados são retornos vencidos sem conclusão. Uma tarefa registrada tira o lead do atraso e não gera atraso.",
+              "Entra em atraso o lead que ficou sem lembrete, sem histórico e sem mudar de etapa no tempo de inatividade do funil. Lead com agendamento, lead aprovado e etapas a partir de análise ficam de fora.",
           },
           {
             title: "Abrir o lead",
@@ -811,7 +811,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
         ],
         tips: [
           "O Ranking mostra um aviso resumido com atalho para esta tela e marca em vermelho quem tem pendência.",
-          "Os prazos de etapa e o tempo de inatividade ficam em Configurações → funil.",
+          "O tempo de inatividade fica em Configurações → funil. Lead com agendamento, lead aprovado e etapas a partir de análise não entram nesta lista.",
         ],
       },
       {
@@ -973,7 +973,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Conexões — Google Agenda",
             detail:
-              "Cada usuário conecta o próprio Google Agenda. Compromissos do CRM são enviados ao Calendar; dá para trocar de conta ou desconectar.",
+              "Cada usuário conecta o próprio Google Agenda. Compromissos do CRM são enviados ao Calendar, e os eventos pessoais do Google aparecem só na agenda de quem conectou.",
           },
           {
             title: "Empresa",
@@ -1208,7 +1208,7 @@ export const GUIA_GROUPS: GuiaGroup[] = [
           {
             title: "Lançar comissão",
             detail:
-              "Pode partir de uma venda já cadastrada ou de um cliente ainda sem ficha: nome, valor, data da venda, corretor e, se quiser, construtora/empreendimento. Nesse caso a venda entra em Vendas e em Documentação. Informe também % da imobiliária, tributos, split da líquida e data prevista de recebimento. Os quatro pedaços da líquida precisam somar 100%. A premiação é um valor à parte: corretor, imposto, imobiliária e gerente, cada um sobre o saldo da etapa anterior — não entram no rateio da líquida. As fatias entram na hora em Contas a receber e a pagar, mesmo pendentes.",
+              "Pode partir de uma venda já cadastrada ou de um cliente ainda sem ficha: nome, valor, data da venda, corretor e, se quiser, construtora/empreendimento. Nesse caso a venda entra em Vendas e em Documentação. Informe também % da imobiliária, tributos, split da líquida e data prevista de recebimento. Os quatro pedaços da líquida precisam somar 100%. A premiação é um valor à parte: corretor, imposto, imobiliária e gerente incidem sobre o valor total e precisam somar 100% — não entram no rateio da líquida. As fatias entram na hora em Contas a receber e a pagar, mesmo pendentes.",
           },
           {
             title: "Avançar o status",

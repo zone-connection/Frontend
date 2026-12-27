@@ -23,7 +23,14 @@ import {
 import { toast } from "sonner";
 import { CampoCep, linhaDeEndereco } from "@/lib/cep-lookup";
 import { AgendamentoTipoPicker } from "@/components/agenda-tipo-option";
-import { AGENDAMENTO_TIPOS, AGENDAMENTO_TIPO_LABEL, type AgendamentoTipo } from "@/lib/agenda-api";
+import {
+  AGENDAMENTO_TIPOS,
+  AGENDAMENTO_TIPO_LABEL,
+  prefixoTituloTipo,
+  tituloComPrefixoTipo,
+  tituloSemPrefixoTipo,
+  type AgendamentoTipo,
+} from "@/lib/agenda-api";
 import { TarefasCaptacaoPainel } from "@/routes/_app.captacao.fila";
 import { TarefasPainel } from "@/components/tarefas-painel";
 import { type TarefaSecao } from "@/components/tarefas-modulo-nav";
@@ -105,13 +112,15 @@ export const Route = createFileRoute("/_app/tarefas")({
   head: () => ({ meta: [{ title: "Tarefas — Zone Connection" }] }),
   validateSearch: (
     search: Record<string, unknown>,
-  ): { aba?: "mes" | "semana"; origem?: "captacao" } => {
+  ): { aba?: "mes" | "semana" | "hoje"; origem?: "captacao" } => {
     const aba =
       search.aba === "mes"
         ? ("mes" as const)
-        : search.aba === "agenda" || search.aba === "semana"
-          ? ("semana" as const)
-          : undefined;
+        : search.aba === "hoje" || search.aba === "lista"
+          ? ("hoje" as const)
+          : search.aba === "agenda" || search.aba === "semana"
+            ? ("semana" as const)
+            : undefined;
     const origem = search.origem === "captacao" ? ("captacao" as const) : undefined;
     return {
       ...(aba ? { aba } : {}),
@@ -128,7 +137,7 @@ function emptyForm(userId: string): TarefaInput {
     timeZone: "America/Sao_Paulo",
   }).format(new Date());
   return {
-    titulo: "",
+    titulo: prefixoTituloTipo("tarefa"),
     data: today,
     responsavelId: userId,
     horario: "",
@@ -148,7 +157,7 @@ export function TarefasModulo({
   aba,
   origem,
 }: {
-  aba?: "mes" | "semana";
+  aba?: "mes" | "semana" | "hoje";
   origem?: "captacao";
 }) {
   const session = getSession();
@@ -162,7 +171,12 @@ export function TarefasModulo({
   );
   const [secao, setSecao] = useState<TarefaSecao>("tarefas");
   const [filtro, setFiltro] = useState<TarefaFiltro>("hoje");
-  const [visao, setVisao] = useState<TarefaVisao>(aba === "mes" ? "mes" : aba === "semana" ? "semana" : "lista");
+  const [visao, setVisao] = useState<TarefaVisao>(
+    aba === "mes" ? "mes" : aba === "hoje" ? "lista" : "semana",
+  );
+  useEffect(() => {
+    setVisao(aba === "mes" ? "mes" : aba === "hoje" ? "lista" : "semana");
+  }, [aba]);
   const [anchor, setAnchor] = useState(hojeYmd);
   const [items, setItems] = useState<Tarefa[]>([]);
   const [loading, setLoading] = useState(false);
@@ -264,7 +278,7 @@ export function TarefasModulo({
     setEditing(tarefa);
     setNota("");
     setForm({
-      titulo: tarefa.titulo,
+      titulo: tituloComPrefixoTipo(tarefa.tipo ?? "tarefa", tarefa.titulo),
       data: tarefa.data,
       responsavelId: tarefa.responsavel.id,
       horario: tarefa.horario ?? "",
@@ -299,8 +313,8 @@ export function TarefasModulo({
     recurrenceUntil?: string;
   }) {
     const tipo = form.tipo ?? "tarefa";
-    const titulo = form.titulo.trim();
-    if (titulo.length < 2) {
+    const titulo = tituloComPrefixoTipo(tipo, form.titulo);
+    if (tituloSemPrefixoTipo(titulo).length < 2) {
       toast.error("Informe um título.");
       return;
     }
@@ -355,7 +369,10 @@ export function TarefasModulo({
         };
         if (editing) await updateTarefa(editing.id, payload);
         else await createTarefa(payload);
-        if (!editing && destino === "tarefa") setVisao("lista");
+        if (!editing && destino === "tarefa") {
+          setVisao("lista");
+          void navigate({ to: "/lembretes", search: { aba: "hoje" }, replace: true });
+        }
       }
       setOpen(false);
       await load();
@@ -447,7 +464,9 @@ export function TarefasModulo({
           setVisao(next);
           void navigate({
             to: "/lembretes",
-            search: { aba: next === "semana" ? "semana" : next === "mes" ? "mes" : undefined },
+            search: {
+              aba: next === "semana" ? "semana" : next === "mes" ? "mes" : "hoje",
+            },
             replace: true,
           });
         }}
@@ -809,7 +828,19 @@ function CriarCompromisso({
   setNota: (nota: string) => void;
   comentarios: { id: string; texto: string; autor: { name: string } }[];
   onBack: () => void;
-  onSave: (extra?: { muralChaveId?: string; horarioFim?: string }) => void;
+  onSave: (extra?: {
+    muralChaveId?: string;
+    horarioFim?: string;
+    local?: string;
+    toleranciaAtiva?: boolean;
+    escopo?: AgendamentoEscopo;
+    alvoTipo?: AgendamentoAlvo;
+    alvoEquipeId?: string;
+    atribuidoParaId?: string;
+    recurrenceFreq?: AgendamentoRecurrenceFreq;
+    recurrenceDays?: number[];
+    recurrenceUntil?: string;
+  }) => void;
   onNota: () => void;
 }) {
   const tipo = form.tipo ?? "tarefa";
@@ -965,7 +996,11 @@ function CriarCompromisso({
             options={AGENDAMENTO_TIPOS.filter((item) => item !== "retirada_chave")}
             onChange={(tipo: AgendamentoTipo) => {
               setAvisoEntrada(false);
-              setForm({ ...form, tipo });
+              setForm({
+                ...form,
+                tipo,
+                titulo: tituloComPrefixoTipo(tipo, form.titulo),
+              });
             }}
             extra={
               editing

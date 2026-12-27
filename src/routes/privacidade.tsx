@@ -8,7 +8,7 @@ export const Route = createFileRoute("/privacidade")({
     marketingHead({
       title: "Política de Privacidade | Zone Connection",
       description:
-        "Saiba como a Zone Connection trata dados pessoais, cookies e Google Analytics no site, em conformidade com a LGPD.",
+        "Saiba como a Zone Connection trata dados pessoais, cookies, Google Analytics e a conexão com o Google Agenda, em conformidade com a LGPD.",
       path: "/privacidade",
     }),
   component: PrivacyPolicyPage,

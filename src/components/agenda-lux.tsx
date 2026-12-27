@@ -3,6 +3,7 @@ import {
   Ban,
   Cake,
   CalendarDays,
+  CalendarClock,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -27,7 +28,7 @@ import { SOFT_SURFACE } from "@/lib/soft-surface";
 import {
   AGENDAMENTO_VISUAL_LABEL,
   getAgendamentoCardTitle,
-  isAgendamentoAniversario,
+  getAgendamentoVisual,
   type AgendaKpis,
   type Agendamento,
   type AgendamentoVisual,
@@ -43,6 +44,7 @@ const LUX_CHIP_ICON: Record<AgendamentoVisual, LucideIcon> = {
   bloqueio: Ban,
   retirada_chave: KeyRound,
   aniversario: Cake,
+  google: CalendarClock,
 };
 
 export function AgendaLuxShell({ children }: { children: ReactNode }) {
@@ -230,6 +232,7 @@ export function AgendaLuxTypeChips({
     "tarefa",
     ...(fundirChaveNaVisita ? [] : ["retirada_chave" as const]),
     "outro",
+    "google",
   ] as const;
 
   return (
@@ -379,9 +382,7 @@ export function AgendaLuxUpcoming({
         <ul className="space-y-2.5">
           {upcoming.map((item) => {
             const start = new Date(item.startsAt);
-            const visual = isAgendamentoAniversario(item)
-              ? "aniversario"
-              : item.tipo;
+            const visual = getAgendamentoVisual(item);
             return (
               <li key={item.id}>
                 <button

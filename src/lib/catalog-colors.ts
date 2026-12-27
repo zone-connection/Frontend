@@ -599,7 +599,7 @@ export function origemBadgeClass(origem: string | null | undefined): string {
   const key = normalizeOrigemKey(origem ?? "");
   const size = STATUS_CHIP_CLASS;
   if (!key) {
-    return `${size} border-transparent bg-slate-200 text-slate-700 shadow-none hover:bg-slate-200`;
+    return `${size} border-transparent bg-slate-200 text-slate-700 shadow-none hover:bg-slate-200 dark:bg-slate-500/20 dark:text-slate-200 dark:hover:bg-slate-500/30`;
   }
 
   if (key.includes("olx") || key.includes("grupozap") || key.includes("vivareal")) {
@@ -633,17 +633,17 @@ export function origemBadgeClass(origem: string | null | undefined): string {
     return `${size} border-transparent bg-[#079ED4]/18 text-[#079ED4] shadow-none hover:bg-[#079ED4]/25`;
   }
   if (key.includes("indicacao")) {
-    return `${size} border-transparent bg-amber-100 text-amber-800 shadow-none hover:bg-amber-100`;
+    return `${size} border-transparent bg-amber-100 text-amber-800 shadow-none hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25`;
   }
   if (key.includes("campanha")) {
-    return `${size} border-transparent bg-violet-100 text-violet-700 shadow-none hover:bg-violet-100`;
+    return `${size} border-transparent bg-violet-100 text-violet-700 shadow-none hover:bg-violet-100 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25`;
   }
   if (key.includes("lista") || key.includes("import")) {
-    return `${size} border-transparent bg-sky-100 text-sky-700 shadow-none hover:bg-sky-100`;
+    return `${size} border-transparent bg-sky-100 text-sky-700 shadow-none hover:bg-sky-100 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25`;
   }
   if (key.includes("lead proprio") || key.includes("proprio")) {
-    return `${size} border-transparent bg-teal-100 text-teal-700 shadow-none hover:bg-teal-100`;
+    return `${size} border-transparent bg-teal-100 text-teal-700 shadow-none hover:bg-teal-100 dark:bg-teal-500/15 dark:text-teal-200 dark:hover:bg-teal-500/25`;
   }
 
-  return `${size} border-transparent bg-slate-200 text-slate-700 shadow-none hover:bg-slate-200`;
+  return `${size} border-transparent bg-slate-200 text-slate-700 shadow-none hover:bg-slate-200 dark:bg-slate-500/20 dark:text-slate-200 dark:hover:bg-slate-500/30`;
 }

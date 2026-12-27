@@ -176,7 +176,7 @@ function Page() {
       <div>
         <PageHeader
           title="Atrasos"
-          description="Leads parados, fora do prazo ou com follow-up atrasado."
+          description="Leads sem lembrete, sem histórico e sem avanço de etapa."
         />
         <SemConexao
           title="Acesso restrito"
@@ -192,10 +192,10 @@ function Page() {
         title="Atrasos"
         description={
           isGerente
-            ? "Leads da sua equipe parados, fora do prazo da etapa ou com follow-up atrasado."
+            ? "Leads da sua equipe sem lembrete, sem histórico e sem avanço de etapa."
             : isPlatformAdmin
-              ? "Empresas paradas, fora do prazo da etapa ou com follow-up atrasado."
-            : "Leads parados, fora do prazo da etapa ou com follow-up atrasado, por corretor."
+              ? "Empresas com leads sem lembrete, sem histórico e sem avanço de etapa."
+            : "Leads sem lembrete, sem histórico e sem avanço de etapa, por corretor."
         }
         actions={
           <div className="flex flex-wrap items-end justify-end gap-2">

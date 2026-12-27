@@ -284,7 +284,9 @@ function ComissaoOrigemBadge({
     : null;
   return (
     <span className="inline-flex shrink-0 items-center rounded-full bg-violet-500 px-2 py-0.5 text-[10px] font-semibold text-white">
-      {papel ? `Comissão · ${papel}` : "Comissão"}
+      {papel
+        ? `Comissão · ${papel}${titulo.parcela ? ` · ${titulo.parcela}` : ""}`
+        : "Comissão"}
     </span>
   );
 }

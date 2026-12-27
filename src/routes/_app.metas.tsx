@@ -38,6 +38,7 @@ import {
 import { MetasDesempenho } from "@/components/metas-desempenho";
 import { getSession } from "@/lib/auth";
 import { isCorretorLike } from "@/lib/permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import { ApiError } from "@/lib/api";
 import { fetchEquipes, type Equipe } from "@/lib/equipes-api";
 import { fetchUsers, type ApiUser } from "@/lib/users-api";
@@ -498,10 +499,10 @@ function Page() {
     }
   }
 
-  const canCreate =
-    isCorretorLike(user?.role) || isGerente || isAdmin || isPlatformAdmin;
+  const canCreate = sessionHasModuleVerb(user, "metas", "create");
 
   const canEditMeta = (meta: Meta) => {
+    if (!sessionHasModuleVerb(user, "metas", "edit")) return false;
     if (isPlatformAdmin)
       return meta.origem === "admin" && meta.escopo === "imobiliaria";
     if (isAdmin) return meta.origem === "admin";

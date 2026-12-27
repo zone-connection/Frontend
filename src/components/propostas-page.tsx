@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { DocumentosPanel } from "@/components/documentos-panel";
@@ -99,6 +100,7 @@ import {
   type PeriodoFiltro,
 } from "@/lib/financeiro-mock";
 import { canViewTeamData, isCorretorLike } from "@/lib/permissions";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -158,7 +160,6 @@ import {
   fetchEnderecoPorCep,
   fetchPropostas,
   formatPropostaDate,
-  PROPOSTA_COMPOSICAO_LABEL,
   PROPOSTA_EVOLUCAO_OBSERVACAO,
   PROPOSTA_IGPM_TEXTO,
   PROPOSTA_INCC_TEXTO,
@@ -198,6 +199,14 @@ import {
   PropostaRelatorioSheet,
   type RelatorioLinha,
 } from "@/components/proposta-relatorio-sheet";
+import {
+  carregarPropostaValoresOrdem,
+  getPropostaValoresOrdem,
+  INTERCALADAS_TIPO_LABEL,
+  INTERCALADAS_TIPOS,
+  labelValorProposta,
+  type PropostaValorChave,
+} from "@/lib/proposta-valores-ordem";
 import { PropostaVinculosPanel } from "@/components/proposta-vinculos-panel";
 import {
   formatPhone,
@@ -335,7 +344,6 @@ type ParcelasForm = ParcelaGrupo & {
 type PropostaFormSection =
   | "usuario"
   | "endereco"
-  | "profissional"
   | "imovel"
   | "valores"
   | "despesas";
@@ -387,6 +395,7 @@ type FormState = {
   preChaves: ParcelasForm;
   posChaves: ParcelasForm;
   intercaladas: ParcelasForm;
+  intercaladasTipo: string;
   fgts: string;
   moraBem: string;
   mcmv: string;
@@ -398,6 +407,12 @@ type FormState = {
   registro: string;
   registroGratis: boolean;
   tac: string;
+  tacGratis: boolean;
+  escritura: string;
+  escrituraGratis: boolean;
+  taxaEngenharia: string;
+  taxaEngenhariaGratis: boolean;
+  propostaUsado: boolean;
   evolucaoParcelas: string;
   evolucaoInicial: string;
   evolucaoFinal: string;
@@ -460,6 +475,7 @@ const emptyForm = (): FormState => ({
   preChaves: emptyParcelas(),
   posChaves: emptyParcelas(),
   intercaladas: emptyParcelas(),
+  intercaladasTipo: "",
   fgts: "",
   moraBem: "",
   mcmv: "",
@@ -471,6 +487,12 @@ const emptyForm = (): FormState => ({
   registro: "",
   registroGratis: false,
   tac: "",
+  tacGratis: false,
+  escritura: "",
+  escrituraGratis: false,
+  taxaEngenharia: "",
+  taxaEngenhariaGratis: false,
+  propostaUsado: false,
   evolucaoParcelas: "",
   evolucaoInicial: "",
   evolucaoFinal: "",
@@ -482,7 +504,7 @@ const emptyForm = (): FormState => ({
 function rotuloImovelForm(imovel: Imovel) {
   const endereco = [imovel.logradouro, imovel.numero].filter(Boolean).join(", ");
   const local = [imovel.bairro, imovel.cidade].filter(Boolean).join(" · ");
-  return [endereco || "Imóvel", local].filter(Boolean).join(" — ");
+  return [endereco || imovel.titulo || "Imóvel", local].filter(Boolean).join(" — ");
 }
 
 function OptionalField({
@@ -530,6 +552,7 @@ function linhasIndividuais(
         descricao: nome ? nome.toUpperCase() : descricao,
         valor: brl(value),
         subtotal: brl(value),
+        chave: "entrada",
         ...(data ? { data } : {}),
       },
     ];
@@ -540,6 +563,7 @@ function linhasAgrupadas(
   descricao: string,
   values: number[],
   datas: string[] = [],
+  chave = "",
 ): RelatorioLinha[] {
   const grupos: Array<{ qtd: number; valor: number; data: string }> = [];
   values.forEach((value, index) => {
@@ -559,6 +583,7 @@ function linhasAgrupadas(
     descricao,
     valor: brl(grupo.valor),
     subtotal: brl(grupo.qtd * grupo.valor),
+    chave,
     ...(grupo.data ? { data: grupo.data } : {}),
   }));
 }
@@ -583,7 +608,7 @@ function linhasDoFormulario(form: FormState): RelatorioLinha[] {
     ...(() => {
       const sinais = sinaisPreenchidos(form);
       return linhasIndividuais(
-        PROPOSTA_COMPOSICAO_LABEL.entrada.toUpperCase(),
+        labelValorProposta("entrada").toUpperCase(),
         sinais.valores,
         sinais.datas,
         sinais.nomes,
@@ -591,21 +616,27 @@ function linhasDoFormulario(form: FormState): RelatorioLinha[] {
     })(),
   );
   for (const key of PROPOSTA_SIMPLES_KEYS) {
-    if (key === "entrada") continue;
+    if (key === "entrada" || key === "parcelaCaixa") continue;
     const value = moneyOrZero(form[key]);
     if (value <= 0) continue;
     linhas.push({
       qtd: "1",
-      descricao: PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase(),
+      descricao: labelValorProposta(key as PropostaValorChave).toUpperCase(),
       valor: brl(value),
       subtotal: brl(value),
+      chave: key,
     });
   }
   for (const key of PROPOSTA_LISTA_KEYS) {
-    const descricao = PROPOSTA_COMPOSICAO_LABEL[key].toUpperCase();
+    const descricao = labelValorProposta(
+      key as PropostaValorChave,
+      form.intercaladasTipo,
+    ).toUpperCase();
     const values = expandParcelas(form[key]);
     if (key === "intercaladas" || key === "preChaves" || key === "posChaves") {
-      linhas.push(...linhasAgrupadas(descricao, values, expandDatas(form[key])));
+      linhas.push(
+        ...linhasAgrupadas(descricao, values, expandDatas(form[key]), key),
+      );
       continue;
     }
     const linha = linhaDeLista(descricao, values);
@@ -623,6 +654,8 @@ function PropostaFormPreview({
   data,
   subtitulo,
   accent,
+  usado,
+  segundoProponente,
 }: {
   form: FormState;
   total: number;
@@ -632,41 +665,53 @@ function PropostaFormPreview({
   data: string;
   subtitulo: string;
   accent?: string | null;
+  usado?: boolean;
+  segundoProponente?: string | null;
 }) {
   const desconto = moneyOrZero(form.desconto);
   const negociado = Math.max(0, moneyOrZero(form.valor) - desconto);
 
   return (
-    <aside className="sticky top-0 space-y-2">
-      <div>
+    <aside className="flex h-full min-h-0 flex-col gap-2">
+      <div className="shrink-0">
         <div className="text-sm font-semibold">Prévia do relatório</div>
         <div className="text-xs text-muted-foreground">
           Atualizada enquanto você preenche
         </div>
       </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
       <PropostaRelatorioSheet
         companyName={companyName}
         logoUrl={logoUrl}
         codigo={codigo}
         data={data}
         clienteNome={form.clienteNome}
+        segundoProponente={segundoProponente}
         subtituloImobiliaria={subtitulo}
         linhas={linhasDoFormulario(form)}
         total={total}
         desconto={desconto}
         valorNegociado={negociado}
+        parcelaCaixa={moneyOrZero(form.parcelaCaixa) || null}
         despesas={{
           itbi: parseMoney(form.itbi),
           itbiGratis: form.itbiGratis,
           registro: parseMoney(form.registro),
           registroGratis: form.registroGratis,
           tac: parseMoney(form.tac),
+          tacGratis: form.tacGratis,
+          escritura: parseMoney(form.escritura),
+          escrituraGratis: form.escrituraGratis,
+          taxaEngenharia: parseMoney(form.taxaEngenharia),
+          taxaEngenhariaGratis: form.taxaEngenhariaGratis,
+          propostaUsado: usado || form.propostaUsado,
           evolucaoParcelas: parseQuantidade(form.evolucaoParcelas) || null,
           evolucaoInicial: parseMoney(form.evolucaoInicial),
           evolucaoFinal: parseMoney(form.evolucaoFinal),
         }}
         accent={accent}
       />
+      </div>
     </aside>
   );
 }
@@ -1219,18 +1264,109 @@ function CampoUsado({
   );
 }
 
-type UsadoSecao = "proponente" | "conjuge" | "imovel" | "valores";
+type UsadoSecao = "proponente" | "conjuge" | "imovel" | "valores" | "despesas";
 
 const USADO_SECOES: { id: UsadoSecao; label: string }[] = [
-  { id: "proponente", label: "Proponente" },
-  { id: "conjuge", label: "Cônjuge" },
+  { id: "proponente", label: "Proponente 01" },
+  { id: "conjuge", label: "Proponente 02" },
   { id: "imovel", label: "Imóvel" },
   { id: "valores", label: "Valores" },
+  { id: "despesas", label: "Despesas" },
 ];
+
+const USADO_DESPESAS = [
+  {
+    valor: "escritura",
+    gratis: "escrituraGratis",
+    label: "Escritura (R$)",
+  },
+  {
+    valor: "itbi",
+    gratis: "itbiGratis",
+    label: "ITBI (R$)",
+  },
+  {
+    valor: "registro",
+    gratis: "registroGratis",
+    label: "Registro (R$)",
+  },
+  {
+    valor: "taxaEngenharia",
+    gratis: "taxaEngenhariaGratis",
+    label: "Taxa de engenharia (R$)",
+  },
+  {
+    valor: "tac",
+    gratis: "tacGratis",
+    label: "TAC (R$)",
+  },
+] as const;
+
+function textoFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+) {
+  const value = ficha?.[key];
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+function listaFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+): unknown[] {
+  const value = ficha?.[key];
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return value.split(",").map((item) => item.trim());
+  }
+}
+
+function listaNumeroFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+) {
+  return listaFichaUsado(ficha, key)
+    .map((item) => (typeof item === "number" ? item : Number(item)))
+    .filter((item) => Number.isFinite(item) && item > 0);
+}
+
+function listaTextoFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+) {
+  return listaFichaUsado(ficha, key).map((item) =>
+    typeof item === "string" ? item : "",
+  );
+}
+
+function gratisFichaUsado(
+  ficha: Record<string, unknown> | null | undefined,
+  key: string,
+) {
+  const value = ficha?.[key];
+  return value === true || value === "1" || value === "true";
+}
+
+function rotuloDespesaUsado(valor: string, gratis: boolean) {
+  if (gratis) {
+    const numero = parseOptionalMoneyInput(valor);
+    return numero != null && numero > 0 ? `${brl(numero)} · Gratuito` : "Gratuito";
+  }
+  if (!valor.trim()) return "—";
+  const numero = parseOptionalMoneyInput(valor);
+  return numero != null ? brl(numero) : valor;
+}
 
 function formularioDoUsado(u: ReturnType<typeof usadoFormVazio>): FormState {
   const observacao = [
     u.observacoes,
+    u.imovelDescricao ? `Imóvel: ${u.imovelDescricao}` : "",
     u.conjugeNome ? `Cônjuge: ${u.conjugeNome}` : "",
     u.corretorCreci ? `Corretor e CRECI: ${u.corretorCreci}` : "",
     u.localData ? `Local e data: ${u.localData}` : "",
@@ -1256,11 +1392,24 @@ function formularioDoUsado(u: ReturnType<typeof usadoFormVazio>): FormState {
     clienteCidadeResidencial: u.cidade,
     clienteCepResidencial: u.cep,
     valor: u.valor,
-    sinais: [u.sinal || ""],
-    sinaisNomes: [u.sinalDescricao || "Sinal"],
-    sinaisDatas: [u.parcelaData || ""],
-    financiamento: u.parcelaValor,
+    sinais: u.sinais,
+    sinaisNomes: u.sinaisNomes,
+    sinaisDatas: u.sinaisDatas,
+    financiamento: u.financiamento,
+    intercaladas: u.intercaladas,
+    intercaladasTipo: u.intercaladasTipo,
     observacao,
+    itbi: u.itbi,
+    itbiGratis: u.itbiGratis,
+    registro: u.registro,
+    registroGratis: u.registroGratis,
+    tac: u.tac,
+    tacGratis: u.tacGratis,
+    escritura: u.escritura,
+    escrituraGratis: u.escrituraGratis,
+    taxaEngenharia: u.taxaEngenharia,
+    taxaEngenhariaGratis: u.taxaEngenhariaGratis,
+    propostaUsado: true,
   };
 }
 
@@ -1286,6 +1435,7 @@ function usadoFormVazio(responsavelId = "") {
     estadoCivil: "",
     profissao: "",
     conjugeNome: "",
+    conjugeIdentidade: "",
     conjugeEndereco: "",
     conjugeBairro: "",
     conjugeCidade: "",
@@ -1299,14 +1449,27 @@ function usadoFormVazio(responsavelId = "") {
     conjugeNacionalidade: "",
     conjugeEstadoCivil: "",
     conjugeProfissao: "",
-    sinal: "",
-    sinalDescricao: "",
-    parcelaData: "",
-    parcelaValor: "",
+    imovelDescricao: "",
+    sinais: [""] as string[],
+    sinaisNomes: [""] as string[],
+    sinaisDatas: [""] as string[],
+    financiamento: "",
+    intercaladas: emptyParcelas(),
+    intercaladasTipo: "",
     valor: "",
     observacoes: "",
     corretorCreci: "",
     localData: "",
+    escritura: "",
+    escrituraGratis: false,
+    itbi: "",
+    itbiGratis: false,
+    registro: "",
+    registroGratis: false,
+    taxaEngenharia: "",
+    taxaEngenhariaGratis: false,
+    tac: "",
+    tacGratis: false,
   };
 }
 
@@ -1331,11 +1494,14 @@ export function PropostasPage() {
     user?.role === "corretor" ||
     user?.role === "treinee" ||
     user?.role === "analista";
-  const canQuickCreateEmpreendimento =
-    user?.role === "admin" ||
-    user?.role === "gerente" ||
-    user?.role === "analista" ||
-    user?.role === "treinee";
+  const canCreateProposta = sessionHasModuleVerb(user, "propostas", "create");
+  const canEditProposta = sessionHasModuleVerb(user, "propostas", "edit");
+  const canDeleteProposta = sessionHasModuleVerb(user, "propostas", "delete");
+  const canQuickCreateEmpreendimento = sessionHasModuleVerb(
+    user,
+    "imoveis",
+    "create",
+  );
   const { logoUrl, tenant } = useTenantTheme();
   const pdfBrand = useMemo<PropostaPdfBrand>(
     () => ({
@@ -1372,6 +1538,7 @@ export function PropostasPage() {
   >([]);
   const [usadoSecao, setUsadoSecao] = useState<UsadoSecao>("proponente");
   const [usadoForm, setUsadoForm] = useState(usadoFormVazio);
+  const [usadoImovelPickerOpen, setUsadoImovelPickerOpen] = useState(false);
   const [contraForm, setContraForm] = useState({
     valor: "",
     origem: "corretor" as NegociacaoOrigem,
@@ -1506,9 +1673,10 @@ export function PropostasPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [propostas, cons, emps, eqs, docs, caps, usados, propostasUsado] =
+      const [propostas, , cons, emps, eqs, docs, caps, usados, propostasUsado] =
         await Promise.all([
         fetchPropostas().catch(() => [] as Proposta[]),
+        carregarPropostaValoresOrdem().catch(() => undefined),
         fetchConstrutoras().catch(() => [] as Construtora[]),
         fetchEmpreendimentos().catch(() => [] as Empreendimento[]),
         isManager && !isGerente
@@ -1892,6 +2060,7 @@ export function PropostasPage() {
       preChavesDatas: expandDatas(form.preChaves),
       posChavesDatas: expandDatas(form.posChaves),
       intercaladasDatas: expandDatas(form.intercaladas),
+      intercaladasTipo: form.intercaladasTipo,
       fgts: parseMoney(form.fgts),
       moraBem: parseMoney(form.moraBem),
       mcmv: parseMoney(form.mcmv),
@@ -1965,18 +2134,23 @@ export function PropostasPage() {
   async function openUsadoCreate() {
     setUsadoSecao("proponente");
     setUsadoForm(usadoFormVazio(user?.id ?? ""));
+    setUsadoImovelPickerOpen(false);
     setUsadoCreateOpen(true);
-    const [leads, responsaveis] = await Promise.all([
+    const [leads, responsaveis, captacoes, usados] = await Promise.all([
       fetchLeads({ tipo: "lead", page: 1, limit: 200, sort: "created_desc" }).catch(
         () => ({ data: [] as ApiLead[] }),
       ),
       fetchUsadosResponsaveis().catch(() => [] as Array<{ id: string; name: string }>),
+      fetchCaptacoes().catch(() => [] as Captacao[]),
+      fetchVendasUsado().catch(() => [] as VendaUsado[]),
     ]);
     const contatos = [...leads.data].sort((a, b) =>
       a.nome.localeCompare(b.nome, "pt-BR"),
     );
     setContatosProposta(contatos);
     setResponsaveisUsado(responsaveis);
+    setCaptacoesCatalogo(captacoes);
+    setUsadosCatalogo(usados);
   }
 
   async function interessadoDaPessoa(pessoa: {
@@ -2033,7 +2207,26 @@ export function PropostasPage() {
       clienteRegimeBens: null,
       clienteDataCasamento: null,
       clienteNomePai: null,
-      clienteNomeMae: usadoForm.conjugeNome.trim() || null,
+      clienteNomeMae: null,
+      proponente2: usadoForm.conjugeNome.trim() || usadoForm.conjugeCpf.trim()
+        ? {
+            nome: usadoForm.conjugeNome.trim() || null,
+            cpf: usadoForm.conjugeCpf.trim() || null,
+            rg: usadoForm.conjugeIdentidade.trim() || null,
+            rgOrgaoEmissor: usadoForm.conjugeOrgao.trim() || null,
+            dataNascimento: usadoForm.conjugeNascimento.trim() || null,
+            nacionalidade: usadoForm.conjugeNacionalidade.trim() || null,
+            estadoCivil: usadoForm.conjugeEstadoCivil.trim() || null,
+            renda: parseMoney(usadoForm.conjugeRenda),
+            telefone: usadoForm.conjugeTelefone.trim() || null,
+            email: usadoForm.conjugeEmail.trim() || null,
+            profissao: usadoForm.conjugeProfissao.trim() || null,
+            endereco: usadoForm.conjugeEndereco.trim() || null,
+            bairro: usadoForm.conjugeBairro.trim() || null,
+            cidade: usadoForm.conjugeCidade.trim() || null,
+            cep: usadoForm.conjugeCep.trim() || null,
+          }
+        : null,
       clienteRenda: parseMoney(base.clienteRenda),
       clienteTelefoneFixo: null,
       clienteEmail: texto(base.clienteEmail),
@@ -2060,22 +2253,36 @@ export function PropostasPage() {
       corretorId: usadoForm.responsavelId || null,
       autorId: user?.id ?? "preview",
       valor: moneyOrZero(base.valor),
-      entrada: parseMoney(usadoForm.sinal),
-      sinais: parseMoney(usadoForm.sinal) ? [moneyOrZero(usadoForm.sinal)] : [],
-      sinaisDatas: usadoForm.parcelaData ? [usadoForm.parcelaData] : [],
-      sinaisNomes: usadoForm.sinalDescricao.trim()
-        ? [usadoForm.sinalDescricao.trim()]
-        : [],
+      entrada: (() => {
+        const total = sinaisNumeros(usadoForm.sinais).reduce((sum, n) => sum + n, 0);
+        return total > 0 ? total : null;
+      })(),
+      sinais: sinaisPreenchidos(base).valores,
+      sinaisDatas: sinaisPreenchidos(base).datas,
+      sinaisNomes: sinaisPreenchidos(base).nomes,
       apartado: null,
       preChaves: [],
       posChaves: [],
-      intercaladas: [],
+      intercaladas: expandParcelas(usadoForm.intercaladas),
+      intercaladasDatas: expandDatas(usadoForm.intercaladas),
+      intercaladasTipo: usadoForm.intercaladasTipo,
       fgts: null,
       moraBem: null,
       mcmv: null,
       parcelaCaixa: null,
-      financiamento: parseMoney(usadoForm.parcelaValor),
+      financiamento: parseMoney(usadoForm.financiamento),
       desconto: null,
+      itbi: parseMoney(usadoForm.itbi),
+      itbiGratis: usadoForm.itbiGratis,
+      registro: parseMoney(usadoForm.registro),
+      registroGratis: usadoForm.registroGratis,
+      tac: parseMoney(usadoForm.tac),
+      tacGratis: usadoForm.tacGratis,
+      escritura: parseMoney(usadoForm.escritura),
+      escrituraGratis: usadoForm.escrituraGratis,
+      taxaEngenharia: parseMoney(usadoForm.taxaEngenharia),
+      taxaEngenhariaGratis: usadoForm.taxaEngenhariaGratis,
+      propostaUsado: true,
       status: "rascunho",
       validade: null,
       enviadaEm: null,
@@ -2093,7 +2300,13 @@ export function PropostasPage() {
             nome: rotuloImovelForm(venda.imovel),
             cidade: venda.imovel.cidade || null,
           }
-        : null,
+        : usadoForm.imovelDescricao.trim()
+          ? {
+              id: "preview-imovel",
+              nome: usadoForm.imovelDescricao.trim(),
+              cidade: null,
+            }
+          : null,
       lead: null,
     };
   }
@@ -2130,15 +2343,40 @@ export function PropostasPage() {
         leadId: _lead,
         responsavelId: _resp,
         valor: _valor,
-        ...ficha
+        ...fichaBruta
       } = usadoForm;
+      const sinais = sinaisPreenchidos(formularioDoUsado(usadoForm));
+      const entrada = sinais.valores.reduce((sum, item) => sum + item, 0);
+      const ficha = Object.fromEntries(
+        Object.entries(fichaBruta).flatMap(([chave, valor]) => {
+          if (
+            chave === "sinais" ||
+            chave === "sinaisNomes" ||
+            chave === "sinaisDatas" ||
+            chave === "intercaladas" ||
+            chave === "intercaladasTipo" ||
+            chave === "financiamento"
+          ) {
+            return [];
+          }
+          if (typeof valor === "boolean") return [[chave, valor ? "1" : ""]];
+          return [[chave, valor]];
+        }),
+      );
+      ficha.sinais = JSON.stringify(sinais.valores);
+      ficha.sinaisNomes = JSON.stringify(sinais.nomes);
+      ficha.sinaisDatas = JSON.stringify(sinais.datas);
+      ficha.intercaladas = JSON.stringify(expandParcelas(usadoForm.intercaladas));
+      ficha.intercaladasDatas = JSON.stringify(expandDatas(usadoForm.intercaladas));
+      ficha.intercaladasTipo = usadoForm.intercaladasTipo;
+      ficha.financiamento = usadoForm.financiamento;
       await createPropostaUsado(usadoForm.vendaId || null, {
         interessadoId,
         responsavelId: usadoForm.responsavelId,
         valor,
-        entrada: parseOptionalMoneyInput(usadoForm.sinal) ?? undefined,
+        entrada: entrada > 0 ? entrada : undefined,
         valorFinanciamento:
-          parseOptionalMoneyInput(usadoForm.parcelaValor) ?? undefined,
+          parseOptionalMoneyInput(usadoForm.financiamento) ?? undefined,
         observacoes: usadoForm.observacoes,
         ficha,
       });
@@ -2284,6 +2522,7 @@ export function PropostasPage() {
       preChaves: toParcelasForm(p.preChaves, p.preChavesDatas),
       posChaves: toParcelasForm(p.posChaves, p.posChavesDatas),
       intercaladas: toParcelasForm(p.intercaladas, p.intercaladasDatas),
+      intercaladasTipo: p.intercaladasTipo ?? "",
       fgts: p.fgts != null ? formatMoneyInput(p.fgts) : "",
       moraBem: p.moraBem != null ? formatMoneyInput(p.moraBem) : "",
       mcmv: p.mcmv != null ? formatMoneyInput(p.mcmv) : "",
@@ -2297,6 +2536,13 @@ export function PropostasPage() {
       registro: p.registro != null ? formatMoneyInput(p.registro) : "",
       registroGratis: !!p.registroGratis,
       tac: p.tac != null ? formatMoneyInput(p.tac) : "",
+      tacGratis: !!p.tacGratis,
+      escritura: p.escritura != null ? formatMoneyInput(p.escritura) : "",
+      escrituraGratis: !!p.escrituraGratis,
+      taxaEngenharia:
+        p.taxaEngenharia != null ? formatMoneyInput(p.taxaEngenharia) : "",
+      taxaEngenhariaGratis: !!p.taxaEngenhariaGratis,
+      propostaUsado: !!p.propostaUsado,
       evolucaoParcelas:
         p.evolucaoParcelas != null && p.evolucaoParcelas > 0
           ? String(p.evolucaoParcelas)
@@ -2473,6 +2719,7 @@ export function PropostasPage() {
       preChavesDatas: expandDatas(form.preChaves),
       posChavesDatas: expandDatas(form.posChaves),
       intercaladasDatas: expandDatas(form.intercaladas),
+      intercaladasTipo: form.intercaladasTipo,
       fgts: parseMoney(form.fgts),
       moraBem: parseMoney(form.moraBem),
       mcmv: parseMoney(form.mcmv),
@@ -2599,6 +2846,7 @@ export function PropostasPage() {
         title="Propostas"
         description="Lançamentos e vendas de usados no mesmo pipeline"
         actions={
+          canCreateProposta ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button>
@@ -2615,6 +2863,7 @@ export function PropostasPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          ) : null
         }
       />
 
@@ -3096,8 +3345,10 @@ export function PropostasPage() {
                       brand={pdfBrand}
                       compact
                       onView={() => setSelected(p)}
-                      onEdit={() => openEdit(p)}
-                      onDelete={() => setDeleteId(p.id)}
+                      onEdit={canEditProposta ? () => openEdit(p) : undefined}
+                      onDelete={
+                        canDeleteProposta ? () => setDeleteId(p.id) : undefined
+                      }
                       onVincular={() => setVinculoTarget(p)}
                       onRequestWhatsAppPhone={(item) => {
                         setWhatsAppTarget(item);
@@ -3300,13 +3551,51 @@ export function PropostasPage() {
                   Composição do pagamento
                 </div>
                 <div className="divide-y divide-border/60 rounded-lg border border-border/60">
-                  {PROPOSTA_SIMPLES_KEYS.map((key) => {
+                  {getPropostaValoresOrdem().map((key) => {
+                    if (key === "parcelaCaixa") {
+                      if (selected.parcelaCaixa == null) return null;
+                      return (
+                        <div
+                          key={key}
+                          className="flex items-center justify-between gap-3 bg-muted/30 px-3 py-2.5"
+                        >
+                          <span className="text-sm text-muted-foreground">
+                            {labelValorProposta(key)}
+                          </span>
+                          <span className="text-sm font-medium tabular-nums">
+                            {brl(selected.parcelaCaixa)}
+                          </span>
+                        </div>
+                      );
+                    }
                     if (
-                      PROPOSTA_INFORMATIVA_KEYS.includes(
-                        key as (typeof PROPOSTA_INFORMATIVA_KEYS)[number],
-                      )
+                      key === "preChaves" ||
+                      key === "posChaves" ||
+                      key === "intercaladas"
                     ) {
-                      return null;
+                      const values = selected[key] ?? [];
+                      if (!values.length) return null;
+                      const resumo = parcelasResumo(values);
+                      return (
+                        <div
+                          key={key}
+                          className="flex items-center justify-between gap-3 px-3 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm text-muted-foreground">
+                              {labelValorProposta(key, selected.intercaladasTipo)}
+                            </div>
+                            <div className="text-xs text-muted-foreground tabular-nums">
+                              {resumo.equal
+                                ? `${resumo.quantidade} × ${brl(resumo.valorUnitario)}`
+                                : `${resumo.quantidade} parcelas (valores variados)`}
+                            </div>
+                          </div>
+                          <span className="text-sm font-medium tabular-nums shrink-0">
+                            {brl(resumo.subtotal)}
+                          </span>
+                        </div>
+                      );
                     }
                     const value = selected[key];
                     if (value == null) return null;
@@ -3321,7 +3610,7 @@ export function PropostasPage() {
                       >
                         <div className="min-w-0">
                           <div className="text-sm text-muted-foreground">
-                            {PROPOSTA_COMPOSICAO_LABEL[key]}
+                            {labelValorProposta(key)}
                           </div>
                           {detalhe ? (
                             <div className="text-xs text-muted-foreground tabular-nums">
@@ -3335,41 +3624,6 @@ export function PropostasPage() {
                       </div>
                     );
                   })}
-                  {PROPOSTA_LISTA_KEYS.map((key) => {
-                    const values = selected[key] ?? [];
-                    if (!values.length) return null;
-                    const resumo = parcelasResumo(values);
-                    return (
-                      <div
-                        key={key}
-                        className="flex items-center justify-between gap-3 px-3 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-sm text-muted-foreground">
-                            {PROPOSTA_COMPOSICAO_LABEL[key]}
-                          </div>
-                          <div className="text-xs text-muted-foreground tabular-nums">
-                            {resumo.equal
-                              ? `${resumo.quantidade} × ${brl(resumo.valorUnitario)}`
-                              : `${resumo.quantidade} parcelas (valores variados)`}
-                          </div>
-                        </div>
-                        <span className="text-sm font-medium tabular-nums shrink-0">
-                          {brl(resumo.subtotal)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {selected.parcelaCaixa != null ? (
-                    <div className="flex items-center justify-between gap-3 bg-muted/30 px-3 py-2.5">
-                      <span className="text-sm text-muted-foreground">
-                        Parcela Caixa (informativo)
-                      </span>
-                      <span className="text-sm font-medium tabular-nums">
-                        {brl(selected.parcelaCaixa)}
-                      </span>
-                    </div>
-                  ) : null}
                   {!PROPOSTA_SIMPLES_KEYS.some(
                     (key) =>
                       !PROPOSTA_INFORMATIVA_KEYS.includes(
@@ -3606,6 +3860,7 @@ export function PropostasPage() {
           if (!next) embed?.onClose();
         }}
         className="max-w-7xl"
+        contentClassName="flex min-h-0 flex-col !overflow-hidden"
         icon={<FileText className="w-5 h-5" />}
         title={formMode === "create" ? "Nova proposta" : "Editar proposta"}
         description="Preencha os dados comerciais da proposta."
@@ -3641,18 +3896,17 @@ export function PropostasPage() {
           </FormDialogActions>
         }
       >
-        <FormDialogBody className="lg:grid lg:grid-cols-[minmax(28rem,1fr)_minmax(28rem,1.25fr)] lg:items-start lg:gap-5 lg:space-y-0">
+        <FormDialogBody className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:h-full lg:grid-cols-[minmax(28rem,1fr)_minmax(28rem,1.25fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5 lg:space-y-0">
           <form
             id="proposta-form"
-            className="min-w-0 space-y-5"
+            className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin] lg:h-full"
             onSubmit={onSubmit}
           >
-            <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-2 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="flex flex-wrap gap-1.5 rounded-xl border bg-muted/30 p-2">
               {(
                 [
                   ["usuario", "Usuário"],
-                  ["endereco", "Endereço"],
-                  ["profissional", "Profissional"],
+                  ["endereco", "Endereço e trabalho"],
                   ["imovel", "Imóvel"],
                   ["valores", "Valores"],
                   ["despesas", "Despesas"],
@@ -3663,7 +3917,7 @@ export function PropostasPage() {
                   type="button"
                   size="sm"
                   variant={formSection === id ? "default" : "ghost"}
-                  className="justify-center"
+                  className="h-auto min-h-9 min-w-[6.75rem] flex-1 basis-[calc(50%-0.375rem)] justify-center whitespace-normal px-2.5 py-1.5 text-center leading-tight sm:basis-[calc(33.333%-0.375rem)]"
                   onClick={() => setFormSection(id)}
                 >
                   {label}
@@ -3911,6 +4165,7 @@ export function PropostasPage() {
             ) : null}
 
             {formSection === "endereco" ? (
+              <>
               <FormSection title="Endereço residencial (opcional)">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <OptionalField
@@ -3991,9 +4246,6 @@ export function PropostasPage() {
                   </div>
                 </div>
               </FormSection>
-            ) : null}
-
-            {formSection === "profissional" ? (
               <FormSection title="Dados profissionais (opcional)">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <OptionalField
@@ -4119,6 +4371,7 @@ export function PropostasPage() {
                   </div>
                 </div>
               </FormSection>
+              </>
             ) : null}
 
             {formSection === "imovel" ? (
@@ -4472,55 +4725,131 @@ export function PropostasPage() {
                     ) : null}
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <ValoresVariaveisEditor
-                      id="sinais"
-                      title="Sinal (R$)"
-                      valores={form.sinais}
-                      datas={form.sinaisDatas}
-                      nomes={form.sinaisNomes}
-                      onChange={(sinais, sinaisDatas, sinaisNomes) =>
-                        setForm((f) => ({
-                          ...f,
-                          sinais,
-                          sinaisDatas,
-                          sinaisNomes,
-                        }))
+                  <ValoresVariaveisEditor
+                    id="sinais"
+                    title="Sinal"
+                    valores={form.sinais}
+                    datas={form.sinaisDatas}
+                    nomes={form.sinaisNomes}
+                    onChange={(sinais, sinaisDatas, sinaisNomes) =>
+                      setForm((f) => ({
+                        ...f,
+                        sinais,
+                        sinaisDatas,
+                        sinaisNomes,
+                      }))
+                    }
+                  />
+
+                  <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
+                    <MoneyField
+                      id="financiamento"
+                      label="Financiamento (R$)"
+                      value={form.financiamento}
+                      onChange={(value) =>
+                        setForm((f) => ({ ...f, financiamento: value }))
                       }
                     />
-                    {PROPOSTA_SIMPLES_KEYS.filter((key) => key !== "entrada").map(
-                      (key) => (
-                        <MoneyField
-                          key={key}
-                          id={key}
-                          label={`${PROPOSTA_COMPOSICAO_LABEL[key]} (R$)`}
-                          value={form[key]}
-                          onChange={(value) =>
-                            setForm((f) => ({ ...f, [key]: value }))
-                          }
-                        />
-                      ),
-                    )}
+                  </div>
+                  <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
+                    <MoneyField
+                      id="mcmv"
+                      label="MCMV (R$)"
+                      value={form.mcmv}
+                      onChange={(value) =>
+                        setForm((f) => ({ ...f, mcmv: value }))
+                      }
+                    />
+                  </div>
+                  <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
+                    <MoneyField
+                      id="moraBem"
+                      label="Morar Bem (R$)"
+                      value={form.moraBem}
+                      onChange={(value) =>
+                        setForm((f) => ({ ...f, moraBem: value }))
+                      }
+                    />
+                  </div>
+                  <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
+                    <MoneyField
+                      id="fgts"
+                      label="FGTS (R$)"
+                      value={form.fgts}
+                      onChange={(value) =>
+                        setForm((f) => ({ ...f, fgts: value }))
+                      }
+                    />
+                  </div>
+                  <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
+                    <MoneyField
+                      id="parcelaCaixa"
+                      label="Parcela de Financiamento (R$)"
+                      value={form.parcelaCaixa}
+                      onChange={(value) =>
+                        setForm((f) => ({ ...f, parcelaCaixa: value }))
+                      }
+                    />
                   </div>
 
-                  <div className="grid gap-3">
-                    {PROPOSTA_LISTA_KEYS.map((key) => (
-                      <ParcelasQtyValueEditor
-                        key={key}
-                        allowExtras={
-                          key === "intercaladas" ||
-                          key === "preChaves" ||
-                          key === "posChaves"
+                  <ParcelasQtyValueEditor
+                    allowExtras
+                    id="intercaladas"
+                    title={labelValorProposta(
+                      "intercaladas",
+                      form.intercaladasTipo,
+                    )}
+                    value={form.intercaladas}
+                    onChange={(next) =>
+                      setForm((f) => ({ ...f, intercaladas: next }))
+                    }
+                  >
+                    <div className="mt-3 space-y-1.5">
+                      <Label>Nome das intercaladas</Label>
+                      <Select
+                        value={form.intercaladasTipo || "intercaladas"}
+                        onValueChange={(value) =>
+                          setForm((f) => ({
+                            ...f,
+                            intercaladasTipo:
+                              value === "intercaladas" ? "" : value,
+                          }))
                         }
-                        id={key}
-                        title={PROPOSTA_COMPOSICAO_LABEL[key]}
-                        value={form[key]}
-                        onChange={(next) =>
-                          setForm((f) => ({ ...f, [key]: next }))
-                        }
-                      />
-                    ))}
-                  </div>
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="intercaladas">
+                            Intercaladas
+                          </SelectItem>
+                          {INTERCALADAS_TIPOS.map((tipo) => (
+                            <SelectItem key={tipo} value={tipo}>
+                              {INTERCALADAS_TIPO_LABEL[tipo]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </ParcelasQtyValueEditor>
+                  <ParcelasQtyValueEditor
+                    allowExtras
+                    id="preChaves"
+                    title="Pré-chaves"
+                    value={form.preChaves}
+                    onChange={(next) =>
+                      setForm((f) => ({ ...f, preChaves: next }))
+                    }
+                  />
+                  <ParcelasQtyValueEditor
+                    allowExtras
+                    id="posChaves"
+                    title="Pós-chaves"
+                    value={form.posChaves}
+                    onChange={(next) =>
+                      setForm((f) => ({ ...f, posChaves: next }))
+                    }
+                  />
 
                   <div className="grid gap-2 rounded-lg border border-border/60 bg-muted/30 p-3 sm:grid-cols-2">
                     <div className="flex items-center justify-between gap-3">
@@ -4732,8 +5061,21 @@ export function PropostasPage() {
                 </FormSection>
               </div>
             ) : null}
+            {editingId ? (
+              <DocumentosPanel
+                entityType="proposta"
+                entityId={editingId}
+                categoria="proposta"
+                extraVinculo={
+                  form.leadId
+                    ? { entityType: "lead", entityId: form.leadId }
+                    : undefined
+                }
+                title="PDF da proposta"
+              />
+            ) : null}
           </form>
-          <div className="hidden lg:block lg:self-start">
+          <div className="hidden min-h-0 lg:block lg:h-full">
             <PropostaFormPreview
               form={form}
               total={formTotal}
@@ -4764,21 +5106,6 @@ export function PropostasPage() {
               }
             />
           </div>
-          {editingId ? (
-            <div className="lg:col-span-2">
-              <DocumentosPanel
-                entityType="proposta"
-                entityId={editingId}
-                categoria="proposta"
-                extraVinculo={
-                  form.leadId
-                    ? { entityType: "lead", entityId: form.leadId }
-                    : undefined
-                }
-                title="PDF da proposta"
-              />
-            </div>
-          ) : null}
         </FormDialogBody>
       </FormDialogShell>
 
@@ -4930,6 +5257,7 @@ export function PropostasPage() {
         open={usadoCreateOpen}
         onOpenChange={setUsadoCreateOpen}
         className="max-w-7xl"
+        contentClassName="flex min-h-0 flex-col !overflow-hidden"
         icon={<Home className="size-5" />}
         title="Nova proposta de usado"
         description="Proposta de imóvel pronto. Nome e valor total são obrigatórios."
@@ -4973,16 +5301,16 @@ export function PropostasPage() {
           </FormDialogActions>
         }
       >
-          <FormDialogBody className="lg:grid lg:grid-cols-[minmax(28rem,1fr)_minmax(28rem,1.25fr)] lg:items-start lg:gap-5 lg:space-y-0">
-          <form id="proposta-usado-form" className="min-w-0 space-y-5" onSubmit={(e) => void salvarPropostaUsado(e)}>
-            <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-2 sm:grid-cols-4">
+          <FormDialogBody className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:h-full lg:grid-cols-[minmax(28rem,1fr)_minmax(28rem,1.25fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5 lg:space-y-0">
+          <form id="proposta-usado-form" className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin] lg:h-full" onSubmit={(e) => void salvarPropostaUsado(e)}>
+            <div className="flex flex-wrap gap-1.5 rounded-xl border bg-muted/30 p-2">
               {USADO_SECOES.map((item) => (
                 <Button
                   key={item.id}
                   type="button"
                   size="sm"
                   variant={usadoSecao === item.id ? "default" : "ghost"}
-                  className="justify-center"
+                  className="h-auto min-h-9 min-w-[6.75rem] flex-1 basis-[calc(50%-0.375rem)] justify-center whitespace-normal px-2.5 py-1.5 text-center leading-tight sm:basis-[calc(33.333%-0.375rem)]"
                   onClick={() => setUsadoSecao(item.id)}
                 >
                   {item.label}
@@ -5045,6 +5373,10 @@ export function PropostasPage() {
                   <CampoUsado label="Estado civil" value={usadoForm.estadoCivil} onChange={(estadoCivil) => setUsadoForm((f) => ({ ...f, estadoCivil }))} />
                   <CampoUsado label="Profissão" value={usadoForm.profissao} onChange={(profissao) => setUsadoForm((f) => ({ ...f, profissao }))} />
                   <CampoUsado label="Renda" value={usadoForm.renda} onChange={(renda) => setUsadoForm((f) => ({ ...f, renda: maskMoneyInput(renda) }))} />
+                  <CampoUsado label="Endereço residencial" value={usadoForm.endereco} onChange={(endereco) => setUsadoForm((f) => ({ ...f, endereco }))} className="sm:col-span-2" />
+                  <CampoUsado label="Bairro" value={usadoForm.bairro} onChange={(bairro) => setUsadoForm((f) => ({ ...f, bairro }))} />
+                  <CampoUsado label="Cidade" value={usadoForm.cidade} onChange={(cidade) => setUsadoForm((f) => ({ ...f, cidade }))} />
+                  <CampoUsado label="CEP" value={usadoForm.cep} onChange={(cep) => setUsadoForm((f) => ({ ...f, cep }))} />
                   <div className="space-y-1.5">
                     <Label>Responsável *</Label>
                     <Select
@@ -5069,9 +5401,10 @@ export function PropostasPage() {
               </FormSection>
             ) : null}
             {usadoSecao === "conjuge" ? (
-              <FormSection title="Cônjuge">
+              <FormSection title="Proponente 02">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <CampoUsado label="Nome" value={usadoForm.conjugeNome} onChange={(conjugeNome) => setUsadoForm((f) => ({ ...f, conjugeNome }))} className="sm:col-span-2" />
+                  <CampoUsado label="Identidade" value={usadoForm.conjugeIdentidade} onChange={(conjugeIdentidade) => setUsadoForm((f) => ({ ...f, conjugeIdentidade }))} />
                   <CampoUsado label="Endereço" value={usadoForm.conjugeEndereco} onChange={(conjugeEndereco) => setUsadoForm((f) => ({ ...f, conjugeEndereco }))} className="sm:col-span-2" />
                   <CampoUsado label="Bairro" value={usadoForm.conjugeBairro} onChange={(conjugeBairro) => setUsadoForm((f) => ({ ...f, conjugeBairro }))} />
                   <CampoUsado label="Cidade" value={usadoForm.conjugeCidade} onChange={(conjugeCidade) => setUsadoForm((f) => ({ ...f, conjugeCidade }))} />
@@ -5092,47 +5425,261 @@ export function PropostasPage() {
               <FormSection title="Imóvel">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label>Imóvel</Label>
-                    <Select
-                      value={usadoForm.vendaId || "nenhum"}
-                      onValueChange={(vendaId) =>
-                        setUsadoForm((f) => ({
-                          ...f,
-                          vendaId: vendaId === "nenhum" ? "" : vendaId,
-                        }))
-                      }
+                    <Label>Imóvel da proposta</Label>
+                    <Popover
+                      modal
+                      open={usadoImovelPickerOpen}
+                      onOpenChange={setUsadoImovelPickerOpen}
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione a venda" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="nenhum">Sem imóvel</SelectItem>
-                        {usadosCatalogo.map((venda) => (
-                          <SelectItem key={venda.id} value={venda.id}>
-                            {rotuloImovelForm(venda.imovel)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          role="combobox"
+                          aria-expanded={usadoImovelPickerOpen}
+                          className="h-10 w-full justify-between font-normal"
+                        >
+                          <span className="truncate">
+                            {usadoForm.imovelDescricao.trim() ||
+                              "Buscar captação ou usado, ou descrever abaixo..."}
+                          </span>
+                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        className="w-(--radix-popover-trigger-width) p-0"
+                        align="start"
+                        onWheel={(e) => e.stopPropagation()}
+                      >
+                        <Command>
+                          <CommandInput placeholder="Rua, bairro, título ou proprietário..." />
+                          <CommandList>
+                            <CommandEmpty>Nenhum imóvel encontrado.</CommandEmpty>
+                            <CommandGroup>
+                              <CommandItem
+                                value="nenhum imovel"
+                                onSelect={() => {
+                                  setUsadoForm((f) => ({
+                                    ...f,
+                                    vendaId: "",
+                                    imovelDescricao: "",
+                                  }));
+                                  setUsadoImovelPickerOpen(false);
+                                }}
+                              >
+                                <Check
+                                  className={cn(
+                                    "mr-2 h-4 w-4",
+                                    !usadoForm.vendaId && !usadoForm.imovelDescricao
+                                      ? "opacity-100"
+                                      : "opacity-0",
+                                  )}
+                                />
+                                Sem imóvel vinculado
+                              </CommandItem>
+                            </CommandGroup>
+                            <CommandGroup heading="Vendas de usados">
+                              {usadosCatalogo.map((venda) => {
+                                const label = rotuloImovelForm(venda.imovel);
+                                return (
+                                  <CommandItem
+                                    key={`usado-${venda.id}`}
+                                    value={`usado ${label} ${venda.imovel.titulo} ${venda.imovel.proprietario?.nome ?? ""} ${venda.status}`}
+                                    onSelect={() => {
+                                      setUsadoForm((f) => ({
+                                        ...f,
+                                        vendaId: venda.id,
+                                        imovelDescricao: label,
+                                        valor:
+                                          f.valor ||
+                                          (venda.precoVenda != null
+                                            ? formatMoneyInput(venda.precoVenda)
+                                            : venda.imovel.valor != null
+                                              ? formatMoneyInput(venda.imovel.valor)
+                                              : f.valor),
+                                      }));
+                                      setUsadoImovelPickerOpen(false);
+                                    }}
+                                  >
+                                    <Check
+                                      className={cn(
+                                        "mr-2 h-4 w-4",
+                                        usadoForm.vendaId === venda.id
+                                          ? "opacity-100"
+                                          : "opacity-0",
+                                      )}
+                                    />
+                                    <span className="truncate">
+                                      {label}
+                                      <span className="block text-[11px] text-muted-foreground">
+                                        {[
+                                          VENDA_STATUS_LABEL[venda.status] ?? venda.status,
+                                          venda.imovel.proprietario?.nome,
+                                        ]
+                                          .filter(Boolean)
+                                          .join(" · ")}
+                                      </span>
+                                    </span>
+                                  </CommandItem>
+                                );
+                              })}
+                            </CommandGroup>
+                            <CommandGroup heading="Captações">
+                              {captacoesUnicas
+                                .filter(
+                                  (item) =>
+                                    !usadosCatalogo.some(
+                                      (venda) => venda.imovel.id === item.imovelId,
+                                    ),
+                                )
+                                .map((item) => {
+                                  const label = rotuloImovelForm(item.imovel);
+                                  const tipo =
+                                    CAPTACAO_IMOVEL_TIPO_LABEL[
+                                      item.imovel.tipo as CaptacaoImovelTipo
+                                    ] ?? item.imovel.tipo;
+                                  return (
+                                    <CommandItem
+                                      key={`cap-${item.imovelId}`}
+                                      value={`captacao ${label} ${item.imovel.titulo} ${tipo} ${item.imovel.proprietario?.nome ?? ""}`}
+                                      onSelect={() => {
+                                        setUsadoForm((f) => ({
+                                          ...f,
+                                          vendaId: "",
+                                          imovelDescricao: label,
+                                          valor:
+                                            f.valor ||
+                                            (item.imovel.valor != null
+                                              ? formatMoneyInput(item.imovel.valor)
+                                              : f.valor),
+                                        }));
+                                        setUsadoImovelPickerOpen(false);
+                                      }}
+                                    >
+                                      <Check
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          !usadoForm.vendaId &&
+                                            usadoForm.imovelDescricao === label
+                                            ? "opacity-100"
+                                            : "opacity-0",
+                                        )}
+                                      />
+                                      <span className="truncate">
+                                        {label}
+                                        <span className="block text-[11px] text-muted-foreground">
+                                          {[tipo, item.funilEtapa?.label, item.imovel.proprietario?.nome]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                        </span>
+                                      </span>
+                                    </CommandItem>
+                                  );
+                                })}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
                   </div>
-                  <CampoUsado label="Endereço residencial" value={usadoForm.endereco} onChange={(endereco) => setUsadoForm((f) => ({ ...f, endereco }))} className="sm:col-span-2" />
-                  <CampoUsado label="Bairro" value={usadoForm.bairro} onChange={(bairro) => setUsadoForm((f) => ({ ...f, bairro }))} />
-                  <CampoUsado label="Cidade" value={usadoForm.cidade} onChange={(cidade) => setUsadoForm((f) => ({ ...f, cidade }))} />
-                  <CampoUsado label="CEP" value={usadoForm.cep} onChange={(cep) => setUsadoForm((f) => ({ ...f, cep }))} />
+                  <CampoUsado
+                    label="Descrição do imóvel"
+                    value={usadoForm.imovelDescricao}
+                    onChange={(imovelDescricao) =>
+                      setUsadoForm((f) => ({ ...f, imovelDescricao }))
+                    }
+                    className="sm:col-span-2"
+                  />
+                  <p className="sm:col-span-2 text-[11px] text-muted-foreground">
+                    Se o imóvel ainda não estiver na lista, descreva o endereço ou o nome da negociação.
+                  </p>
                   <CampoUsado label="Corretor e CRECI" value={usadoForm.corretorCreci} onChange={(corretorCreci) => setUsadoForm((f) => ({ ...f, corretorCreci }))} />
                   <CampoUsado label="Local e data" value={usadoForm.localData} onChange={(localData) => setUsadoForm((f) => ({ ...f, localData }))} />
                 </div>
               </FormSection>
             ) : null}
             {usadoSecao === "valores" ? (
-              <FormSection title="Condições de pagamento">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <CampoUsado label="Valor total do imóvel *" value={usadoForm.valor} onChange={(valor) => setUsadoForm((f) => ({ ...f, valor: maskMoneyInput(valor) }))} />
-                  <CampoUsado label="Sinal" value={usadoForm.sinal} onChange={(sinal) => setUsadoForm((f) => ({ ...f, sinal: maskMoneyInput(sinal) }))} />
-                  <CampoUsado label="Descrição do sinal" value={usadoForm.sinalDescricao} onChange={(sinalDescricao) => setUsadoForm((f) => ({ ...f, sinalDescricao }))} />
-                  <CampoUsado label="Data da parcela" type="date" value={usadoForm.parcelaData} onChange={(parcelaData) => setUsadoForm((f) => ({ ...f, parcelaData }))} />
-                  <CampoUsado label="Valor da parcela" value={usadoForm.parcelaValor} onChange={(parcelaValor) => setUsadoForm((f) => ({ ...f, parcelaValor: maskMoneyInput(parcelaValor) }))} />
-                  <div className="space-y-1.5 sm:col-span-2">
+              <FormSection title="Composição financeira">
+                <div className="space-y-4">
+                  <CampoUsado
+                    label="Valor total do imóvel *"
+                    value={usadoForm.valor}
+                    onChange={(valor) =>
+                      setUsadoForm((f) => ({ ...f, valor: maskMoneyInput(valor) }))
+                    }
+                  />
+                  <ValoresVariaveisEditor
+                    id="usado-sinais"
+                    title="Sinal"
+                    valores={usadoForm.sinais}
+                    datas={usadoForm.sinaisDatas}
+                    nomes={usadoForm.sinaisNomes}
+                    onChange={(sinais, sinaisDatas, sinaisNomes) =>
+                      setUsadoForm((f) => ({
+                        ...f,
+                        sinais,
+                        sinaisDatas,
+                        sinaisNomes,
+                      }))
+                    }
+                  />
+                  <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
+                    <MoneyField
+                      id="usado-financiamento"
+                      label="Financiamento (R$)"
+                      value={usadoForm.financiamento}
+                      onChange={(financiamento) =>
+                        setUsadoForm((f) => ({ ...f, financiamento }))
+                      }
+                    />
+                  </div>
+                  <ParcelasQtyValueEditor
+                    allowExtras
+                    id="usado-intercaladas"
+                    title={labelValorProposta(
+                      "intercaladas",
+                      usadoForm.intercaladasTipo,
+                    )}
+                    value={usadoForm.intercaladas}
+                    onChange={(intercaladas) =>
+                      setUsadoForm((f) => ({ ...f, intercaladas }))
+                    }
+                  >
+                    <div className="mt-3 space-y-1.5">
+                      <Label>Nome das parcelas</Label>
+                      <Input
+                        value={usadoForm.intercaladasTipo}
+                        placeholder="Ex.: Parcelas com o proprietário"
+                        onChange={(e) =>
+                          setUsadoForm((f) => ({
+                            ...f,
+                            intercaladasTipo: e.target.value.slice(0, 80),
+                          }))
+                        }
+                      />
+                    </div>
+                  </ParcelasQtyValueEditor>
+                  <div className="grid gap-2 rounded-lg border border-border/60 bg-muted/30 p-3 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-muted-foreground">Total</span>
+                      <span className="font-semibold tabular-nums">
+                        {brl(formComposicaoTotal(formularioDoUsado(usadoForm)))}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-muted-foreground">Diferença</span>
+                      <span className="font-semibold tabular-nums">
+                        {brl(
+                          moneyOrZero(usadoForm.valor) -
+                            formComposicaoTotal(formularioDoUsado(usadoForm)),
+                        )}
+                      </span>
+                    </div>
+                    <p className="sm:col-span-2 text-[11px] text-muted-foreground">
+                      Use intercaladas para parcelas combinadas direto com o proprietário.
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
                     <Label>Observações</Label>
                     <Textarea
                       value={usadoForm.observacoes}
@@ -5144,10 +5691,38 @@ export function PropostasPage() {
                 </div>
               </FormSection>
             ) : null}
+            {usadoSecao === "despesas" ? (
+              <div className="space-y-5">
+                <FormSection title="Despesas da aquisição">
+                  <p className="text-[11px] text-muted-foreground">
+                    Opcional. A proposta pode ser salva sem nenhum destes campos.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {USADO_DESPESAS.map((item) => (
+                      <DespesaGratisField
+                        key={item.valor}
+                        id={`usado-${item.valor}`}
+                        label={item.label}
+                        value={usadoForm[item.valor]}
+                        gratis={usadoForm[item.gratis]}
+                        onValue={(valor) =>
+                          setUsadoForm((f) => ({ ...f, [item.valor]: valor }))
+                        }
+                        onGratis={(gratis) =>
+                          setUsadoForm((f) => ({ ...f, [item.gratis]: gratis }))
+                        }
+                      />
+                    ))}
+                  </div>
+                </FormSection>
+              </div>
+            ) : null}
           </form>
-            <div className="hidden lg:block lg:self-start">
+            <div className="hidden min-h-0 lg:block lg:h-full">
               <PropostaFormPreview
                 form={formularioDoUsado(usadoForm)}
+                usado
+                segundoProponente={usadoForm.conjugeNome}
                 total={moneyOrZero(usadoForm.valor)}
                 companyName={tenant?.name?.trim() || "Imobiliária"}
                 logoUrl={logoUrl}
@@ -5155,11 +5730,12 @@ export function PropostasPage() {
                 codigo="NOVA PROPOSTA"
                 data={new Date().toLocaleDateString("pt-BR")}
                 subtitulo={
-                  usadosCatalogo.find((item) => item.id === usadoForm.vendaId)
+                  usadoForm.imovelDescricao.trim() ||
+                  (usadosCatalogo.find((item) => item.id === usadoForm.vendaId)
                     ? rotuloImovelForm(
                         usadosCatalogo.find((item) => item.id === usadoForm.vendaId)!.imovel,
                       )
-                    : "IMÓVEL PRONTO"
+                    : "IMÓVEL PRONTO")
                 }
               />
             </div>
@@ -5231,7 +5807,11 @@ export function PropostasPage() {
                 <DetailField label="Corretor" value={usadoAberto.responsavel.name} />
                 <DetailField
                   label="Imóvel"
-                  value={usadoAberto.vendaUsado?.imovel.titulo || "Imóvel usado"}
+                  value={
+                    usadoAberto.vendaUsado?.imovel.titulo ||
+                    textoFichaUsado(usadoAberto.ficha, "imovelDescricao") ||
+                    "Imóvel usado"
+                  }
                 />
                 <DetailField
                   label="Cidade"
@@ -5261,6 +5841,43 @@ export function PropostasPage() {
                       : "—"
                   }
                 />
+              </div>
+              {listaNumeroFichaUsado(usadoAberto.ficha, "sinais").length > 0 ? (
+                <div className="mt-3 space-y-1">
+                  <div className="text-xs text-muted-foreground">Sinais</div>
+                  {listaNumeroFichaUsado(usadoAberto.ficha, "sinais").map((valor, index) => (
+                    <div key={`sinal-${index}`} className="text-sm">
+                      {(listaTextoFichaUsado(usadoAberto.ficha, "sinaisNomes")[index] || "Sinal") +
+                        " · " +
+                        brl(valor)}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {listaNumeroFichaUsado(usadoAberto.ficha, "intercaladas").length > 0 ? (
+                <DetailField
+                  label={labelValorProposta(
+                    "intercaladas",
+                    textoFichaUsado(usadoAberto.ficha, "intercaladasTipo"),
+                  )}
+                  value={`${listaNumeroFichaUsado(usadoAberto.ficha, "intercaladas").length} × ${brl(
+                    listaNumeroFichaUsado(usadoAberto.ficha, "intercaladas")[0] ?? 0,
+                  )}`}
+                />
+              ) : null}
+            </FormSection>
+            <FormSection title="Despesas">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {USADO_DESPESAS.map((item) => (
+                  <DetailField
+                    key={item.valor}
+                    label={item.label.replace(" (R$)", "")}
+                    value={rotuloDespesaUsado(
+                      textoFichaUsado(usadoAberto.ficha, item.valor),
+                      gratisFichaUsado(usadoAberto.ficha, item.gratis),
+                    )}
+                  />
+                ))}
               </div>
             </FormSection>
             <FormSection title="Negociação">
@@ -5349,6 +5966,8 @@ export function PropostasPage() {
 function DespesaGratisField({
   id,
   label,
+  hint,
+  gratisLabel = "Grátis",
   value,
   gratis,
   onValue,
@@ -5356,6 +5975,8 @@ function DespesaGratisField({
 }: {
   id: string;
   label: string;
+  hint?: string;
+  gratisLabel?: string;
   value: string;
   gratis: boolean;
   onValue: (value: string) => void;
@@ -5371,12 +5992,15 @@ function DespesaGratisField({
         onChange={(e) => onValue(maskMoneyInput(e.target.value))}
         placeholder="0,00"
       />
+      {hint ? (
+        <p className="text-[11px] leading-relaxed text-muted-foreground">{hint}</p>
+      ) : null}
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
         <Checkbox
           checked={gratis}
           onCheckedChange={(checked) => onGratis(checked === true)}
         />
-        Grátis
+        {gratisLabel}
       </label>
     </div>
   );
@@ -5388,7 +6012,7 @@ function MoneyField({
   value,
   onChange,
 }: {
-  id: PropostaSimplesKey;
+  id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -5413,12 +6037,14 @@ function ParcelasQtyValueEditor({
   value,
   onChange,
   allowExtras = false,
+  children,
 }: {
   id: string;
   title: string;
   value: ParcelasForm;
   onChange: (next: ParcelasForm) => void;
   allowExtras?: boolean;
+  children?: ReactNode;
 }) {
   const q = parseQuantidade(value.quantidade);
   const unit = moneyOrZero(value.valor);
@@ -5569,6 +6195,7 @@ function ParcelasQtyValueEditor({
           ))}
         </div>
       ) : null}
+      {children}
     </div>
   );
 }
@@ -5594,14 +6221,19 @@ function ValoresVariaveisEditor({
   const nomesLinha = linhas.map((_, index) => nomes[index] ?? "");
 
   return (
-    <div className="space-y-1.5 sm:col-span-2">
-      <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={`${id}-0`}>{title}</Label>
+    <div className="rounded-2xl border border-black/5 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_rgba(15,23,42,0.05)]">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <div className="text-sm font-medium">{title}</div>
+          <div className="text-[11px] text-muted-foreground tabular-nums">
+            Subtotal {brl(total)}
+          </div>
+        </div>
         <Button
           type="button"
           size="icon"
           variant="outline"
-          className="h-8 w-8"
+          className="h-8 w-8 shrink-0"
           aria-label="Adicionar sinal"
           onClick={() =>
             onChange([...linhas, ""], [...datasLinha, ""], [...nomesLinha, ""])
@@ -5613,7 +6245,7 @@ function ValoresVariaveisEditor({
       <div className="grid gap-2">
         {linhas.map((valor, index) => (
           <div key={`${id}-${index}`} className="flex items-center gap-2">
-            <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(7rem,0.8fr)_11.5rem] gap-2">
+            <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1.3fr)_minmax(7rem,0.8fr)_11.5rem]">
               <Input
                 value={nomesLinha[index]}
                 placeholder="Nome do sinal"

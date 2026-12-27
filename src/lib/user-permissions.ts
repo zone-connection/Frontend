@@ -633,6 +633,30 @@ export function hasUserModule(
   return effectivePermissions(role, stored, plano).modules[moduleKey] === true;
 }
 
+/** Verbo do módulo para a sessão atual. Super admin da plataforma passa. */
+export function sessionHasModuleVerb(
+  user:
+    | {
+        role: Role;
+        permissions?: UserPermissions | null;
+        tenant?: { plano?: string | null } | null;
+      }
+    | null
+    | undefined,
+  moduleKey: string,
+  verb: "view" | "create" | "edit" | "delete",
+): boolean {
+  if (!user) return false;
+  if (user.role === "super_admin") return true;
+  return hasModuleVerb(
+    user.role,
+    user.permissions,
+    moduleKey,
+    verb,
+    user.tenant?.plano,
+  );
+}
+
 export function moduleForPath(pathname: string): PermissionModuleKey | null {
   const path = pathname.split("?")[0].replace(/\/$/, "") || "/";
   const ranked = [...PERMISSION_MODULES].sort(

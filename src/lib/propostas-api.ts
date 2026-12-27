@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { STATUS_CHIP_CLASS } from "@/lib/catalog-colors";
 
 export type PropostaStatus =
@@ -87,6 +87,8 @@ export type Proposta = {
   preChaves: number[];
   posChaves: number[];
   intercaladas: number[];
+  /** semestrais | trimestrais | anuais. Vazio mantém Intercaladas. */
+  intercaladasTipo?: string | null;
   fgts: number | null;
   moraBem: number | null;
   mcmv: number | null;
@@ -99,6 +101,30 @@ export type Proposta = {
   registro?: number | null;
   registroGratis?: boolean;
   tac?: number | null;
+  tacGratis?: boolean;
+  escritura?: number | null;
+  escrituraGratis?: boolean;
+  taxaEngenharia?: number | null;
+  taxaEngenhariaGratis?: boolean;
+  propostaUsado?: boolean;
+  /** Segundo proponente (cônjuge), quando houver. */
+  proponente2?: {
+    nome: string | null;
+    cpf: string | null;
+    rg: string | null;
+    rgOrgaoEmissor: string | null;
+    dataNascimento: string | null;
+    nacionalidade: string | null;
+    estadoCivil: string | null;
+    renda: number | null;
+    telefone: string | null;
+    email: string | null;
+    profissao: string | null;
+    endereco: string | null;
+    bairro: string | null;
+    cidade: string | null;
+    cep: string | null;
+  } | null;
   incc?: number | null;
   evolucaoParcelas?: number | null;
   evolucaoInicial?: number | null;
@@ -237,9 +263,9 @@ export const PROPOSTA_COMPOSICAO_LABEL: Record<
   posChaves: "Pós-chaves",
   intercaladas: "Intercaladas",
   fgts: "FGTS",
-  moraBem: "Mora Bem",
+  moraBem: "Morar Bem",
   mcmv: "MCMV",
-  parcelaCaixa: "Parcela Caixa (informativo)",
+  parcelaCaixa: "Parcela de Financiamento (informativo)",
   financiamento: "Financiamento",
 };
 
@@ -284,20 +310,73 @@ export type PropostaDespesas = Pick<
   | "registro"
   | "registroGratis"
   | "tac"
+  | "tacGratis"
+  | "escritura"
+  | "escrituraGratis"
+  | "taxaEngenharia"
+  | "taxaEngenhariaGratis"
+  | "propostaUsado"
   | "incc"
   | "evolucaoParcelas"
   | "evolucaoInicial"
   | "evolucaoFinal"
 >;
 
+export const PROPOSTA_DESPESA_DESCRICAO = {
+  escritura:
+    "Em compras à vista, é o documento lavrado no cartório de notas que formaliza a transferência do imóvel do vendedor para o comprador.",
+  itbi: "Imposto de Transmissão de Bens Imóveis, pago diretamente à prefeitura do município onde o imóvel está localizado. Sem o pagamento, a transferência não é registrada.",
+  registro:
+    "Valor pago ao cartório de registro de imóveis para registrar a compra em seu nome. É o registro que torna você, oficialmente, o proprietário do imóvel.",
+  taxaEngenharia:
+    "Cobrada apenas em compras financiadas, pela avaliação técnica do imóvel feita pelo banco. Em muitos casos não está embutida no financiamento e é paga à parte.",
+  tac: "Taxa de Abertura de Crédito, paga ao banco no dia da assinatura do contrato de financiamento.",
+} as const;
+
+export function itensDespesasProposta(p: PropostaDespesas) {
+  const itens: Array<{
+    label: string;
+    descricao: string;
+    gratis: boolean;
+    valor: number | null | undefined;
+  }> = [];
+  const incluir = (
+    label: string,
+    descricao: string,
+    gratis: boolean | undefined,
+    valor: number | null | undefined,
+  ) => {
+    if (gratis || (valor != null && valor > 0)) {
+      itens.push({ label, descricao, gratis: !!gratis, valor });
+    }
+  };
+  incluir(
+    "Escritura",
+    PROPOSTA_DESPESA_DESCRICAO.escritura,
+    p.escrituraGratis,
+    p.escritura,
+  );
+  incluir("ITBI", PROPOSTA_DESPESA_DESCRICAO.itbi, p.itbiGratis, p.itbi);
+  incluir(
+    "Registro",
+    PROPOSTA_DESPESA_DESCRICAO.registro,
+    p.registroGratis,
+    p.registro,
+  );
+  incluir(
+    "Taxa de engenharia",
+    PROPOSTA_DESPESA_DESCRICAO.taxaEngenharia,
+    p.taxaEngenhariaGratis,
+    p.taxaEngenharia,
+  );
+  incluir("TAC", PROPOSTA_DESPESA_DESCRICAO.tac, p.tacGratis, p.tac);
+  return itens;
+}
+
 export function propostaTemDespesas(p: PropostaDespesas): boolean {
   const preenchido = (n?: number | null) => n != null && n > 0;
   return (
-    !!p.itbiGratis ||
-    !!p.registroGratis ||
-    preenchido(p.itbi) ||
-    preenchido(p.registro) ||
-    preenchido(p.tac) ||
+    itensDespesasProposta(p).length > 0 ||
     preenchido(p.evolucaoParcelas) ||
     preenchido(p.evolucaoInicial) ||
     preenchido(p.evolucaoFinal)
@@ -369,6 +448,7 @@ export type CreatePropostaInput = {
   preChaves?: number[];
   posChaves?: number[];
   intercaladas?: number[];
+  intercaladasTipo?: string | null;
   fgts?: number | null;
   moraBem?: number | null;
   mcmv?: number | null;
@@ -380,6 +460,12 @@ export type CreatePropostaInput = {
   registro?: number | null;
   registroGratis?: boolean;
   tac?: number | null;
+  tacGratis?: boolean;
+  escritura?: number | null;
+  escrituraGratis?: boolean;
+  taxaEngenharia?: number | null;
+  taxaEngenhariaGratis?: boolean;
+  propostaUsado?: boolean;
   incc?: number | null;
   evolucaoParcelas?: number | null;
   evolucaoInicial?: number | null;
@@ -405,6 +491,76 @@ export async function fetchEnderecoPorCep(cep: string): Promise<EnderecoCep> {
   return apiFetch<EnderecoCep>(`/propostas/cep/${digits}`);
 }
 
+const PROPOSTA_EXTRA_KEY = "crm-proposta-valores-extra";
+
+type PropostaExtraLocal = {
+  intercaladasTipo?: string;
+};
+
+function isLocalhost() {
+  if (typeof window === "undefined") return false;
+  return (
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1"
+  );
+}
+
+function lerExtrasLocais(): Record<string, PropostaExtraLocal> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(PROPOSTA_EXTRA_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, PropostaExtraLocal>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function gravarExtraLocal(id: string, extra: PropostaExtraLocal) {
+  if (typeof window === "undefined") return;
+  const atuais = lerExtrasLocais();
+  atuais[id] = extra;
+  window.sessionStorage.setItem(PROPOSTA_EXTRA_KEY, JSON.stringify(atuais));
+}
+
+function aplicarExtraLocal(proposta: Proposta): Proposta {
+  const extra = lerExtrasLocais()[proposta.id];
+  if (!extra) {
+    return {
+      ...proposta,
+      intercaladasTipo: proposta.intercaladasTipo ?? "",
+    };
+  }
+  return {
+    ...proposta,
+    intercaladasTipo: proposta.intercaladasTipo || extra.intercaladasTipo || "",
+  };
+}
+
+function campoNovoRejeitado(err: unknown) {
+  return (
+    isLocalhost() &&
+    err instanceof ApiError &&
+    /should not exist|intercaladasTipo/i.test(err.message)
+  );
+}
+
+function semCamposNovos<T extends CreatePropostaInput | UpdatePropostaInput>(
+  input: T,
+): T {
+  const { intercaladasTipo: _tipo, ...rest } = input;
+  return rest as T;
+}
+
+function extraDoInput(
+  input: CreatePropostaInput | UpdatePropostaInput,
+): PropostaExtraLocal {
+  return {
+    intercaladasTipo: input.intercaladasTipo ?? "",
+  };
+}
+
 export async function fetchPropostas(params?: {
   corretorId?: string;
   status?: PropostaStatus;
@@ -415,27 +571,59 @@ export async function fetchPropostas(params?: {
   if (params?.status) qs.set("status", params.status);
   if (params?.sort) qs.set("sort", params.sort);
   const query = qs.toString();
-  return apiFetch<Proposta[]>(`/propostas${query ? `?${query}` : ""}`);
+  const propostas = await apiFetch<Proposta[]>(
+    `/propostas${query ? `?${query}` : ""}`,
+  );
+  return propostas.map(aplicarExtraLocal);
 }
 
 export async function fetchProposta(id: string): Promise<Proposta> {
-  return apiFetch<Proposta>(`/propostas/${id}`);
+  return aplicarExtraLocal(await apiFetch<Proposta>(`/propostas/${id}`));
 }
 
 export async function createProposta(
   input: CreatePropostaInput,
 ): Promise<Proposta> {
-  return apiFetch<Proposta>("/propostas", { method: "POST", body: input });
+  try {
+    return aplicarExtraLocal(
+      await apiFetch<Proposta>("/propostas", { method: "POST", body: input }),
+    );
+  } catch (err) {
+    if (!campoNovoRejeitado(err)) throw err;
+    const criada = await apiFetch<Proposta>("/propostas", {
+      method: "POST",
+      body: semCamposNovos(input),
+    });
+    gravarExtraLocal(criada.id, extraDoInput(input));
+    return aplicarExtraLocal(criada);
+  }
 }
 
 export async function updateProposta(
   id: string,
   input: UpdatePropostaInput,
 ): Promise<Proposta> {
-  return apiFetch<Proposta>(`/propostas/${id}`, {
-    method: "PATCH",
-    body: input,
-  });
+  try {
+    return aplicarExtraLocal(
+      await apiFetch<Proposta>(`/propostas/${id}`, {
+        method: "PATCH",
+        body: input,
+      }),
+    );
+  } catch (err) {
+    if (!campoNovoRejeitado(err)) throw err;
+    const atualizada = await apiFetch<Proposta>(`/propostas/${id}`, {
+      method: "PATCH",
+      body: semCamposNovos(input),
+    });
+    if (input.intercaladasTipo !== undefined) {
+      gravarExtraLocal(id, {
+        ...lerExtrasLocais()[id],
+        ...extraDoInput(input),
+      });
+    }
+    return aplicarExtraLocal(atualizada);
+  }
 }
 
 export async function deleteProposta(id: string): Promise<void> {
