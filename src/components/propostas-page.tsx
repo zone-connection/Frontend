@@ -129,6 +129,7 @@ import {
   type Documentacao,
 } from "@/lib/documentacao-api";
 import { fetchLeadById, fetchLeads, mapApiLead, type ApiLead } from "@/lib/leads-api";
+import { withConjugePreview } from "@/lib/lead-conjuge-preview";
 import {
   CAPTACAO_IMOVEL_TIPO_LABEL,
   fetchCaptacoes,
@@ -382,6 +383,14 @@ type FormState = {
   clienteSite: string;
   clienteTelefoneComercial1: string;
   clienteTelefoneComercial2: string;
+  proponente2Nome: string;
+  proponente2Telefone: string;
+  proponente2Email: string;
+  proponente2Cpf: string;
+  proponente2Rg: string;
+  proponente2EstadoCivil: string;
+  proponente2Renda: string;
+  proponente2TipoRenda: string;
   construtoraId: string;
   empreendimentoId: string;
   vinculoImovelId: string;
@@ -462,6 +471,14 @@ const emptyForm = (): FormState => ({
   clienteSite: "",
   clienteTelefoneComercial1: "",
   clienteTelefoneComercial2: "",
+  proponente2Nome: "",
+  proponente2Telefone: "",
+  proponente2Email: "",
+  proponente2Cpf: "",
+  proponente2Rg: "",
+  proponente2EstadoCivil: "",
+  proponente2Renda: "",
+  proponente2TipoRenda: "",
   construtoraId: "",
   empreendimentoId: "",
   vinculoImovelId: "",
@@ -905,6 +922,92 @@ function pickDocumentacaoDoLead(
   return ofLead.find((d) => d.vgv != null && d.vgv > 0) ?? ofLead[0];
 }
 
+function conjugeAtivo(lead: {
+  temConjuge?: boolean;
+  conjuge?: Lead["conjuge"];
+}) {
+  return lead.temConjuge === true && Boolean(lead.conjuge);
+}
+
+function camposProponente2DoLead(lead: {
+  temConjuge?: boolean;
+  conjuge?: Lead["conjuge"];
+}) {
+  const conjuge = conjugeAtivo(lead) ? lead.conjuge : null;
+  return {
+    proponente2Nome: conjuge?.nome?.trim() || "",
+    proponente2Telefone: conjuge?.telefone ? formatPhone(conjuge.telefone) : "",
+    proponente2Email: isUsableLeadEmail(conjuge?.email)
+      ? conjuge!.email!.trim()
+      : "",
+    proponente2Cpf: conjuge?.cpf?.trim() ? formatCpfCnpj(conjuge.cpf) : "",
+    proponente2Rg: conjuge?.rg?.trim() ? formatRg(conjuge.rg) : "",
+    proponente2EstadoCivil: conjuge?.estadoCivil?.trim() || "",
+    proponente2Renda:
+      conjuge?.renda != null ? formatMoneyInput(conjuge.renda) : "",
+    proponente2TipoRenda: conjuge?.tipoRenda?.trim() || "",
+  };
+}
+
+function patchUsadoFromLead(
+  current: ReturnType<typeof usadoFormVazio>,
+  lead: {
+    id: string;
+    nome: string;
+    telefone?: string | null;
+    email?: string | null;
+    cpf?: string | null;
+    rg?: string | null;
+    endereco?: string | null;
+    bairro?: string | null;
+    cidade?: string | null;
+    cep?: string | null;
+    estadoCivil?: string | null;
+    renda?: number | null;
+    temConjuge?: boolean;
+    conjuge?: Lead["conjuge"];
+    corretor?: { name: string; creci?: string | null } | null;
+  },
+) {
+  const atual = withConjugePreview(lead);
+  const conjuge = conjugeAtivo(atual) ? atual.conjuge : null;
+  return {
+    ...current,
+    leadId: lead.id,
+    nome: lead.nome ?? current.nome,
+    telefone: lead.telefone ?? current.telefone,
+    email: lead.email ?? current.email,
+    cpf: lead.cpf ?? current.cpf,
+    identidade: lead.rg ?? current.identidade,
+    endereco: lead.endereco ?? current.endereco,
+    bairro: lead.bairro ?? current.bairro,
+    cidade: lead.cidade ?? current.cidade,
+    cep: lead.cep ?? current.cep,
+    estadoCivil: lead.estadoCivil ?? current.estadoCivil,
+    renda:
+      lead.renda != null ? formatMoneyInput(lead.renda) : current.renda,
+    corretorCreci: lead.corretor?.creci
+      ? `${lead.corretor.name}${lead.corretor.creci ? ` ${lead.corretor.creci}` : ""}`
+      : current.corretorCreci,
+    conjugeNome: conjuge?.nome?.trim() || "",
+    conjugeTelefone: conjuge?.telefone ? formatPhone(conjuge.telefone) : "",
+    conjugeEmail: conjuge?.email?.trim() || "",
+    conjugeCpf: conjuge?.cpf?.trim() ? formatCpfCnpj(conjuge.cpf) : "",
+    conjugeIdentidade: conjuge?.rg?.trim() || "",
+    conjugeEstadoCivil: conjuge?.estadoCivil?.trim() || "",
+    conjugeRenda:
+      conjuge?.renda != null ? formatMoneyInput(conjuge.renda) : "",
+    conjugeProfissao: conjuge?.tipoRenda?.trim() || "",
+    conjugeEndereco: "",
+    conjugeBairro: "",
+    conjugeCidade: "",
+    conjugeCep: "",
+    conjugeOrgao: "",
+    conjugeNascimento: "",
+    conjugeNacionalidade: "",
+  };
+}
+
 function patchFormFromLead(
   current: FormState,
   lead: Lead,
@@ -914,6 +1017,7 @@ function patchFormFromLead(
   return {
     ...current,
     leadId: lead.id,
+    ...camposProponente2DoLead(lead),
     clienteNome: lead.nome?.trim() || current.clienteNome,
     clienteTelefone: lead.telefone
       ? formatPhone(lead.telefone)
@@ -2508,6 +2612,17 @@ export function PropostasPage() {
       clienteSite: p.clienteSite ?? "",
       clienteTelefoneComercial1: p.clienteTelefoneComercial1 ?? "",
       clienteTelefoneComercial2: p.clienteTelefoneComercial2 ?? "",
+      proponente2Nome: p.proponente2?.nome ?? "",
+      proponente2Telefone: p.proponente2?.telefone
+        ? formatPhone(p.proponente2.telefone)
+        : "",
+      proponente2Email: p.proponente2?.email ?? "",
+      proponente2Cpf: p.proponente2?.cpf ?? "",
+      proponente2Rg: p.proponente2?.rg ?? "",
+      proponente2EstadoCivil: p.proponente2?.estadoCivil ?? "",
+      proponente2Renda:
+        p.proponente2?.renda != null ? formatMoneyInput(p.proponente2.renda) : "",
+      proponente2TipoRenda: "",
       construtoraId: p.construtoraId ?? "",
       empreendimentoId: p.empreendimentoId ?? "",
       vinculoImovelId:
@@ -2557,6 +2672,18 @@ export function PropostasPage() {
     });
     setSelected(null);
     setOpen(true);
+    if (p.leadId) {
+      void fetchLeadById(p.leadId)
+        .then((api) => {
+          const lead = mapApiLead(api);
+          setForm((f) =>
+            f.leadId === lead.id ? { ...f, ...camposProponente2DoLead(lead) } : f,
+          );
+        })
+        .catch(() => {
+          /* mantém o que já veio da proposta */
+        });
+    }
   }
 
   function onLeadSelect(leadId: string) {
@@ -2567,7 +2694,22 @@ export function PropostasPage() {
     if (listed) {
       setForm((f) => patchFormFromLead(f, listed, doc));
     } else {
-      setForm((f) => ({ ...f, leadId }));
+      setForm((f) => ({
+        ...f,
+        leadId,
+        ...(leadId
+          ? {}
+          : {
+              proponente2Nome: "",
+              proponente2Telefone: "",
+              proponente2Email: "",
+              proponente2Cpf: "",
+              proponente2Rg: "",
+              proponente2EstadoCivil: "",
+              proponente2Renda: "",
+              proponente2TipoRenda: "",
+            }),
+      }));
     }
     void fetchLeadById(leadId)
       .then((api) => {
@@ -4161,6 +4303,84 @@ export function PropostasPage() {
                     />
                   </div>
                 </FormSection>
+                {form.proponente2Nome ||
+                form.proponente2Cpf ||
+                selectedLead?.temConjuge ? (
+                  <FormSection title="Proponente 2">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <OptionalField
+                        label="Nome"
+                        value={form.proponente2Nome}
+                        onChange={(proponente2Nome) =>
+                          setForm((f) => ({ ...f, proponente2Nome }))
+                        }
+                      />
+                      <OptionalField
+                        label="Telefone"
+                        value={form.proponente2Telefone}
+                        onChange={(proponente2Telefone) =>
+                          setForm((f) => ({
+                            ...f,
+                            proponente2Telefone: formatPhone(proponente2Telefone),
+                          }))
+                        }
+                      />
+                      <OptionalField
+                        label="E-mail"
+                        type="email"
+                        value={form.proponente2Email}
+                        onChange={(proponente2Email) =>
+                          setForm((f) => ({ ...f, proponente2Email }))
+                        }
+                      />
+                      <OptionalField
+                        label="CPF"
+                        value={form.proponente2Cpf}
+                        onChange={(proponente2Cpf) =>
+                          setForm((f) => ({
+                            ...f,
+                            proponente2Cpf: formatCpfCnpj(proponente2Cpf),
+                          }))
+                        }
+                      />
+                      <OptionalField
+                        label="RG"
+                        value={form.proponente2Rg}
+                        onChange={(proponente2Rg) =>
+                          setForm((f) => ({
+                            ...f,
+                            proponente2Rg: formatRg(proponente2Rg),
+                          }))
+                        }
+                      />
+                      <OptionalField
+                        label="Estado civil"
+                        value={form.proponente2EstadoCivil}
+                        onChange={(proponente2EstadoCivil) =>
+                          setForm((f) => ({ ...f, proponente2EstadoCivil }))
+                        }
+                      />
+                      <OptionalField
+                        label="Tipo de renda"
+                        value={form.proponente2TipoRenda}
+                        onChange={(proponente2TipoRenda) =>
+                          setForm((f) => ({ ...f, proponente2TipoRenda }))
+                        }
+                      />
+                      <OptionalField
+                        label="Renda"
+                        value={form.proponente2Renda}
+                        onChange={(proponente2Renda) =>
+                          setForm((f) => ({
+                            ...f,
+                            proponente2Renda: maskMoneyInput(proponente2Renda),
+                          }))
+                        }
+                        placeholder="0,00"
+                      />
+                    </div>
+                  </FormSection>
+                ) : null}
               </>
             ) : null}
 
@@ -5326,27 +5546,22 @@ export function PropostasPage() {
                       value={usadoForm.leadId || undefined}
                       onValueChange={(leadId) => {
                         const pessoa = contatosProposta.find((item) => item.id === leadId);
-                        setUsadoForm((f) => ({
-                          ...f,
-                          leadId,
-                          nome: pessoa?.nome ?? f.nome,
-                          telefone: pessoa?.telefone ?? f.telefone,
-                          email: pessoa?.email ?? f.email,
-                          cpf: pessoa?.cpf ?? f.cpf,
-                          identidade: pessoa?.rg ?? f.identidade,
-                          endereco: pessoa?.endereco ?? f.endereco,
-                          bairro: pessoa?.bairro ?? f.bairro,
-                          cidade: pessoa?.cidade ?? f.cidade,
-                          cep: pessoa?.cep ?? f.cep,
-                          estadoCivil: pessoa?.estadoCivil ?? f.estadoCivil,
-                          renda:
-                            pessoa?.renda != null
-                              ? maskMoneyInput(String(pessoa.renda))
-                              : f.renda,
-                          corretorCreci: pessoa?.corretor?.creci
-                            ? `${pessoa.corretor.name}${pessoa.corretor.creci ? ` ${pessoa.corretor.creci}` : ""}`
-                            : f.corretorCreci,
-                        }));
+                        if (pessoa) {
+                          setUsadoForm((f) => patchUsadoFromLead(f, pessoa));
+                        } else {
+                          setUsadoForm((f) => ({ ...f, leadId }));
+                        }
+                        void fetchLeadById(leadId)
+                          .then((api) => {
+                            setUsadoForm((f) =>
+                              f.leadId === leadId
+                                ? patchUsadoFromLead(f, api)
+                                : f,
+                            );
+                          })
+                          .catch(() => {
+                            /* mantém o que já veio da lista */
+                          });
                       }}
                     >
                       <SelectTrigger>

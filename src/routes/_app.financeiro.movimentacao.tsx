@@ -3,9 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { PageHeader } from "@/components/app-shell";
 import { HideFinanceValuesButton } from "@/components/hide-finance-values-button";
 import { useHideFinanceiroValues } from "@/lib/financeiro-prefs";
-import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
 import { TablePager } from "@/components/table-pager";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { useTablePager } from "@/lib/use-table-pager";
 import { CategoriaSearchSelect } from "@/components/categoria-search-select";
@@ -15,11 +13,19 @@ import { PagePanel } from "@/components/page-panel";
 import { FinanceKpiCard } from "@/components/finance-kpi-card";
 import { FinanceiroFiltrosBar } from "@/components/financeiro-filtros";
 import {
+  DetailField,
   FormDialogActions,
   FormDialogBody,
   FormDialogShell,
   FormSection,
 } from "@/components/form-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,6 +79,7 @@ import {
   brl,
   filterByPeriodo,
   formatDate,
+  statusBadgeClass,
   statusLabel,
   type DespesaTipo,
   type MovimentoFinanceiro,
@@ -88,7 +95,9 @@ import {
   ArrowRight,
   ArrowUpRight,
   Building2,
+  Eye,
   Loader2,
+  MoreHorizontal,
   Pencil,
   Plus,
   Tags,
@@ -124,15 +133,6 @@ const STATUS_CHIP: Record<StatusTitulo, string> = {
   atrasado: "bg-rose-500 text-white",
   cancelado: "bg-slate-100 text-slate-700",
 };
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 const FORMAS_PAGAMENTO = [
   "Pix",
@@ -227,6 +227,7 @@ function Page() {
   const [deleteTarget, setDeleteTarget] = useState<MovimentoFinanceiro | null>(
     null,
   );
+  const [detail, setDetail] = useState<MovimentoFinanceiro | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [despesaTipos, setDespesaTipos] = useState<DespesaTipo[]>([]);
   const [recebimentoTipos, setRecebimentoTipos] = useState<DespesaTipo[]>([]);
@@ -685,29 +686,21 @@ function Page() {
               </TableRow>
             ) : (
               pager.pageItems.map((m) => (
-                <TableRow key={m.id} className="hover:bg-muted/40">
+                <TableRow
+                  key={m.id}
+                  className="cursor-pointer hover:bg-muted/40"
+                  onClick={() => setDetail(m)}
+                >
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
                     {formatDate(m.data)}
                   </TableCell>
                   <TableCell className="max-w-72">
-                    <div className="flex items-center gap-3">
-                      <Avatar className="h-8 w-8 shrink-0">
-                        <AvatarFallback
-                          className={cn(
-                            "text-xs text-white",
-                            lostLeadAvatarClass(m.descricao),
-                          )}
-                        >
-                          {initials(m.descricao)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium">
-                          {m.descricao}
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {m.categoria || m.centro || "Sem categoria"}
-                        </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">
+                        {m.descricao}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {m.categoria || m.centro || "Sem categoria"}
                       </div>
                     </div>
                   </TableCell>
@@ -751,31 +744,45 @@ function Page() {
                     </span>
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      {canEditFin ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          title="Editar"
-                          onClick={() => openEdit(m)}
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </Button>
-                      ) : null}
-                      {canDeleteFin ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive"
-                          title="Excluir"
-                          onClick={() => setDeleteTarget(m)}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      ) : null}
+                    <div
+                      className="flex justify-end"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label="Ações do lançamento"
+                            title="Ações"
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuItem onClick={() => setDetail(m)}>
+                            <Eye className="mr-2 size-4" />
+                            Ver detalhes
+                          </DropdownMenuItem>
+                          {canEditFin ? (
+                            <DropdownMenuItem onClick={() => openEdit(m)}>
+                              <Pencil className="mr-2 size-4" />
+                              Editar
+                            </DropdownMenuItem>
+                          ) : null}
+                          {canDeleteFin ? (
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeleteTarget(m)}
+                            >
+                              <Trash2 className="mr-2 size-4" />
+                              Excluir
+                            </DropdownMenuItem>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -790,6 +797,89 @@ function Page() {
           onPageChange={pager.setPage}
         />
       </Card>
+
+      <FormDialogShell
+        open={Boolean(detail)}
+        onOpenChange={(next) => !next && setDetail(null)}
+        icon={<Eye className="size-5" />}
+        title="Detalhes do lançamento"
+        description={
+          detail
+            ? `${detail.descricao}${detail.parceiro ? ` · ${detail.parceiro}` : ""}`
+            : undefined
+        }
+        className="max-w-2xl"
+        footer={
+          <FormDialogActions>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDetail(null)}
+            >
+              Fechar
+            </Button>
+            {canEditFin && detail ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  const item = detail;
+                  setDetail(null);
+                  openEdit(item);
+                }}
+              >
+                <Pencil className="mr-2 size-4" />
+                Editar
+              </Button>
+            ) : null}
+          </FormDialogActions>
+        }
+      >
+        {detail ? (
+          <FormDialogBody>
+            <FormSection title="Lançamento">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <DetailField label="Descrição" value={detail.descricao} />
+                <DetailField
+                  label={parceiroLabel}
+                  value={detail.parceiro || "—"}
+                />
+                <DetailField
+                  label="Categoria"
+                  value={detail.categoria || detail.centro || "—"}
+                />
+                <DetailField label="Data" value={formatDate(detail.data)} />
+                <DetailField
+                  label="Tipo"
+                  value={detail.tipo === "entrada" ? "Entrada" : "Saída"}
+                />
+                <DetailField
+                  label="Valor"
+                  value={
+                    <span className={cn(hideValues && "select-none blur-[8px]")}>
+                      {brl(detail.valor)}
+                    </span>
+                  }
+                />
+                <DetailField
+                  label="Status"
+                  value={
+                    <Badge
+                      variant="outline"
+                      className={statusBadgeClass(detail.status)}
+                    >
+                      {statusLabel(detail.status)}
+                    </Badge>
+                  }
+                />
+                <DetailField
+                  label="Forma de pagamento"
+                  value={detail.formaPagamento || "—"}
+                />
+              </div>
+            </FormSection>
+          </FormDialogBody>
+        ) : null}
+      </FormDialogShell>
 
       <FormDialogShell
         open={open}

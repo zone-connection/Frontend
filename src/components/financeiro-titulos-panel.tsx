@@ -9,23 +9,27 @@ import {
 } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
+import { TreeChildLead, TreeParentLead } from "@/components/finance-tree";
+import {
+  isMockArvoreId,
+  mockTitulosArvore,
+  mocksArvoreAtivos,
+  withMockTitulos,
+} from "@/lib/financeiro-mock-arvore";
 import { HideFinanceValuesButton } from "@/components/hide-finance-values-button";
 import { useHideFinanceiroValues } from "@/lib/financeiro-prefs";
-import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
 import { TablePager } from "@/components/table-pager";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { useTablePager } from "@/lib/use-table-pager";
 import { ComissaoLancamentoDialog } from "@/components/comissao-lancamento-dialog";
-import {
-  ComprovantesLista,
-  GuardarComprovanteDialog,
-} from "@/components/guardar-comprovante-dialog";
+import { GuardarComprovanteDialog } from "@/components/guardar-comprovante-dialog";
+import { DocumentosPanel } from "@/components/documentos-panel";
 import { CategoriaSearchSelect } from "@/components/categoria-search-select";
 import { PagePanel } from "@/components/page-panel";
 import { FinanceKpiCard } from "@/components/finance-kpi-card";
 import { FILTRO_CAMPO, FiltrosPainel } from "@/components/filtros-painel";
 import {
+  DetailField,
   FormDialogActions,
   FormDialogBody,
   FormDialogShell,
@@ -143,6 +147,12 @@ import {
 } from "@/lib/financeiro-mock";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowRight,
@@ -150,15 +160,12 @@ import {
   Banknote,
   Building2,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Clock3,
   Eye,
   FileText,
-  Layers,
   LayoutGrid,
   LayoutList,
-  ListOrdered,
+  MoreHorizontal,
   Pencil,
   Percent,
   Plus,
@@ -178,23 +185,8 @@ type QuickKind = "parceiro" | "categoria" | null;
 type TituloFormTab = "dados" | "cobranca" | "contrato" | "confirmacao";
 type GrupoParcelaTipo = "adesao" | "mensalidade";
 
-function tituloStatusChipClass(status: string) {
-  switch (status) {
-    case "pago":
-    case "paga":
-      return "bg-emerald-500 text-white";
-    case "atrasado":
-    case "inadimplente":
-      return "bg-rose-500 text-white";
-    case "aberto":
-    case "pendente":
-      return "bg-sky-500 text-white";
-    case "cancelado":
-      return "bg-slate-100 text-slate-700";
-    default:
-      return "bg-violet-500 text-white";
-  }
-}
+const BAIXA_BTN =
+  "h-9 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 text-sm text-emerald-700 shadow-none hover:bg-emerald-500/20 hover:text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20 dark:hover:text-emerald-200";
 
 function StatusPill({
   status,
@@ -203,15 +195,24 @@ function StatusPill({
   status: string;
   label: string;
 }) {
+  const mapped =
+    status === "inadimplente"
+      ? "atrasado"
+      : status === "aberto"
+        ? "pendente"
+        : status;
   return (
-    <span
+    <Badge
+      variant="outline"
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold",
-        tituloStatusChipClass(status),
+        statusBadgeClass(
+          mapped as "pago" | "pendente" | "atrasado" | "cancelado" | "paga",
+        ),
+        "h-7 w-auto text-[13px]",
       )}
     >
       {label}
-    </span>
+    </Badge>
   );
 }
 
@@ -238,15 +239,6 @@ function TituloValorCell({ t }: { t: TituloFinanceiro }) {
   );
 }
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 function TituloAvatarName({
   name,
   extra,
@@ -255,20 +247,9 @@ function TituloAvatarName({
   extra?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Avatar className="h-8 w-8 shrink-0">
-        <AvatarFallback
-          className={cn("text-xs text-white", lostLeadAvatarClass(name))}
-        >
-          {initials(name || "?")}
-        </AvatarFallback>
-      </Avatar>
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-sm font-medium">{name}</span>
-          {extra}
-        </div>
-      </div>
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate text-sm font-medium">{name}</span>
+      {extra}
     </div>
   );
 }
@@ -672,9 +653,14 @@ export function FinanceiroTitulosPanel({
     getVistaParcelas(),
   );
   const [vistaLista, setVistaLista] = useState<"tabela" | "cards">("tabela");
-  const [expandedGrupos, setExpandedGrupos] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [expandedGrupos, setExpandedGrupos] = useState<Set<string>>(() => {
+    if (!mocksArvoreAtivos()) return new Set();
+    return new Set(
+      mockTitulosArvore(tipo)
+        .map((titulo) => titulo.grupoParcelasId)
+        .filter((id): id is string => Boolean(id)),
+    );
+  });
 
   const categorias = useMemo(() => {
     const fromTipos = catalogTipos
@@ -716,7 +702,7 @@ export function FinanceiroTitulosPanel({
             : fetchDespesaTipos(),
         isAssinaturaPlataforma ? fetchTenants() : Promise.resolve([]),
       ]);
-      setItems(titulos);
+      setItems(withMockTitulos(tipo, titulos));
       setParceiros(pars.filter((p) => p.ativo));
       setCatalogTipos(tipos);
       if (isAssinaturaPlataforma) {
@@ -980,103 +966,150 @@ export function FinanceiroTitulosPanel({
   }
 
   function openBaixar(t: TituloFinanceiro) {
+    if (isMockArvoreId(t.id) || isMockArvoreId(t.grupoParcelasId)) {
+      toast.message("Título mock só para visualizar a árvore.");
+      return;
+    }
     setBaixarTarget(t);
     setBaixarData(todayIso());
     setBaixarForma(FORMAS[0]);
   }
 
+  function baixaLabel() {
+    return tipo === "receber" ? "Receber" : "Pagar";
+  }
+
   function renderTituloActions(
     t: TituloFinanceiro,
     opts?: {
-      hideGrupo?: boolean;
-      hideGrupoEdit?: boolean;
       hideBaixar?: boolean;
     },
   ) {
+    const podeBaixar =
+      canEditFin &&
+      !opts?.hideBaixar &&
+      t.status !== "pago" &&
+      t.status !== "cancelado";
     return (
-      <div className="flex justify-end gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          title="Ver detalhes"
-          onClick={() => setDetalhesTarget(t)}
-        >
-          <Eye className="w-3.5 h-3.5" />
-        </Button>
-        {t.comissaoId ? (
+      <div
+        className="flex items-center justify-end gap-1"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {podeBaixar ? (
           <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            title="Abrir comissão de origem"
-            onClick={() =>
-              void navigate({
-                to: "/financeiro/comissao",
-                search: { id: t.comissaoId! },
-              })
-            }
-          >
-            <Percent className="w-3.5 h-3.5" />
-          </Button>
-        ) : null}
-        {!opts?.hideGrupo && t.grupoParcelasId ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            title="Ver parcelas"
-            onClick={() => void openGrupo(t)}
-          >
-            <ListOrdered className="w-3.5 h-3.5" />
-          </Button>
-        ) : null}
-        {canEditFin && !opts?.hideBaixar &&
-        t.status !== "pago" &&
-        t.status !== "cancelado" ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            title="Baixar"
+            type="button"
+            size="sm"
+            variant="outline"
+            className={BAIXA_BTN}
             onClick={() => openBaixar(t)}
           >
-            <Banknote className="w-3.5 h-3.5" />
+            <Banknote className="mr-1 size-3.5" />
+            {baixaLabel()}
           </Button>
         ) : null}
-        {canEditFin ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            title={t.grupoParcelasId ? "Editar parcela" : "Editar"}
-            onClick={() => openEdit(t)}
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </Button>
-        ) : null}
-        {canEditFin && !opts?.hideGrupoEdit && t.grupoParcelasId ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            title="Editar todas as parcelas"
-            onClick={() => void openEditGrupo(t)}
-          >
-            <Layers className="w-3.5 h-3.5" />
-          </Button>
-        ) : null}
-        {canDeleteFin ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-destructive"
-            title="Excluir"
-            onClick={() => setDeleteTarget(t)}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </Button>
-        ) : null}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label="Ações da conta"
+              title="Ações"
+            >
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem onClick={() => setDetalhesTarget(t)}>
+              <Eye className="mr-2 size-4" />
+              Ver detalhes
+            </DropdownMenuItem>
+            {t.comissaoId ? (
+              <DropdownMenuItem
+                onClick={() =>
+                  void navigate({
+                    to: "/financeiro/comissao",
+                    search: { id: t.comissaoId! },
+                  })
+                }
+              >
+                <Percent className="mr-2 size-4" />
+                Abrir comissão
+              </DropdownMenuItem>
+            ) : null}
+            {canEditFin ? (
+              <DropdownMenuItem onClick={() => openEdit(t)}>
+                <Pencil className="mr-2 size-4" />
+                {t.grupoParcelasId ? "Editar parcela" : "Editar"}
+              </DropdownMenuItem>
+            ) : null}
+            {canDeleteFin ? (
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onClick={() => setDeleteTarget(t)}
+              >
+                <Trash2 className="mr-2 size-4" />
+                Excluir
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  }
+
+  function renderGrupoActions(titulos: TituloFinanceiro[]) {
+    const first = titulos[0];
+    if (!first) return null;
+    const summary = groupSummary(titulos);
+    return (
+      <div
+        className="flex items-center justify-end gap-1"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label="Ações do parcelamento"
+              title="Ações"
+            >
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onClick={() => openGrupoDetalhe(titulos)}>
+              <Eye className="mr-2 size-4" />
+              Ver detalhes
+            </DropdownMenuItem>
+            {canEditFin ? (
+              <DropdownMenuItem onClick={() => void openEditGrupo(titulos)}>
+                <Pencil className="mr-2 size-4" />
+                Editar todas
+              </DropdownMenuItem>
+            ) : null}
+            {canDeleteFin ? (
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onClick={() =>
+                  setDeleteGrupoTarget({
+                    grupoId: first.grupoParcelasId || summary.descricao,
+                    descricao: summary.descricao,
+                    n: summary.n,
+                    pagas: summary.pagas,
+                  })
+                }
+              >
+                <Trash2 className="mr-2 size-4" />
+                Excluir todas
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     );
   }
@@ -1216,6 +1249,10 @@ export function FinanceiroTitulosPanel({
   }
 
   function openEdit(t: TituloFinanceiro) {
+    if (isMockArvoreId(t.id) || isMockArvoreId(t.grupoParcelasId)) {
+      toast.message("Título mock só para visualizar a árvore.");
+      return;
+    }
     setFormMode("edit");
     setEditingId(t.id);
     setEditingGrupoId(null);
@@ -1303,23 +1340,14 @@ export function FinanceiroTitulosPanel({
     setOpen(true);
   }
 
-  async function openGrupo(t: TituloFinanceiro) {
-    if (!t.grupoParcelasId) return;
-    setGrupoMeta({ descricao: t.descricao, parceiro: t.parceiro });
+  function openGrupoDetalhe(titulos: TituloFinanceiro[]) {
+    const first = titulos[0];
+    if (!first) return;
+    setGrupoMeta({ descricao: first.descricao, parceiro: first.parceiro });
+    setGrupoTitulos(
+      [...titulos].sort((a, b) => a.vencimento.localeCompare(b.vencimento)),
+    );
     setGrupoOpen(true);
-    try {
-      const rows = await fetchTitulos(tipo, t.grupoParcelasId);
-      setGrupoTitulos(
-        [...rows].sort((a, b) => a.vencimento.localeCompare(b.vencimento)),
-      );
-    } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message
-          : "Não foi possível carregar as parcelas.",
-      );
-      setGrupoOpen(false);
-    }
   }
 
   async function refreshGrupo(grupoId: string) {
@@ -2010,7 +2038,8 @@ export function FinanceiroTitulosPanel({
                   return (
                     <Card
                       key={t.id}
-                      className="space-y-2 rounded-xl border-black/5 p-3 shadow-sm"
+                      className="cursor-pointer space-y-2 rounded-xl border-black/5 p-3 shadow-sm"
+                      onClick={() => setDetalhesTarget(t)}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <p className="min-w-0 text-sm font-medium leading-snug">
@@ -2075,17 +2104,21 @@ export function FinanceiroTitulosPanel({
                 return (
                   <Card
                     key={row.grupoId}
-                    className="space-y-2 rounded-xl border-black/5 p-3 shadow-sm"
+                    className="space-y-2 rounded-xl border-violet-300/50 bg-violet-500/[0.10] p-3 shadow-sm dark:border-violet-400/30 dark:bg-violet-400/[0.12]"
                   >
-                    <button
-                      type="button"
-                      className="w-full space-y-2 text-left"
-                      onClick={() => toggleGrupo(row.grupoId)}
+                    <div
+                      className="w-full cursor-pointer space-y-2 text-left"
+                      onClick={() => openGrupoDetalhe(row.titulos)}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="min-w-0 text-sm font-medium leading-snug">
-                          {summary.descricao}
-                        </p>
+                        <TreeParentLead
+                          expanded={expanded}
+                          onToggle={() => toggleGrupo(row.grupoId)}
+                        >
+                          <p className="min-w-0 text-sm font-medium leading-snug">
+                            {summary.descricao}
+                          </p>
+                        </TreeParentLead>
                         <StatusPill
                           status={summary.statusResumo}
                           label={
@@ -2120,112 +2153,52 @@ export function FinanceiroTitulosPanel({
                           {brl(summary.total)}
                         </span>
                       </div>
-                    </button>
-                    <div className="flex justify-end gap-0.5">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        title={expanded ? "Recolher" : "Expandir"}
-                        onClick={() => toggleGrupo(row.grupoId)}
-                      >
-                        {expanded ? (
-                          <ChevronDown className="w-4 h-4" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4" />
-                        )}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        title="Ver parcelas"
-                        onClick={() => void openGrupo(row.titulos[0])}
-                      >
-                        <ListOrdered className="w-4 h-4" />
-                      </Button>
-                      {canEditFin ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          title="Editar todas as parcelas"
-                          onClick={() => void openEditGrupo(row.titulos)}
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </Button>
-                      ) : null}
-                      {canDeleteFin ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive"
-                          title="Excluir todas as parcelas"
-                          onClick={() =>
-                            setDeleteGrupoTarget({
-                              grupoId: row.grupoId,
-                              descricao: summary.descricao,
-                              n: summary.n,
-                              pagas: summary.pagas,
-                            })
-                          }
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      ) : null}
+                    </div>
+                    <div className="flex justify-end">
+                      {renderGrupoActions(row.titulos)}
                     </div>
                     {expanded
-                      ? row.titulos.map((t) => (
+                      ? row.titulos.map((t, index) => (
                           <div
                             key={`${row.grupoId}-${t.id}`}
-                            className="space-y-1 rounded-lg bg-muted/40 p-2"
+                            className="cursor-pointer rounded-lg bg-violet-500/[0.08] p-2 dark:bg-violet-400/[0.10]"
+                            onClick={() => setDetalhesTarget(t)}
                           >
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span>Parcela {t.parcela || "—"}</span>
-                              <StatusPill
-                                status={rotuloStatus(t).status}
-                                label={rotuloStatus(t).label}
-                              />
-                            </div>
-                            <div className="flex items-start justify-between gap-2 text-xs text-muted-foreground">
-                              <span className="flex flex-col tabular-nums">
-                                <span>
-                                  {t.status === "pago" && t.dataPagamento
-                                    ? "Data de vencimento: "
-                                    : null}
-                                  {formatDate(t.vencimento)}
-                                </span>
-                                {t.status === "pago" && t.dataPagamento ? (
-                                  <span>
-                                    {tipo === "receber"
-                                      ? "Data do recebimento"
-                                      : "Data do pagamento"}
-                                    {": "}
-                                    {formatDate(t.dataPagamento)}
+                            <TreeChildLead
+                              last={index === row.titulos.length - 1}
+                              align="start"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <span>Parcela {t.parcela || "—"}</span>
+                                  <StatusPill
+                                    status={rotuloStatus(t).status}
+                                    label={rotuloStatus(t).label}
+                                  />
+                                </div>
+                                <div className="flex items-start justify-between gap-2 text-xs text-muted-foreground">
+                                  <span className="flex flex-col tabular-nums">
+                                    <span>
+                                      {t.status === "pago" && t.dataPagamento
+                                        ? "Data de vencimento: "
+                                        : null}
+                                      {formatDate(t.vencimento)}
+                                    </span>
+                                    {t.status === "pago" && t.dataPagamento ? (
+                                      <span>
+                                        {tipo === "receber"
+                                          ? "Data do recebimento"
+                                          : "Data do pagamento"}
+                                        {": "}
+                                        {formatDate(t.dataPagamento)}
+                                      </span>
+                                    ) : null}
                                   </span>
-                                ) : null}
-                              </span>
-                              <TituloValorCell t={t} />
-                            </div>
-                            <div className="flex items-center justify-end gap-1">
-                              {canEditFin &&
-                              t.status !== "pago" &&
-                              t.status !== "cancelado" ? (
-                                <Button
-                                  size="sm"
-                                  className="h-8"
-                                  onClick={() => openBaixar(t)}
-                                >
-                                  <Banknote className="w-3.5 h-3.5 mr-1" />
-                                  Pagar
-                                </Button>
-                              ) : null}
-                              {renderTituloActions(t, {
-                                hideGrupo: true,
-                                hideGrupoEdit: true,
-                                hideBaixar: true,
-                              })}
-                            </div>
+                                  <TituloValorCell t={t} />
+                                </div>
+                                {renderTituloActions(t)}
+                              </div>
+                            </TreeChildLead>
                           </div>
                         ))
                       : null}
@@ -2263,7 +2236,11 @@ export function FinanceiroTitulosPanel({
                 if (row.kind === "single") {
                   const t = row.titulo;
                   return (
-                    <TableRow key={t.id} className="hover:bg-muted/40">
+                    <TableRow
+                      key={t.id}
+                      className="cursor-pointer hover:bg-muted/40"
+                      onClick={() => setDetalhesTarget(t)}
+                    >
                       <TableCell className="max-w-72">
                         <TituloAvatarName
                           name={t.descricao}
@@ -2318,12 +2295,14 @@ export function FinanceiroTitulosPanel({
                 );
                 return (
                   <Fragment key={row.grupoId}>
-                    <TableRow className="hover:bg-muted/40">
+                    <TableRow
+                      className="cursor-pointer bg-violet-500/[0.10] hover:bg-violet-500/[0.16] dark:bg-violet-400/[0.12] dark:hover:bg-violet-400/[0.18]"
+                      onClick={() => openGrupoDetalhe(row.titulos)}
+                    >
                       <TableCell className="max-w-72">
-                        <button
-                          type="button"
-                          className="w-full min-w-0 text-left"
-                          onClick={() => toggleGrupo(row.grupoId)}
+                        <TreeParentLead
+                          expanded={expanded}
+                          onToggle={() => toggleGrupo(row.grupoId)}
                         >
                           <TituloAvatarName
                             name={summary.descricao}
@@ -2342,7 +2321,7 @@ export function FinanceiroTitulosPanel({
                               </>
                             }
                           />
-                        </button>
+                        </TreeParentLead>
                       </TableCell>
                       <TableCell className="max-w-40 text-sm uppercase tracking-wide text-muted-foreground">
                         {summary.parceiro || "—"}
@@ -2375,70 +2354,21 @@ export function FinanceiroTitulosPanel({
                           }
                         />
                       </TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-0.5">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            title={expanded ? "Recolher" : "Expandir"}
-                            onClick={() => toggleGrupo(row.grupoId)}
-                          >
-                            {expanded ? (
-                              <ChevronDown className="w-4 h-4" />
-                            ) : (
-                              <ChevronRight className="w-4 h-4" />
-                            )}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            title="Ver parcelas"
-                            onClick={() => void openGrupo(row.titulos[0])}
-                          >
-                            <ListOrdered className="w-4 h-4" />
-                          </Button>
-                          {canEditFin ? (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              title="Editar todas as parcelas"
-                              onClick={() => void openEditGrupo(row.titulos)}
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </Button>
-                          ) : null}
-                          {canDeleteFin ? (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-destructive"
-                              title="Excluir todas as parcelas"
-                              onClick={() =>
-                                setDeleteGrupoTarget({
-                                  grupoId: row.grupoId,
-                                  descricao: summary.descricao,
-                                  n: summary.n,
-                                  pagas: summary.pagas,
-                                })
-                              }
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
+                      <TableCell>{renderGrupoActions(row.titulos)}</TableCell>
                     </TableRow>
                     {expanded
-                      ? row.titulos.map((t) => (
+                      ? row.titulos.map((t, index) => (
                           <TableRow
                             key={`${row.grupoId}-${t.id}`}
-                            className="bg-muted/20 hover:bg-muted/40"
+                            className="cursor-pointer bg-violet-500/[0.05] hover:bg-violet-500/[0.10] dark:bg-violet-400/[0.07] dark:hover:bg-violet-400/[0.12]"
+                            onClick={() => setDetalhesTarget(t)}
                           >
-                            <TableCell className="pl-12 text-sm text-muted-foreground">
-                              Parcela {t.parcela || "—"}
+                            <TableCell className="text-sm text-muted-foreground">
+                              <TreeChildLead
+                                last={index === row.titulos.length - 1}
+                              >
+                                Parcela {t.parcela || "—"}
+                              </TreeChildLead>
                             </TableCell>
                             <TableCell className="max-w-40 text-sm uppercase tracking-wide text-muted-foreground">
                               {t.parceiro || "—"}
@@ -2461,27 +2391,7 @@ export function FinanceiroTitulosPanel({
                                 label={rotuloStatus(t).label}
                               />
                             </TableCell>
-                            <TableCell>
-                              <div className="flex items-center justify-end gap-1">
-                                {canEditFin &&
-                                t.status !== "pago" &&
-                                t.status !== "cancelado" ? (
-                                  <Button
-                                    size="sm"
-                                    className="h-8"
-                                    onClick={() => openBaixar(t)}
-                                  >
-                                    <Banknote className="w-3.5 h-3.5 mr-1" />
-                                    Pagar
-                                  </Button>
-                                ) : null}
-                                {renderTituloActions(t, {
-                                  hideGrupo: true,
-                                  hideGrupoEdit: true,
-                                  hideBaixar: true,
-                                })}
-                              </div>
-                            </TableCell>
+                            <TableCell>{renderTituloActions(t)}</TableCell>
                           </TableRow>
                         ))
                       : null}
@@ -3653,7 +3563,13 @@ export function FinanceiroTitulosPanel({
         onOpenChange={(o) => !o && setBaixarTarget(null)}
         icon={<Banknote className="w-5 h-5" />}
         title={
-          tipo === "receber" ? "Registrar recebimento" : "Registrar pagamento"
+          tipo === "receber"
+            ? baixarTarget?.parcela
+              ? "Receber parcela"
+              : "Registrar recebimento"
+            : baixarTarget?.parcela
+              ? "Pagar parcela"
+              : "Registrar pagamento"
         }
         description={
           baixarTarget
@@ -3667,7 +3583,6 @@ export function FinanceiroTitulosPanel({
             <Button
               type="button"
               variant="outline"
-              className={SOFT_BTN}
               onClick={() => setBaixarTarget(null)}
             >
               Cancelar
@@ -3676,90 +3591,114 @@ export function FinanceiroTitulosPanel({
               type="button"
               loading={busy}
               loadingText="Confirmando..."
-              className={BRAND_GRADIENT_BTN}
-              style={BRAND_GRADIENT_STYLE}
               onClick={() => void onBaixar()}
             >
-              Confirmar baixa
+              {tipo === "receber" ? "Confirmar recebimento" : "Confirmar pagamento"}
             </Button>
           </FormDialogActions>
         }
       >
-        <FormDialogBody>
-          <FormSection
-            icon={<Wallet className="h-4 w-4" />}
-            className={FORM_SECTION}
-            title={tipo === "receber" ? "Recebimento" : "Pagamento"}
-            description="Confirme a data e a forma para lançar no fluxo de caixa."
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Data do pagamento</Label>
-                <Input
-                  type="date"
-                  value={baixarData}
-                  onChange={(e) => setBaixarData(e.target.value)}
-                  className={FORM_CONTROL}
+        {baixarTarget ? (
+          <FormDialogBody className="mx-auto w-full max-w-5xl">
+            <FormSection title={tipo === "receber" ? "Conta a receber" : "Conta a pagar"}>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <DetailField label="Descrição" value={baixarTarget.descricao} />
+                <DetailField
+                  label={tipo === "receber" ? "Parceiro" : "Fornecedor"}
+                  value={baixarTarget.parceiro || "—"}
+                />
+                <DetailField
+                  label={tipo === "receber" ? "Categoria" : "Centro de custo"}
+                  value={baixarTarget.categoria || baixarTarget.centro || "—"}
+                />
+                <DetailField
+                  label="Parcela"
+                  value={baixarTarget.parcela || "Única"}
+                />
+                <DetailField
+                  label="Vencimento"
+                  value={formatDate(baixarTarget.vencimento)}
+                />
+                <DetailField
+                  label="Status"
+                  value={
+                    <Badge
+                      variant="outline"
+                      className={statusBadgeClass(baixarTarget.status)}
+                    >
+                      {rotuloStatus(baixarTarget).label}
+                    </Badge>
+                  }
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label>Forma de pagamento</Label>
-                <Select value={baixarForma} onValueChange={setBaixarForma}>
-                  <SelectTrigger className={FORM_CONTROL}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FORMAS.map((f) => (
-                      <SelectItem key={f} value={f}>
-                        {f}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {baixarTarget ? (
-                <div className="sm:col-span-2 space-y-1 rounded-xl border border-primary/15 bg-primary/5 px-3.5 py-3 text-sm text-muted-foreground">
-                  <p>
-                    Principal:{" "}
-                    <span className="font-medium tabular-nums text-foreground">
-                      {brl(baixarTarget.valor)}
-                    </span>
+            </FormSection>
+            <FormSection title={tipo === "receber" ? "Recebimento" : "Pagamento"}>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                  <p className="text-xs text-muted-foreground">Valor</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums">
+                    {brl(tituloValorDevido(baixarTarget))}
                   </p>
                   {(baixarTarget.valorAtraso ?? 0) > 0 ? (
-                    <>
-                      <p>
-                        Multa 2%:{" "}
-                        <span className="tabular-nums text-foreground">
-                          {brl(baixarTarget.multa ?? 0)}
-                        </span>
-                      </p>
-                      <p>
-                        Juros 1% a.m. ({baixarTarget.diasAtraso ?? 0} dia
-                        {(baixarTarget.diasAtraso ?? 0) === 1 ? "" : "s"}):{" "}
-                        <span className="tabular-nums text-foreground">
-                          {brl(baixarTarget.juros ?? 0)}
-                        </span>
-                      </p>
-                    </>
+                    <p className="mt-1 text-xs text-rose-600">
+                      Principal {brl(baixarTarget.valor)} + multa{" "}
+                      {brl(baixarTarget.multa ?? 0)} + juros{" "}
+                      {brl(baixarTarget.juros ?? 0)}
+                    </p>
                   ) : null}
-                  <p>
-                    Valor da baixa:{" "}
-                    <span className="font-semibold tabular-nums text-primary">
-                      {brl(tituloValorDevido(baixarTarget))}
-                    </span>
-                  </p>
-                  <p>
-                    Vencimento:{" "}
-                    <span className="text-foreground">
-                      {formatDate(baixarTarget.vencimento)}
-                    </span>
-                  </p>
-                  <p>O lançamento entra no fluxo de caixa como realizado.</p>
                 </div>
-              ) : null}
-            </div>
-          </FormSection>
-        </FormDialogBody>
+                <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                  <p className="text-xs text-muted-foreground">Vencimento</p>
+                  <p className="mt-1 text-lg font-semibold">
+                    {formatDate(baixarTarget.vencimento)}
+                  </p>
+                </div>
+                <div className="space-y-1.5 rounded-2xl border border-border/70 bg-muted/30 px-4 py-3">
+                  <Label htmlFor="titulo-baixa-data">
+                    {tipo === "receber"
+                      ? "Data do recebimento"
+                      : "Data do pagamento"}
+                  </Label>
+                  <Input
+                    id="titulo-baixa-data"
+                    type="date"
+                    value={baixarData}
+                    onChange={(e) => setBaixarData(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5 rounded-2xl border border-border/70 bg-muted/30 px-4 py-3 sm:col-span-3">
+                  <Label>Forma de pagamento</Label>
+                  <Select value={baixarForma} onValueChange={setBaixarForma}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FORMAS.map((f) => (
+                        <SelectItem key={f} value={f}>
+                          {f}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                O lançamento entra no fluxo de caixa como realizado.
+              </p>
+            </FormSection>
+            {isMockArvoreId(baixarTarget.id) ? null : (
+              <DocumentosPanel
+                entityType="financeiro_titulo"
+                entityId={baixarTarget.id}
+                title="Documentos"
+                allowUpload={canEditFin}
+                showConjuge={false}
+                tagsTitle="Categorias"
+                tagsDescription="Opcional. Crie ou marque a categoria do documento."
+              />
+            )}
+          </FormDialogBody>
+        ) : null}
       </FormDialogShell>
 
       <GuardarComprovanteDialog
@@ -3770,30 +3709,24 @@ export function FinanceiroTitulosPanel({
       <FormDialogShell
         open={!!detalhesTarget}
         onOpenChange={(open) => !open && setDetalhesTarget(null)}
-        icon={<Eye className="w-5 h-5" />}
-        title="Detalhes da conta"
+        icon={<Eye className="size-5" />}
+        title={
+          detalhesTarget?.grupoParcelasId
+            ? `Parcela ${detalhesTarget.parcela || "—"}`
+            : tipo === "receber"
+              ? "Detalhes do recebimento"
+              : "Detalhes da dívida"
+        }
         description={
           detalhesTarget
-            ? detalhesTarget.comissaoId
-              ? "Conta originada de comissão."
-              : detalhesTarget.platformContratoId
-                ? "Conta vinculada a contrato."
-                : "Conta financeira avulsa."
+            ? `${detalhesTarget.descricao}${
+                detalhesTarget.parceiro ? ` · ${detalhesTarget.parceiro}` : ""
+              }`
             : undefined
         }
+        className="max-w-2xl"
         footer={
           <FormDialogActions>
-            {detalhesTarget?.comissaoId ? (
-              <Button asChild size="sm">
-                <Link
-                  to="/financeiro/comissao"
-                  search={{ id: detalhesTarget.comissaoId }}
-                >
-                  <Percent className="h-3.5 w-3.5" />
-                  Abrir comissão
-                </Link>
-              </Button>
-            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -3801,75 +3734,105 @@ export function FinanceiroTitulosPanel({
             >
               Fechar
             </Button>
+            {detalhesTarget?.comissaoId ? (
+              <Button asChild variant="outline">
+                <Link
+                  to="/financeiro/comissao"
+                  search={{ id: detalhesTarget.comissaoId }}
+                >
+                  <Percent className="mr-2 size-4" />
+                  Abrir comissão
+                </Link>
+              </Button>
+            ) : null}
+            {canEditFin &&
+            detalhesTarget &&
+            detalhesTarget.status !== "pago" &&
+            detalhesTarget.status !== "cancelado" ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const alvo = detalhesTarget;
+                  setDetalhesTarget(null);
+                  openBaixar(alvo);
+                }}
+              >
+                <Banknote className="mr-2 size-4" />
+                {baixaLabel()}
+              </Button>
+            ) : null}
+            {canEditFin && detalhesTarget ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  const alvo = detalhesTarget;
+                  setDetalhesTarget(null);
+                  openEdit(alvo);
+                }}
+              >
+                <Pencil className="mr-2 size-4" />
+                Editar
+              </Button>
+            ) : null}
           </FormDialogActions>
         }
       >
-        <FormDialogBody>
-          {detalhesTarget ? (
-            <div className="space-y-4">
-              <div className="rounded-xl border bg-muted/30 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Descrição</p>
-                    <p className="font-medium">{detalhesTarget.descricao}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-                    <ComissaoOrigemBadge titulo={detalhesTarget} />
-                    {detalhesTarget.platformContratoId ? (
-                      <Badge variant="outline">Contrato</Badge>
-                    ) : detalhesTarget.comissaoId ? null : (
-                      <Badge variant="secondary">Normal</Badge>
-                    )}
-                    <Badge
-                      variant="secondary"
-                      className={statusBadgeClass(detalhesTarget.status)}
-                    >
-                      {statusLabel(detalhesTarget.status)}
-                    </Badge>
-                  </div>
-                </div>
-                <p className="mt-3 text-2xl font-semibold tabular-nums">
-                  {brl(tituloValorDevido(detalhesTarget))}
-                </p>
-                {detalhesTarget.status === "atrasado" &&
-                (detalhesTarget.valorAtraso ?? 0) > 0 ? (
-                  <p className="mt-1 text-xs text-rose-600">
-                    Principal {brl(detalhesTarget.valor)} + multa{" "}
-                    {brl(detalhesTarget.multa ?? 0)} + juros{" "}
-                    {brl(detalhesTarget.juros ?? 0)} ({detalhesTarget.diasAtraso}{" "}
-                    dia
-                    {(detalhesTarget.diasAtraso ?? 0) === 1 ? "" : "s"})
-                  </p>
-                ) : null}
-              </div>
-
-              <ComprovantesLista
-                entityType="financeiro_titulo"
-                entityId={detalhesTarget.id}
-              />
-
-              <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-                <DetailItem
-                  label="Vencimento"
-                  value={formatDate(detalhesTarget.vencimento)}
-                />
-                <DetailItem
+        {detalhesTarget ? (
+          <FormDialogBody>
+            <FormSection
+              title={
+                detalhesTarget.grupoParcelasId
+                  ? "Parcela"
+                  : tipo === "receber"
+                    ? "Recebimento"
+                    : "Dívida"
+              }
+            >
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <DetailField label="Descrição" value={detalhesTarget.descricao} />
+                <DetailField
                   label={tipo === "receber" ? "Parceiro" : "Fornecedor"}
                   value={detalhesTarget.parceiro || "—"}
                 />
-                <DetailItem
+                <DetailField
                   label={tipo === "receber" ? "Categoria" : "Centro de custo"}
                   value={
                     detalhesTarget.categoria || detalhesTarget.centro || "—"
                   }
                 />
-                <DetailItem
-                  label="Parcela"
-                  value={detalhesTarget.parcela || "—"}
+                <DetailField
+                  label="Vencimento"
+                  value={formatDate(detalhesTarget.vencimento)}
                 />
+                <DetailField
+                  label="Parcela"
+                  value={detalhesTarget.parcela || "Única"}
+                />
+                <DetailField
+                  label="Valor"
+                  value={brl(tituloValorDevido(detalhesTarget))}
+                />
+                <DetailField
+                  label="Status"
+                  value={
+                    <Badge
+                      variant="outline"
+                      className={statusBadgeClass(detalhesTarget.status)}
+                    >
+                      {rotuloStatus(detalhesTarget).label}
+                    </Badge>
+                  }
+                />
+                {detalhesTarget.natureza ? (
+                  <DetailField
+                    label="Natureza"
+                    value={despesaNaturezaLabel(detalhesTarget.natureza) || "—"}
+                  />
+                ) : null}
                 {detalhesTarget.dataPagamento ? (
                   <>
-                    <DetailItem
+                    <DetailField
                       label={
                         tipo === "receber"
                           ? "Data do recebimento"
@@ -3877,16 +3840,42 @@ export function FinanceiroTitulosPanel({
                       }
                       value={formatDate(detalhesTarget.dataPagamento)}
                     />
-                    <DetailItem
+                    <DetailField
                       label="Forma de pagamento"
                       value={detalhesTarget.formaPagamento || "—"}
                     />
                   </>
                 ) : null}
               </div>
-            </div>
-          ) : null}
-        </FormDialogBody>
+              {detalhesTarget.status === "atrasado" &&
+              (detalhesTarget.valorAtraso ?? 0) > 0 ? (
+                <p className="text-xs text-rose-600">
+                  Principal {brl(detalhesTarget.valor)} + multa{" "}
+                  {brl(detalhesTarget.multa ?? 0)} + juros{" "}
+                  {brl(detalhesTarget.juros ?? 0)} ({detalhesTarget.diasAtraso}{" "}
+                  dia
+                  {(detalhesTarget.diasAtraso ?? 0) === 1 ? "" : "s"})
+                </p>
+              ) : null}
+            </FormSection>
+
+            {isMockArvoreId(detalhesTarget.id) ? (
+              <p className="text-sm text-muted-foreground">
+                Título mock só para visualizar a árvore. Os documentos entram nas contas reais.
+              </p>
+            ) : (
+              <DocumentosPanel
+                entityType="financeiro_titulo"
+                entityId={detalhesTarget.id}
+                title="Documentos"
+                allowUpload={canEditFin}
+                showConjuge={false}
+                tagsTitle="Categorias"
+                tagsDescription="Opcional. Crie ou marque a categoria do documento."
+              />
+            )}
+          </FormDialogBody>
+        ) : null}
       </FormDialogShell>
 
       <FormDialogShell
@@ -3898,8 +3887,10 @@ export function FinanceiroTitulosPanel({
             setGrupoMeta(null);
           }
         }}
-        icon={<ListOrdered className="w-5 h-5" />}
-        title="Parcelas"
+        icon={<Eye className="size-5" />}
+        title={
+          tipo === "receber" ? "Detalhes do recebimento" : "Detalhes da dívida"
+        }
         description={
           grupoMeta
             ? `${grupoMeta.descricao}${
@@ -3907,39 +3898,9 @@ export function FinanceiroTitulosPanel({
               }`
             : undefined
         }
+        className="max-w-2xl"
         footer={
           <FormDialogActions>
-            {canEditFin && grupoTitulos.length > 0 ? (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => void openEditGrupo(grupoTitulos)}
-              >
-                <Pencil className="w-3.5 h-3.5 mr-1" />
-                Editar todas
-              </Button>
-            ) : null}
-            {canDeleteFin && grupoTitulos[0]?.grupoParcelasId ? (
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={() => {
-                  const pagas = grupoTitulos.filter(
-                    (t) => t.status === "pago",
-                  ).length;
-                  setDeleteGrupoTarget({
-                    grupoId: grupoTitulos[0].grupoParcelasId!,
-                    descricao:
-                      grupoMeta?.descricao || grupoTitulos[0].descricao,
-                    n: grupoTitulos.length,
-                    pagas,
-                  });
-                }}
-              >
-                <Trash2 className="w-3.5 h-3.5 mr-1" />
-                Excluir todas
-              </Button>
-            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -3951,95 +3912,129 @@ export function FinanceiroTitulosPanel({
             >
               Fechar
             </Button>
+            {canEditFin && grupoTitulos.length > 0 ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  const rows = grupoTitulos;
+                  setGrupoOpen(false);
+                  void openEditGrupo(rows);
+                }}
+              >
+                <Pencil className="mr-2 size-4" />
+                Editar
+              </Button>
+            ) : null}
           </FormDialogActions>
         }
       >
         <FormDialogBody>
           {(() => {
-            const abertas = grupoTitulos.filter(
-              (t) => t.status === "aberto" || t.status === "atrasado",
-            );
+            const first = grupoTitulos[0];
             const pagas = grupoTitulos.filter((t) => t.status === "pago");
             const total = grupoTitulos.reduce((s, t) => s + t.valor, 0);
             const totalPago = pagas.reduce((s, t) => s + t.valor, 0);
             return (
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Total {brl(total)} · Pago {brl(totalPago)} · Em aberto{" "}
-                  {brl(total - totalPago)}
-                </p>
-                {grupoTitulos.some((t) => t.recorrenciaIndeterminada) ? (
-                  <p className="text-xs text-muted-foreground">
-                    Recorrência sem data de término. Novas parcelas entram
-                    automaticamente à frente.
-                  </p>
-                ) : null}
-                <div className="space-y-2">
-                  <h4 className="text-sm font-medium">Em aberto</h4>
-                  {abertas.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      Nenhuma parcela em aberto.
+              <>
+                <FormSection title={tipo === "receber" ? "Recebimento" : "Dívida"}>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <DetailField
+                      label="Descrição"
+                      value={grupoMeta?.descricao || first?.descricao || "—"}
+                    />
+                    <DetailField
+                      label={tipo === "receber" ? "Parceiro" : "Fornecedor"}
+                      value={grupoMeta?.parceiro || first?.parceiro || "—"}
+                    />
+                    <DetailField
+                      label={tipo === "receber" ? "Categoria" : "Centro de custo"}
+                      value={first?.categoria || first?.centro || "—"}
+                    />
+                    <DetailField
+                      label="Parcelas"
+                      value={`${grupoTitulos.length}`}
+                    />
+                    <DetailField label="Total" value={brl(total)} />
+                    <DetailField label="Em aberto" value={brl(total - totalPago)} />
+                  </div>
+                  {grupoTitulos.some((t) => t.recorrenciaIndeterminada) ? (
+                    <p className="text-xs text-muted-foreground">
+                      Recorrência sem data de término. Novas parcelas entram
+                      automaticamente à frente.
                     </p>
-                  ) : (
-                    <div className="rounded-lg border border-border/60 divide-y divide-border/50">
-                      {abertas.map((t) => (
+                  ) : null}
+                </FormSection>
+                <FormSection title="Parcelas">
+                  <div className="space-y-2">
+                    {grupoTitulos.map((t) => {
+                      const pago = t.status === "pago";
+                      return (
                         <div
                           key={t.id}
-                          className="flex flex-wrap items-center justify-between gap-2 p-3"
+                          className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 px-3 py-2"
+                          onClick={() => {
+                            setGrupoOpen(false);
+                            setDetalhesTarget(t);
+                          }}
                         >
-                          <div className="min-w-0">
+                          <div>
                             <p className="text-sm font-medium">
-                              Parcela {t.parcela || "—"} · {brl(t.valor)}
+                              Parcela {t.parcela || "—"}
                             </p>
                             <p className="text-xs text-muted-foreground">
-                              Venc. {formatDate(t.vencimento)} ·{" "}
-                              {rotuloStatus(t).label}
+                              {brl(t.valor)}
+                              {pago && t.dataPagamento
+                                ? ` · ${tipo === "receber" ? "recebido" : "pago"} em ${formatDate(t.dataPagamento)}`
+                                : ` · vence ${formatDate(t.vencimento)}`}
                             </p>
                           </div>
-                          {canEditFin ? (
+                          {pago ? (
+                            <Badge
+                              variant="outline"
+                              className={statusBadgeClass("pago")}
+                            >
+                              {statusLabel("pago")}
+                            </Badge>
+                          ) : canEditFin && t.status !== "cancelado" ? (
                             <Button
+                              type="button"
                               size="sm"
-                              onClick={() => {
-                                setBaixarTarget(t);
-                                setBaixarData(todayIso());
-                                setBaixarForma(FORMAS[0]);
+                              variant="outline"
+                              className={BAIXA_BTN}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setGrupoOpen(false);
+                                openBaixar(t);
                               }}
                             >
-                              <Banknote className="w-3.5 h-3.5 mr-1" />
-                              Pagar
+                              <Banknote className="mr-1 size-3.5" />
+                              {baixaLabel()}
                             </Button>
-                          ) : null}
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className={statusBadgeClass(t.status)}
+                            >
+                              {rotuloStatus(t).label}
+                            </Badge>
+                          )}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  <h4 className="text-sm font-medium">Pagas</h4>
-                  {pagas.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      Nenhuma parcela paga ainda.
-                    </p>
-                  ) : (
-                    <div className="rounded-lg border border-border/60 divide-y divide-border/50">
-                      {pagas.map((t) => (
-                        <div key={t.id} className="p-3">
-                          <p className="text-sm font-medium">
-                            Parcela {t.parcela || "—"} · {brl(t.valor)}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Pago em{" "}
-                            {t.dataPagamento
-                              ? formatDate(t.dataPagamento)
-                              : "—"}
-                            {t.formaPagamento ? ` · ${t.formaPagamento}` : ""}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+                      );
+                    })}
+                  </div>
+                </FormSection>
+                {first && !isMockArvoreId(first.id) ? (
+                  <DocumentosPanel
+                    entityType="financeiro_titulo"
+                    entityId={first.id}
+                    title="Documentos"
+                    allowUpload={canEditFin}
+                    showConjuge={false}
+                    tagsTitle="Categorias"
+                    tagsDescription="Opcional. Crie ou marque a categoria do documento."
+                  />
+                ) : null}
+              </>
             );
           })()}
         </FormDialogBody>

@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api";
+import { withConjugePreview } from "@/lib/lead-conjuge-preview";
 import type {
   AnaliseStatus,
   ContatoTipo,
@@ -217,8 +218,17 @@ export function mapApiLead(api: ApiLead): Lead {
     renda: api.renda ?? null,
     tipoRenda: api.tipoRenda ?? null,
     estadoCivil: api.estadoCivil ?? null,
-    temConjuge: api.temConjuge === true,
-    conjuge: mapLeadConjuge(api.conjuge),
+    ...(() => {
+      const preview = withConjugePreview({
+        id: api.id,
+        temConjuge: api.temConjuge === true,
+        conjuge: mapLeadConjuge(api.conjuge),
+      });
+      return {
+        temConjuge: preview.temConjuge === true,
+        conjuge: preview.conjuge ?? null,
+      };
+    })(),
     cpf: api.cpf ?? null,
     rg: api.rg ?? null,
     endereco: api.endereco ?? null,

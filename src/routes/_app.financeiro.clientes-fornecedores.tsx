@@ -1,9 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/app-shell";
-import { lostLeadAvatarClass } from "@/components/lost-leads-lux";
 import { TablePager } from "@/components/table-pager";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { useTablePager } from "@/lib/use-table-pager";
 import { FinanceiroFiltrosBar } from "@/components/financeiro-filtros";
@@ -108,15 +106,6 @@ const TIPO_LABEL: Record<TipoParceiro, string> = {
   fornecedor: "Fornecedor",
   ambos: "Ambos",
 };
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 type FormState = {
   nome: string;
@@ -423,24 +412,12 @@ function Page() {
               pager.pageItems.map((p) => (
                 <TableRow key={p.id} className="hover:bg-muted/40">
                   <TableCell>
-                    <div className="flex items-center gap-3">
-                      <Avatar className="h-8 w-8">
-                        <AvatarFallback
-                          className={cn(
-                            "text-xs text-white",
-                            lostLeadAvatarClass(p.nome),
-                          )}
-                        >
-                          {initials(p.nome)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium">
-                          {p.nome}
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {p.cidade || "Sem cidade"}
-                        </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">
+                        {p.nome}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {p.cidade || "Sem cidade"}
                       </div>
                     </div>
                   </TableCell>

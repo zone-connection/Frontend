@@ -6,8 +6,6 @@ import {
   CalendarDays,
   CalendarX,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Clock3,
   Eye,
   FileText,
@@ -45,6 +43,13 @@ import {
   relationName,
 } from "@/components/comissao-lancamento-dialog";
 import { ComissaoDocumentosFields } from "@/components/comissao-documentos-fields";
+import { TreeChildLead, TreeParentLead } from "@/components/finance-tree";
+import {
+  isMockArvoreId,
+  MOCK_COMISSOES_ARVORE,
+  mocksArvoreAtivos,
+  withMockComissoes,
+} from "@/lib/financeiro-mock-arvore";
 import {
   ComprovantesLista,
   GuardarComprovanteDialog,
@@ -568,7 +573,10 @@ function Page() {
     descricao: string;
   } | null>(null);
   const [expandedComissoes, setExpandedComissoes] = useState<Set<string>>(
-    () => new Set(),
+    () =>
+      mocksArvoreAtivos()
+        ? new Set(MOCK_COMISSOES_ARVORE.map((item) => item.id))
+        : new Set(),
   );
   const [pagarAlvo, setPagarAlvo] = useState<{
     comissao: Comissao;
@@ -593,7 +601,7 @@ function Page() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setItems(await fetchComissoes());
+      setItems(withMockComissoes(await fetchComissoes()));
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -724,6 +732,10 @@ function Page() {
   }
 
   function openEdit(item: Comissao) {
+    if (isMockArvoreId(item.id)) {
+      toast.message("Comissão mock só para visualizar a árvore.");
+      return;
+    }
     setMode("edit");
     setEditingId(item.id);
     setDialogOpen(true);
@@ -737,6 +749,10 @@ function Page() {
   }
 
   async function handleStatus(item: Comissao, nextStatus: ComissaoStatus) {
+    if (isMockArvoreId(item.id)) {
+      toast.message("Comissão mock só para visualizar a árvore.");
+      return;
+    }
     try {
       upsert(await updateComissao(item.id, { status: nextStatus }));
       toast.success(
@@ -773,6 +789,9 @@ function Page() {
     comissao: Comissao,
     parcela: NonNullable<Comissao["parcelas"]>[number],
   ) {
+    if (isMockArvoreId(comissao.id)) {
+      toast.message("Comissão mock só para visualizar a árvore.");
+    }
     setPagarAlvo({
       comissao,
       parcela,
@@ -814,6 +833,10 @@ function Page() {
 
   async function handlePagarParcela() {
     if (!pagarAlvo) return;
+    if (isMockArvoreId(pagarAlvo.comissao.id)) {
+      toast.message("Comissão mock só para visualizar a árvore.");
+      return;
+    }
     if (
       docNotaArquivo &&
       !docNotaNumero.trim() &&
@@ -865,6 +888,10 @@ function Page() {
 
   async function handlePagarObrigacao() {
     if (!pagamentoAlvo) return;
+    if (isMockArvoreId(pagamentoAlvo.comissao.id)) {
+      toast.message("Comissão mock só para visualizar a árvore.");
+      return;
+    }
     if (
       docNotaArquivo &&
       !docNotaNumero.trim() &&
@@ -918,6 +945,11 @@ function Page() {
 
   async function handleDelete() {
     if (!deleteTarget) return;
+    if (isMockArvoreId(deleteTarget.id)) {
+      toast.message("Comissão mock só para visualizar a árvore.");
+      setDeleteTarget(null);
+      return;
+    }
     setDeleting(true);
     try {
       await deleteComissao(deleteTarget.id);
@@ -951,7 +983,7 @@ function Page() {
         title="Comissão"
         description={
           isFinanceTeam
-            ? "Gestão das comissões por venda. Comissões parceladas ficam agrupadas: expanda para ver cada parcela e registrar o recebimento individualmente."
+            ? "Gestão das comissões por venda. Comissões parceladas abrem em árvore: a venda fica acima e cada parcela aparece abaixo."
             : "Calendário das comissões no dia previsto de recebimento. Troque para a tabela se quiser a lista."
         }
         actions={
@@ -1289,40 +1321,26 @@ function Page() {
                           onClick={() => setDetail(item)}
                         >
                           <TableCell className="py-2 font-medium">
-                            <div className="flex items-center gap-1.5">
-                              {parcelada ? (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7"
-                                  title={
-                                    expanded
-                                      ? "Recolher parcelas"
-                                      : "Expandir parcelas"
-                                  }
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    toggleComissao(item.id);
-                                  }}
-                                >
-                                  {expanded ? (
-                                    <ChevronDown className="size-4" />
-                                  ) : (
-                                    <ChevronRight className="size-4" />
-                                  )}
-                                </Button>
-                              ) : null}
-                              {parcelada ? (
-                                <Badge
-                                  variant="outline"
-                                  className="border-violet-300/70 bg-violet-500/15 text-xs font-semibold text-violet-800 dark:border-violet-300/30 dark:bg-violet-400/15 dark:text-violet-200"
-                                >
-                                  {resumo.n} parcelas
-                                </Badge>
-                              ) : null}
-                              {relationName(item.corretor)}
-                            </div>
+                            {parcelada ? (
+                              <TreeParentLead
+                                expanded={expanded}
+                                onToggle={() => toggleComissao(item.id)}
+                              >
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                  <Badge
+                                    variant="outline"
+                                    className="border-violet-300/70 bg-violet-500/15 text-xs font-semibold text-violet-800 dark:border-violet-300/30 dark:bg-violet-400/15 dark:text-violet-200"
+                                  >
+                                    {resumo.n} parcelas
+                                  </Badge>
+                                  <span className="truncate">
+                                    {relationName(item.corretor)}
+                                  </span>
+                                </div>
+                              </TreeParentLead>
+                            ) : (
+                              relationName(item.corretor)
+                            )}
                           </TableCell>
                           <TableCell className="py-2">
                             {relationName(item.equipe)}
@@ -1488,7 +1506,7 @@ function Page() {
                           </TableCell>
                         </TableRow>
                         {parcelada && expanded
-                          ? parcelasDaComissao(item).map((parcela) => (
+                          ? parcelasDaComissao(item).map((parcela, index, lista) => (
                               <TableRow
                                 key={`${item.id}-parcela-${parcela.numero}`}
                                 className="cursor-pointer bg-violet-500/[0.05] hover:bg-violet-500/[0.10] dark:bg-violet-400/[0.07] dark:hover:bg-violet-400/[0.12]"
@@ -1496,18 +1514,22 @@ function Page() {
                                   setParcelaDetalhe({ comissao: item, parcela })
                                 }
                               >
-                                <TableCell className="py-2 pl-12">
-                                  <div className="flex flex-col gap-0.5">
-                                    <span className="text-sm font-medium">
-                                      Parcela {parcela.numero}/{resumo.n}
-                                    </span>
-                                    <span className="text-sm text-muted-foreground">
-                                      {relationName(item.corretor)}
-                                      {parcela.dataPagamento
-                                        ? ` · pago em ${formatDate(parcela.dataPagamento)}`
-                                        : ""}
-                                    </span>
-                                  </div>
+                                <TableCell className="py-2">
+                                  <TreeChildLead
+                                    last={index === lista.length - 1}
+                                  >
+                                    <div className="flex flex-col gap-0.5">
+                                      <span className="text-sm font-medium">
+                                        Parcela {parcela.numero}/{resumo.n}
+                                      </span>
+                                      <span className="text-sm text-muted-foreground">
+                                        {relationName(item.corretor)}
+                                        {parcela.dataPagamento
+                                          ? ` · pago em ${formatDate(parcela.dataPagamento)}`
+                                          : ""}
+                                      </span>
+                                    </div>
+                                  </TreeChildLead>
                                 </TableCell>
                                 <TableCell className="py-2 text-sm">
                                   {relationName(item.equipe)}
