@@ -98,6 +98,7 @@ export interface ApiLead {
   createdAt: string;
   updatedAt: string;
   reatribuicoes?: Array<{ actor: { role: string } | null }>;
+  agendamentos?: Array<{ id: string }>;
   monitoramento?: LeadMonitoramento | null;
   metaLink?: {
     campaignId?: string | null;
@@ -269,6 +270,7 @@ export function mapApiLead(api: ApiLead): Lead {
       api.documentacaoVgv ?? api.documentacoes?.[0]?.vgv ?? null,
     propostasCount: api.propostasCount ?? 0,
     podeRedistribuir: api.podeRedistribuir,
+    agendamentos: api.agendamentos ?? [],
     monitoramento: api.monitoramento ?? null,
     aquisicao: (() => {
       try {

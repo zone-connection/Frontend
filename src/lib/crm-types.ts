@@ -225,6 +225,8 @@ export interface Lead {
   propostasCount?: number;
   /** false quando o lead virou venda ou já tem VGV. */
   podeRedistribuir?: boolean;
+  /** Compromissos ainda abertos. A API manda no máximo um, só para a isenção de atraso. */
+  agendamentos?: Array<{ id: string }>;
   monitoramento?: LeadMonitoramento | null;
   /** Campanha/anúncio de origem (Facebook, Instagram ou OLX). */
   aquisicao?: LeadAquisicao | null;

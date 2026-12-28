@@ -110,6 +110,11 @@ import {
   isEtapaMonitoramentoTerminal,
   type MonitoramentoFiltro,
 } from "@/lib/lead-monitoramento";
+import {
+  etapasDoFunilParaAtraso,
+  isStatusAprovadoLead,
+  leadSaiDoAtraso,
+} from "@/lib/lead-atraso";
 import { MeuLeadBadge } from "@/components/meu-lead-badge";
 import { LeadDetalheDialog } from "@/components/lead-detalhe-dialog";
 import { LeadOrigemLiberacaoBadge, LeadRoletaBadge } from "@/components/lead-origem-liberacao-badge";
@@ -656,6 +661,15 @@ export function ComercialFunilBoard({
   function decorateLeadMonitoramento(lead: Lead): Lead {
     if (!funilAtivo || !lead.monitoramento) return lead;
     const papel = funnelStages.find((s) => s.id === lead.stage)?.papel;
+    const foraDoAtraso = leadSaiDoAtraso({
+      stage: lead.stage,
+      etapas: etapasDoFunilParaAtraso(funilAtivo.etapas ?? []),
+      aprovado: isStatusAprovadoLead(
+        lead.documentacaoStatus1,
+        lead.analise?.status,
+      ),
+      temAgendamento: (lead.agendamentos?.length ?? 0) > 0,
+    });
     return {
       ...lead,
       monitoramento: applyInatividadeThreshold(
@@ -665,6 +679,7 @@ export function ComercialFunilBoard({
         {
           terminal:
             funilAtivo.notificarAtraso === false ||
+            foraDoAtraso ||
             isEtapaMonitoramentoTerminal(papel),
         },
       ),
@@ -3516,15 +3531,16 @@ export function ComercialFunilBoard({
                       <LeadFunilAlerta
                         lead={l}
                         onUpdated={(next) => {
-                          applyLead(next);
+                          const atualizado = decorateLeadMonitoramento(next);
+                          applyLead(atualizado);
                           setDetailLead((cur) =>
-                            cur && cur.id === next.id ? next : cur,
+                            cur && cur.id === atualizado.id ? atualizado : cur,
                           );
                           setTriagemLead((cur) =>
-                            cur && cur.id === next.id ? next : cur,
+                            cur && cur.id === atualizado.id ? atualizado : cur,
                           );
                           setReassignLead((cur) =>
-                            cur && cur.id === next.id ? next : cur,
+                            cur && cur.id === atualizado.id ? atualizado : cur,
                           );
                         }}
                       />
@@ -3577,8 +3593,9 @@ export function ComercialFunilBoard({
           }
         }}
         onUpdated={(next) => {
-          applyLead(next);
-          setDetailLead(next);
+          const atualizado = decorateLeadMonitoramento(next);
+          applyLead(atualizado);
+          setDetailLead(atualizado);
         }}
         showCorretor={!isCorretor && !isPlatformAdmin}
         showMeuLeadBadge={Boolean(

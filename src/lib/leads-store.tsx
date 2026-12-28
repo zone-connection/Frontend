@@ -33,7 +33,38 @@ import {
   prependLostClienteToCache,
   invalidateLostClientesCache,
 } from "@/lib/lost-clientes-cache";
+import { useCatalog } from "@/lib/catalog-store";
+import {
+  etapasDoFunilParaAtraso,
+  isStatusAprovadoLead,
+  leadSaiDoAtraso,
+  type EtapaAtrasoInput,
+} from "@/lib/lead-atraso";
+import { applyInatividadeThreshold } from "@/lib/lead-monitoramento";
 import { createTempId } from "@/lib/utils";
+
+function leadForaDoAtraso(lead: Lead, etapas: EtapaAtrasoInput[]): Lead {
+  if (!lead.monitoramento || etapas.length === 0) return lead;
+  const quieto = leadSaiDoAtraso({
+    stage: lead.stage,
+    etapas,
+    aprovado: isStatusAprovadoLead(
+      lead.documentacaoStatus1,
+      lead.analise?.status,
+    ),
+    temAgendamento: (lead.agendamentos?.length ?? 0) > 0,
+  });
+  if (!quieto) return lead;
+  return {
+    ...lead,
+    monitoramento: applyInatividadeThreshold(
+      lead.monitoramento,
+      0,
+      "horas",
+      { terminal: true },
+    ),
+  };
+}
 
 const LEGACY_STORAGE_KEY = "crm_mock_leads";
 const LEADS_PAGE_SIZE = 200;
@@ -189,6 +220,19 @@ function buildOptimisticLead(
 }
 
 export function LeadsProvider({ children }: { children: ReactNode }) {
+  const { funnelStages } = useCatalog();
+  const etapasAtraso = useMemo(
+    () =>
+      etapasDoFunilParaAtraso(
+        funnelStages.map((stage) => ({
+          slug: stage.id,
+          label: stage.name,
+          papel: stage.papel,
+          sortOrder: stage.sortOrder,
+        })),
+      ),
+    [funnelStages],
+  );
   const [leads, setLeads] = useState<Lead[]>([]);
   const [assignees, setAssignees] = useState<LeadAssignee[]>([]);
   const [loading, setLoading] = useState(false);
@@ -536,9 +580,14 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const leadsVisiveis = useMemo(
+    () => leads.map((lead) => leadForaDoAtraso(lead, etapasAtraso)),
+    [leads, etapasAtraso],
+  );
+
   const value = useMemo(
     () => ({
-      leads,
+      leads: leadsVisiveis,
       loading,
       error,
       assignees,
@@ -556,7 +605,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       deleteLeads,
     }),
     [
-      leads,
+      leadsVisiveis,
       loading,
       error,
       assignees,

@@ -31,6 +31,14 @@ import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { fetchEquipes, type Equipe } from "@/lib/equipes-api";
 import { fetchCorretoresMonitoramento, fetchIdsLeads } from "@/lib/leads-api";
+import { useCatalog } from "@/lib/catalog-store";
+import { useLiveLeads } from "@/lib/leads-store";
+import {
+  etapasDoFunilParaAtraso,
+  isStatusAprovadoLead,
+  leadSaiDoAtraso,
+  slugsSemAtraso,
+} from "@/lib/lead-atraso";
 import {
   monitoramentoInformaTipo,
   resumoAtrasos,
@@ -52,11 +60,39 @@ export const Route = createFileRoute("/_app/atrasos")({
   component: Page,
 });
 
+function recontarAtrasosVisiveis(
+  row: CorretorMonitoramento,
+  leads: CorretorMonitoramento["leads"],
+): CorretorMonitoramento {
+  let semMovimentacao = 0;
+  let foraDoPrazo = 0;
+  let tarefas = 0;
+  for (const lead of leads) {
+    if (lead.problemas.some((p) => p.tipo === "sem_movimentacao")) {
+      semMovimentacao += 1;
+    }
+    if (lead.problemas.some((p) => p.tipo === "prazo_ultrapassado")) {
+      foraDoPrazo += 1;
+    }
+    tarefas += lead.tarefasAtrasadas?.length ?? 0;
+  }
+  return {
+    ...row,
+    leads,
+    totalAtrasos: leads.length,
+    semMovimentacao,
+    foraDoPrazo,
+    tarefasAtrasadas: tarefas,
+  };
+}
+
 function Page() {
   const user = getSession();
   const canView = canViewModule(user, "atrasos");
   const isGerente = user?.role === "gerente";
   const isPlatformAdmin = user?.role === "super_admin";
+  const { funnelStages } = useCatalog();
+  const { leads: leadsCatalogo } = useLiveLeads();
   const [rows, setRows] = useState<CorretorMonitoramento[]>([]);
   const [equipes, setEquipes] = useState<EquipeReatribuicaoResumo[]>([]);
   const [equipesCadastro, setEquipesCadastro] = useState<Equipe[]>([]);
@@ -126,9 +162,65 @@ function Page() {
     return idsPorEquipe.get(equipeId)?.has(row.id) ?? false;
   }
 
+  const etapasAtraso = useMemo(
+    () =>
+      etapasDoFunilParaAtraso(
+        funnelStages.map((stage) => ({
+          slug: stage.id,
+          label: stage.name,
+          papel: stage.papel,
+          sortOrder: stage.sortOrder,
+        })),
+      ),
+    [funnelStages],
+  );
+  const stagesSemAtraso = useMemo(
+    () => new Set(slugsSemAtraso(etapasAtraso)),
+    [etapasAtraso],
+  );
+  const idsForaDoAtraso = useMemo(() => {
+    const ids = new Set<string>();
+    for (const lead of leadsCatalogo) {
+      if (
+        leadSaiDoAtraso({
+          stage: lead.stage,
+          etapas: etapasAtraso,
+          aprovado: isStatusAprovadoLead(
+            lead.documentacaoStatus1,
+            lead.analise?.status,
+          ),
+          temAgendamento: (lead.agendamentos?.length ?? 0) > 0,
+        })
+      ) {
+        ids.add(lead.id);
+      }
+    }
+    return ids;
+  }, [leadsCatalogo, etapasAtraso]);
+
+  const rowsSemIsentos = useMemo(() => {
+    if (etapasAtraso.length === 0) return rows;
+    const filtrados: CorretorMonitoramento[] = [];
+    for (const row of rows) {
+      const leads = row.leads.filter(
+        (lead) =>
+          !stagesSemAtraso.has(lead.stage) && !idsForaDoAtraso.has(lead.id),
+      );
+      if (leads.length === 0 && (row.leadsPerdidosReatribuicao ?? 0) === 0) {
+        continue;
+      }
+      filtrados.push(
+        leads.length === row.leads.length
+          ? row
+          : recontarAtrasosVisiveis(row, leads),
+      );
+    }
+    return filtrados;
+  }, [rows, etapasAtraso, stagesSemAtraso, idsForaDoAtraso]);
+
   const corretoresDaEquipe = useMemo(
-    () => rows.filter((row) => corretorDaEquipe(row, filterEquipeId)),
-    [rows, filterEquipeId, idsPorEquipe],
+    () => rowsSemIsentos.filter((row) => corretorDaEquipe(row, filterEquipeId)),
+    [rowsSemIsentos, filterEquipeId, idsPorEquipe],
   );
 
   /** A busca acha o corretor pelo nome dele ou pelo nome de um lead atrasado. */
