@@ -840,7 +840,7 @@ export function LeadDetalheDialog({
                     return;
                   }
                   toast.error(
-                    errorMessage(err, "Não foi possível atualizar o cônjuge."),
+                    errorMessage(err, "Não foi possível atualizar o Proponente 2."),
                   );
                   throw err;
                 }

@@ -491,7 +491,7 @@ export function DocumentosPanel({
               className={conjuge ? "bg-[#079ED4] text-white hover:bg-[#05749E]" : SOFT_BTN}
               onClick={() => setConjuge((atual) => !atual)}
             >
-              {conjuge ? "Cônjuge ligado" : "Cônjuge"}
+              {conjuge ? "Proponente 2 ligado" : "Proponente 2"}
             </Button>
           ) : null}
           {allowUpload ? (
@@ -553,7 +553,7 @@ export function DocumentosPanel({
             ) : null}
             {docsConjuge.length > 0 && index === docsProponente.length ? (
               <li key="grupo-conjuge" className="bg-[#F7FBFD] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[#079ED4]">
-                Cônjuge
+                Proponente 2
               </li>
             ) : null}
             <li key={item.id} className="bg-white px-3 py-3 transition hover:bg-[#F3FAFD]">

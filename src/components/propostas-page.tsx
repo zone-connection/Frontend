@@ -1471,7 +1471,7 @@ function formularioDoUsado(u: ReturnType<typeof usadoFormVazio>): FormState {
   const observacao = [
     u.observacoes,
     u.imovelDescricao ? `Imóvel: ${u.imovelDescricao}` : "",
-    u.conjugeNome ? `Cônjuge: ${u.conjugeNome}` : "",
+    u.conjugeNome ? `Proponente 2: ${u.conjugeNome}` : "",
     u.corretorCreci ? `Corretor e CRECI: ${u.corretorCreci}` : "",
     u.localData ? `Local e data: ${u.localData}` : "",
   ]

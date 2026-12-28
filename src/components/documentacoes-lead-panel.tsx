@@ -642,7 +642,7 @@ export function DocumentacoesLeadPanel({
             className={conjuge ? "h-9 rounded-lg bg-[#079ED4] px-3 text-white hover:bg-[#05749E]" : SOFT_BTN}
             onClick={() => setConjuge((atual) => !atual)}
           >
-            {conjuge ? "Cônjuge ligado" : "Cônjuge"}
+            {conjuge ? "Proponente 2 ligado" : "Proponente 2"}
           </Button>
         ) : null}
         <Button

@@ -953,11 +953,11 @@ export function LeadFichaView({
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2.5">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">Cônjuge</p>
+                  <p className="text-sm font-medium text-foreground">Proponente 2</p>
                   <p className="text-[11px] text-muted-foreground">
                     {conjugeAtivo
                       ? "Escolha o proponente para ver os dados dele."
-                      : "Ative para incluir o cônjuge como segundo proponente."}
+                      : "Ative para incluir o Proponente 2."}
                   </p>
                 </div>
                 <Button
