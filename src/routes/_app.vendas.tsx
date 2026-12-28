@@ -115,6 +115,8 @@ import { FILTRO_CAMPO, FiltrosPainel } from "@/components/filtros-painel";
 
 type VendasSearch = {
   comVgv?: boolean;
+  de?: string;
+  ate?: string;
 };
 
 function parseComVgv(value: unknown): boolean | undefined {
@@ -122,11 +124,21 @@ function parseComVgv(value: unknown): boolean | undefined {
   return undefined;
 }
 
+function parseIsoDay(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+}
+
 export const Route = createFileRoute("/_app/vendas")({
   head: () => ({ meta: [{ title: "Vendas — Zone Connection" }] }),
   validateSearch: (search: Record<string, unknown>): VendasSearch => {
     const comVgv = parseComVgv(search.comVgv);
-    return comVgv ? { comVgv } : {};
+    const de = parseIsoDay(search.de);
+    const ate = parseIsoDay(search.ate);
+    return {
+      ...(comVgv ? { comVgv } : {}),
+      ...(de && ate ? { de, ate } : {}),
+    };
   },
   component: VendasPage,
 });
@@ -387,7 +399,10 @@ function VendasDocumentacaoPage() {
   const abaAtiva = abas.some((item) => item.id === aba)
     ? aba
     : (abas[0]?.id ?? "lancamentos");
-  const comVgv = Route.useSearch().comVgv === true;
+  const vendasSearch = Route.useSearch();
+  const comVgv = vendasSearch.comVgv === true;
+  const periodoDoLink =
+    vendasSearch.de && vendasSearch.ate ? vendasSearch : null;
   const isSolo = user?.tenant?.plano === "solo";
   const verVendasGerais =
     user?.permissions?.modules?.vendas === true ||
@@ -430,10 +445,20 @@ function VendasDocumentacaoPage() {
     }),
     [],
   );
-  const [draft, setDraft] = useState(emptyFilters);
-  const [applied, setApplied] = useState(emptyFilters);
+  const [draft, setDraft] = useState(() => ({
+    ...emptyFilters,
+    dataDe: periodoDoLink?.de ?? "",
+    dataAte: periodoDoLink?.ate ?? "",
+  }));
+  const [applied, setApplied] = useState(() => ({
+    ...emptyFilters,
+    dataDe: periodoDoLink?.de ?? "",
+    dataAte: periodoDoLink?.ate ?? "",
+  }));
   const [page, setPage] = useState(1);
-  const [periodo, setPeriodo] = useState<"30" | "90" | "365" | "all" | "custom">("all");
+  const [periodo, setPeriodo] = useState<"30" | "90" | "365" | "all" | "custom">(
+    periodoDoLink ? "custom" : "all",
+  );
   const PAGE_SIZE = 20;
 
   useEffect(() => {
@@ -989,7 +1014,16 @@ function VendasDocumentacaoPage() {
           active={comVgv}
           onClick={() => {
             if (comVgv) verTodasAsVendas();
-            else void navigate({ to: "/vendas", search: { comVgv: true } });
+            else
+              void navigate({
+                to: "/vendas",
+                search: {
+                  ...(periodoDoLink
+                    ? { de: periodoDoLink.de, ate: periodoDoLink.ate }
+                    : {}),
+                  comVgv: true,
+                },
+              });
           }}
         />
         <div className="rounded-xl border border-[#9DCEF5] bg-gradient-to-br from-[#D3ECFE] to-[#F4F9FE] px-3.5 py-3 dark:border-[#2E90FA]/40 dark:from-[#13283a] dark:to-[#141a22]">
