@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { Briefcase, Building2, ClipboardList, Eye, Home, Key, MessageCircle, Users } from "lucide-react";
+import { Briefcase, Building2, ClipboardList, Eye, Home, Key, MessageCircle, UserX, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +52,7 @@ export function ConfigModulosOperacaoPanel() {
   const [muralChaves, setMuralChaves] = useState(false);
   const [adminVerClientes, setAdminVerClientes] = useState(false);
   const [gerenteVerLeadsGerais, setGerenteVerLeadsGerais] = useState(false);
+  const [gerenteVerLeadsPerdidos, setGerenteVerLeadsPerdidos] = useState(false);
   const [whatsappStaffCanSend, setWhatsappStaffCanSend] = useState(false);
   const [ozapConectado, setOzapConectado] = useState(
     getSession()?.tenant?.hasOzapConnection === true,
@@ -80,6 +81,7 @@ export function ConfigModulosOperacaoPanel() {
       setMuralChaves(data.muralChaves === true);
       setAdminVerClientes(data.adminVerClientesCorretor === true);
       setGerenteVerLeadsGerais(data.gerenteVerLeadsGerais === true);
+      setGerenteVerLeadsPerdidos(data.gerenteVerLeadsPerdidos === true);
       setWhatsappStaffCanSend(data.whatsappStaffCanSend === true);
       setFichaAnaliseGuiada(data.fichaAnaliseGuiada === true);
       setVendaDiretaFunil(data.vendaDiretaFunil === true);
@@ -248,6 +250,36 @@ export function ConfigModulosOperacaoPanel() {
         err instanceof ApiError
           ? err.message
           : "Não foi possível atualizar a visibilidade dos gerentes.",
+      );
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
+  async function toggleGerenteVerLeadsPerdidos(checked: boolean) {
+    if (!isAdmin) return;
+    setGerenteVerLeadsPerdidos(checked);
+    setSavingKey("gerenteVerLeadsPerdidos");
+    try {
+      const data = await updateTenantOperationModules({
+        gerenteVerLeadsPerdidos: checked,
+      });
+      setOps(data.operations);
+      setGerenteVerLeadsPerdidos(data.gerenteVerLeadsPerdidos === true);
+      patchSessionTenantModules(data.modules);
+      await fetchMe();
+      await router.invalidate();
+      toast.success(
+        checked
+          ? "Gerentes passam a ter acesso total aos leads perdidos."
+          : "Leads perdidos voltam a ficar só com o administrador.",
+      );
+    } catch (err) {
+      setGerenteVerLeadsPerdidos(!checked);
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível atualizar o acesso dos gerentes aos leads perdidos.",
       );
     } finally {
       setSavingKey(null);
@@ -565,6 +597,42 @@ export function ConfigModulosOperacaoPanel() {
                   void toggleGerenteVerLeadsGerais(checked)
                 }
                 aria-label="Gerentes veem os novos leads sem equipe"
+              />
+            </CardContent>
+          </Card>
+        ) : null}
+        {isAdmin && !isSolo ? (
+          <Card>
+            <CardHeader className="flex-row items-start gap-3 space-y-0">
+              <div className="rounded-lg border bg-muted/40 p-2">
+                <UserX className="h-5 w-5 text-brand-accent" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <CardTitle className="text-base">
+                  Gerentes acessam leads perdidos
+                </CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Quando ativo, o gerente vê todos os leads perdidos da
+                  imobiliária, abre a ficha, restaura e exclui. Desligado, essa
+                  tela fica só com o administrador.
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium">Liberar leads perdidos ao gerente</p>
+                <p className="text-xs text-muted-foreground">
+                  Nasce desligado. Só o admin controla. Corretores continuam
+                  sem essa tela.
+                </p>
+              </div>
+              <Switch
+                checked={gerenteVerLeadsPerdidos}
+                disabled={savingKey === "gerenteVerLeadsPerdidos"}
+                onCheckedChange={(checked) =>
+                  void toggleGerenteVerLeadsPerdidos(checked)
+                }
+                aria-label="Liberar acesso total dos gerentes aos leads perdidos"
               />
             </CardContent>
           </Card>

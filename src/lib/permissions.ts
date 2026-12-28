@@ -364,7 +364,12 @@ export function canAccessRoute(
         permKey === "leadsPerdidos" &&
         (role === "admin" || role === "corretor") &&
         resolvedModules.leadsPerdidos === true;
-      if (!soloLost) return false;
+      const gerenteLost =
+        role === "gerente" &&
+        permKey === "leadsPerdidos" &&
+        modules?.gerenteVerLeadsPerdidos === true &&
+        resolvedModules.leadsPerdidos === true;
+      if (!soloLost && !gerenteLost) return false;
     }
     if (permKey === "leads" && effective.actions["leads.view"] === false) {
       return false;
@@ -372,7 +377,12 @@ export function canAccessRoute(
     if (
       permKey === "leadsPerdidos" &&
       effective.actions["leads.viewLost"] === false &&
-      !(plano === "solo" && (role === "admin" || role === "corretor"))
+      !(plano === "solo" && (role === "admin" || role === "corretor")) &&
+      !(
+        role === "gerente" &&
+        modules?.gerenteVerLeadsPerdidos === true &&
+        resolvedModules.leadsPerdidos === true
+      )
     ) {
       return false;
     }
