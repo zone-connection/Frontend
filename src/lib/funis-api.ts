@@ -91,6 +91,8 @@ export type Funil = {
   atrasoLiberacaoDestino?: "caca_lead" | "retrabalho";
   atrasoLiberacaoValor?: number;
   atrasoLiberacaoUnidade?: "minutos" | "horas" | "dias";
+  /** Ligado: retrabalho volta à base do gerente. Desligado: volta à base geral. */
+  atrasoLiberacaoVoltaGerente?: boolean;
   distribuicaoAutoAtiva?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -160,6 +162,7 @@ export async function updateFunil(
     atrasoLiberacaoDestino?: "caca_lead" | "retrabalho";
     atrasoLiberacaoValor?: number;
     atrasoLiberacaoUnidade?: "minutos" | "horas" | "dias";
+    atrasoLiberacaoVoltaGerente?: boolean;
     distribuicaoAutoAtiva?: boolean;
   },
 ): Promise<Funil> {

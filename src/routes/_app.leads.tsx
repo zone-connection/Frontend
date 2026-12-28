@@ -1119,7 +1119,14 @@ function LeadsPage() {
   // ao Postgres remoto a cada mudança de filtro.
   const filteredLeads = useMemo(() => {
     const scoped = canSeeRetrabalhoLead(user?.role)
-      ? leads
+      ? leads.filter((l) => {
+          if (!isLeadRetrabalho(l)) return true;
+          if (user?.role === "admin" || user?.role === "super_admin") return true;
+          if (!l.equipeId) return true;
+          return equipes.some(
+            (equipe) => equipe.id === l.equipeId && equipe.gerenteId === user?.id,
+          );
+        })
       : leads.filter((l) => !isLeadRetrabalho(l));
     const ativosIds = new Set(scoped.map((l) => l.id));
     const noPeriodo = (iso: string | null | undefined) => {

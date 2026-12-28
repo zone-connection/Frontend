@@ -617,7 +617,10 @@ export function isLeadInAtrasoScope(
   team?: { memberIds: Set<string>; equipeIds: Set<string> },
 ): boolean {
   if (lead.origemAtrasoLiberacao === "retrabalho") {
-    return canSeeRetrabalhoLead(user.role);
+    if (user.role === "admin" || user.role === "super_admin") return true;
+    if (user.role !== "gerente") return false;
+    if (!lead.equipeId) return true;
+    return Boolean(team?.equipeIds.has(lead.equipeId));
   }
   if (
     user.role === "admin" ||
