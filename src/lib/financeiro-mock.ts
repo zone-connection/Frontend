@@ -54,6 +54,14 @@ export const COMISSAO_PAPEL_LABEL: Record<string, string> = {
   tributos: "Tributos",
 };
 
+export function labelPapelComissao(papel: string | null | undefined) {
+  if (!papel) return "";
+  if (COMISSAO_PAPEL_LABEL[papel]) return COMISSAO_PAPEL_LABEL[papel];
+  if (papel.startsWith("corretor:")) return "Corretor";
+  if (papel.startsWith("gerente:")) return "Gerente";
+  return papel;
+}
+
 export const PERIODO_OPTIONS: { value: PeriodoFiltro; label: string }[] = [
   { value: "mes", label: "Mês atual" },
   { value: "trimestre", label: "Trimestre" },

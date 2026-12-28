@@ -127,7 +127,7 @@ import {
 } from "@/lib/money-input";
 import {
   brl,
-  COMISSAO_PAPEL_LABEL,
+  labelPapelComissao,
   despesaNaturezaLabel,
   formatDate,
   statusBadgeClass,
@@ -261,7 +261,7 @@ function ComissaoOrigemBadge({
 }) {
   if (!titulo.comissaoId) return null;
   const papel = titulo.comissaoPapel
-    ? (COMISSAO_PAPEL_LABEL[titulo.comissaoPapel] ?? titulo.comissaoPapel)
+    ? labelPapelComissao(titulo.comissaoPapel)
     : null;
   return (
     <span className="inline-flex shrink-0 items-center rounded-full bg-violet-500 px-2 py-0.5 text-[10px] font-semibold text-white">

@@ -42,6 +42,12 @@ import {
 } from "@/components/form-dialog";
 import { SemConexao } from "@/components/sem-conexao";
 import { DocumentosPanel } from "@/components/documentos-panel";
+import {
+  participantesParaApi,
+  validarParticipantesForm,
+  VendaParticipantesFields,
+  type ParticipanteVendaForm,
+} from "@/components/venda-participantes-fields";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -427,6 +433,9 @@ function VendasDocumentacaoPage() {
   const [construtoras, setConstrutoras] = useState<Construtora[]>([]);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
   const [editing, setEditing] = useState<Documentacao | null>(null);
+  const [participantesEdit, setParticipantesEdit] = useState<
+    ParticipanteVendaForm[]
+  >([]);
   const [editForm, setEditForm] = useState<VendaEditForm>(emptyVendaEditForm);
   const [editOpen, setEditOpen] = useState(false);
   const [fluxo, setFluxo] = useState<Documentacao | null>(null);
@@ -804,6 +813,33 @@ function VendasDocumentacaoPage() {
     }
     if (isSolo) form.gerenteId = "";
     setEditForm(form);
+    const salvos = doc.participantes ?? [];
+    if (salvos.length > 0) {
+      setParticipantesEdit(
+        salvos.map((item) => ({
+          userId: item.userId,
+          papel: item.papel === "gerente" ? "gerente" : "corretor",
+          percentualVgv: String(item.percentualVgv ?? ""),
+        })),
+      );
+    } else {
+      const atuais: ParticipanteVendaForm[] = [];
+      if (form.corretorId) {
+        atuais.push({
+          userId: form.corretorId,
+          papel: "corretor",
+          percentualVgv: form.gerenteId && !isSolo ? "50" : "100",
+        });
+      }
+      if (form.gerenteId && !isSolo) {
+        atuais.push({
+          userId: form.gerenteId,
+          papel: "gerente",
+          percentualVgv: "50",
+        });
+      }
+      setParticipantesEdit(atuais);
+    }
     try {
       await ensureEditCatalogs();
       setEditOpen(true);
@@ -829,6 +865,14 @@ function VendasDocumentacaoPage() {
       toast.error("VGV inválido.");
       return;
     }
+    const participantesSalvar = isSolo
+      ? participantesEdit.filter((item) => item.papel === "corretor")
+      : participantesEdit;
+    const erroParticipantes = validarParticipantesForm(participantesSalvar);
+    if (erroParticipantes) {
+      toast.error(erroParticipantes);
+      return;
+    }
     setSaving(true);
     try {
       const saved = await updateDocumentacao(editing.id, {
@@ -841,6 +885,7 @@ function VendasDocumentacaoPage() {
         gerenteId: isSolo ? null : editForm.gerenteId || null,
         dataVenda: editForm.dataVenda || null,
         vgv: vgv == null ? null : Math.round(vgv),
+        participantes: participantesParaApi(participantesSalvar),
       });
       setDocs((current) =>
         current.map((item) => (item.id === saved.id ? saved : item)),
@@ -1512,32 +1557,16 @@ function VendasDocumentacaoPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                {!isSolo ? (
-                  <div className="space-y-2">
-                    <Label>Gerente</Label>
-                    <Select
-                      value={editForm.gerenteId || "__none__"}
-                      onValueChange={(value) =>
-                        setEditForm((prev) => ({
-                          ...prev,
-                          gerenteId: value === "__none__" ? "" : value,
-                        }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">—</SelectItem>
-                        {gerenteSelectOptions.map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Participantes e % do VGV</Label>
+                  <VendaParticipantesFields
+                    participantes={participantesEdit}
+                    onChange={setParticipantesEdit}
+                    corretores={corretorSelectOptions}
+                    gerentes={gerenteSelectOptions}
+                    gerenteIdOfCorretor={gerenteIdOfCorretor}
+                  />
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="venda-data">Data da venda</Label>
                   <Input

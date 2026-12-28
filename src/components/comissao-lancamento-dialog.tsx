@@ -407,6 +407,57 @@ function calculatePremiacaoRateio(input: {
   return { corretor, imposto, imobiliaria, gerente, restante };
 }
 
+function agruparParticipantesPorEquipe(
+  participantes: Array<{
+    userId: string;
+    papel: string;
+    nome: string;
+    equipeId: string | null;
+    equipe: string;
+  }>,
+) {
+  const blocos = new Map<
+    string,
+    {
+      chave: string;
+      equipe: string;
+      corretores: typeof participantes;
+      gerentes: typeof participantes;
+    }
+  >();
+  for (const item of participantes) {
+    const chave = item.equipeId || item.equipe || item.userId;
+    const atual = blocos.get(chave) ?? {
+      chave,
+      equipe: item.equipe,
+      corretores: [],
+      gerentes: [],
+    };
+    if (item.papel === "gerente") atual.gerentes.push(item);
+    else atual.corretores.push(item);
+    blocos.set(chave, atual);
+  }
+  return [...blocos.values()];
+}
+
+const EMPTY_PARTICIPANTES: NonNullable<VendaElegivelComissao["participantes"]> =
+  [];
+
+function vendaComOutrosParticipantes(
+  participantes: VendaElegivelComissao["participantes"] | Comissao["fatias"],
+) {
+  const lista = participantes ?? [];
+  if (lista.length === 0) return false;
+  const corretores = lista.filter((item) => item.papel === "corretor").length;
+  const gerentes = lista.filter((item) => item.papel === "gerente").length;
+  const equipes = new Set(
+    lista
+      .map((item) => ("equipeId" in item ? item.equipeId : null) || ("equipe" in item ? item.equipe : ""))
+      .filter(Boolean),
+  );
+  return corretores > 1 || gerentes > 1 || equipes.size > 1 || lista.length > 2;
+}
+
 function toForm(comissao: Comissao): ComissaoFormState {
   return {
     ...EMPTY_FORM,
@@ -531,6 +582,7 @@ export function ComissaoLancamentoDialog({
   const session = getSession();
   const isSolo = session?.tenant?.plano === "solo";
   const [form, setForm] = useState<ComissaoFormState>(EMPTY_FORM);
+  const [fatiasForm, setFatiasForm] = useState<Record<string, string>>({});
   const [eligibleSales, setEligibleSales] = useState<VendaElegivelComissao[]>(
     [],
   );
@@ -653,6 +705,40 @@ export function ComissaoLancamentoDialog({
       eligibleSales.find((sale) => sale.documentacaoId === form.documentacaoId),
     [eligibleSales, form.documentacaoId],
   );
+  const participantesVenda = selectedSale?.participantes ?? EMPTY_PARTICIPANTES;
+  const rateioAtivo =
+    !isSolo &&
+    (vendaComOutrosParticipantes(participantesVenda) ||
+      vendaComOutrosParticipantes(editing?.fatias));
+  const participantesRateio = useMemo(() => {
+    if (participantesVenda.length > 0) return participantesVenda;
+    return (editing?.fatias ?? []).map((fatia) => ({
+      userId: fatia.userId,
+      papel: fatia.papel,
+      percentualVgv: 0,
+      nome: fatia.nome,
+      equipeId: null as string | null,
+      equipe: "",
+      gerenteId: null as string | null,
+      gerente: "",
+    }));
+  }, [editing?.fatias, participantesVenda]);
+  useEffect(() => {
+    if (!rateioAtivo) {
+      setFatiasForm({});
+      return;
+    }
+    setFatiasForm((current) => {
+      const next: Record<string, string> = {};
+      for (const item of participantesRateio) {
+        const salva = editing?.fatias?.find((fatia) => fatia.userId === item.userId);
+        next[item.userId] =
+          current[item.userId] ??
+          (salva ? String(salva.percentual) : "");
+      }
+      return next;
+    });
+  }, [editing?.fatias, participantesRateio, rateioAtivo]);
   const saleSummary = selectedSale ?? editing ?? null;
   const avulsoVgv = parseOptionalMoneyInput(form.vgv) ?? 0;
   const previewVgv = isAvulsa ? avulsoVgv : numberValue(saleSummary?.vgv);
@@ -718,14 +804,32 @@ export function ComissaoLancamentoDialog({
     );
   }, [form, quantidadeParcelas]);
   const percentages = useMemo(() => {
-    if (quantidadeParcelas > 1) {
-      return percentuaisDaParcela(
-        parcelasAtivas[0] ?? parcelaComissaoVazia(form),
-        isSolo,
-      );
-    }
-    return percentuaisDaParcela(parcelaComissaoVazia(form), isSolo);
-  }, [form, isSolo, parcelasAtivas, quantidadeParcelas]);
+    const base =
+      quantidadeParcelas > 1
+        ? percentuaisDaParcela(
+            parcelasAtivas[0] ?? parcelaComissaoVazia(form),
+            isSolo,
+          )
+        : percentuaisDaParcela(parcelaComissaoVazia(form), isSolo);
+    if (!rateioAtivo) return base;
+    const somaPapel = (papel: "corretor" | "gerente") =>
+      participantesRateio
+        .filter((item) => item.papel === papel)
+        .reduce((total, item) => total + numberValue(fatiasForm[item.userId]), 0);
+    return {
+      ...base,
+      percentualCorretor: somaPapel("corretor"),
+      percentualGerente: somaPapel("gerente"),
+    };
+  }, [
+    fatiasForm,
+    form,
+    isSolo,
+    parcelasAtivas,
+    participantesRateio,
+    quantidadeParcelas,
+    rateioAtivo,
+  ]);
   const splitTotal = isSolo
     ? percentages.percentualCorretor + percentages.percentualCaixa
     : percentages.percentualCorretor +
@@ -783,6 +887,12 @@ export function ComissaoLancamentoDialog({
           quantidadeParcelas,
           parcelas: parcelasAtivas.map((parcela) => ({
             ...percentuaisDaParcela(parcela, isSolo),
+            ...(rateioAtivo
+              ? {
+                  percentualCorretor: percentages.percentualCorretor,
+                  percentualGerente: percentages.percentualGerente,
+                }
+              : {}),
             semPrevisao: parcela.semPrevisao,
             ...(!parcela.semPrevisao && parcela.vencimento
               ? { vencimento: parcela.vencimento }
@@ -826,7 +936,7 @@ export function ComissaoLancamentoDialog({
       }
     }
     const gruposPercentuais =
-      quantidadeParcelas > 1
+      quantidadeParcelas > 1 && !rateioAtivo
         ? parcelasAtivas.map((parcela) => percentuaisDaParcela(parcela, isSolo))
         : [percentages];
     for (const [index, grupo] of gruposPercentuais.entries()) {
@@ -916,6 +1026,25 @@ export function ComissaoLancamentoDialog({
         );
         notaId = salva.id;
       }
+      const fatiasPayload = rateioAtivo
+        ? participantesRateio.map((item) => ({
+            userId: item.userId,
+            papel: (item.papel === "gerente" ? "gerente" : "corretor") as
+              | "corretor"
+              | "gerente",
+            percentual: numberValue(fatiasForm[item.userId]),
+          }))
+        : undefined;
+      const participantesPayload =
+        participantesVenda.length > 0
+          ? participantesVenda.map((item) => ({
+              userId: item.userId,
+              papel: (item.papel === "gerente" ? "gerente" : "corretor") as
+                | "corretor"
+                | "gerente",
+              percentualVgv: Number(item.percentualVgv),
+            }))
+          : undefined;
       const created = mode === "create";
       const avulsaPayload = {
         clienteNome: form.clienteNome.trim(),
@@ -942,6 +1071,10 @@ export function ComissaoLancamentoDialog({
               status: form.status,
               observacao,
               notaFiscalId: notaId || null,
+              ...(fatiasPayload ? { fatias: fatiasPayload } : {}),
+              ...(participantesPayload
+                ? { participantes: participantesPayload }
+                : {}),
             })
           : isAvulsa
             ? via === "titulo"
@@ -969,6 +1102,10 @@ export function ComissaoLancamentoDialog({
                     ...parcelasPayload,
                     observacao,
                     ...(notaId ? { notaFiscalId: notaId } : {}),
+                    ...(fatiasPayload ? { fatias: fatiasPayload } : {}),
+                    ...(participantesPayload
+                      ? { participantes: participantesPayload }
+                      : {}),
                   })
                 ).comissao
               : await createComissao({
@@ -979,6 +1116,10 @@ export function ComissaoLancamentoDialog({
                   ...parcelasPayload,
                   observacao,
                   ...(notaId ? { notaFiscalId: notaId } : {}),
+                  ...(fatiasPayload ? { fatias: fatiasPayload } : {}),
+                  ...(participantesPayload
+                    ? { participantes: participantesPayload }
+                    : {}),
                 });
       if (comprovante) {
         try {
@@ -1811,6 +1952,60 @@ export function ComissaoLancamentoDialog({
                         </div>
                       );
                     })}
+                    {rateioAtivo ? (
+                      <div className="space-y-4">
+                        {agruparParticipantesPorEquipe(participantesRateio).map(
+                          (bloco, index) => (
+                            <div
+                              key={bloco.chave}
+                              className="space-y-3 rounded-lg border p-3"
+                            >
+                              <p className="text-sm font-medium">
+                                Equipe {index + 1}
+                                {bloco.equipe ? ` · ${bloco.equipe}` : ""}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {bloco.corretores
+                                  .map((item) => item.nome)
+                                  .join(", ") || "Sem corretor"}
+                                {" · "}
+                                {bloco.gerentes
+                                  .map((item) => item.nome)
+                                  .join(", ") || "Sem gerente"}
+                              </p>
+                              <div className="grid gap-4 sm:grid-cols-2">
+                                {bloco.corretores.map((item) => (
+                                  <PercentField
+                                    key={item.userId}
+                                    label={`Corretor · ${item.nome}`}
+                                    value={fatiasForm[item.userId] ?? ""}
+                                    onChange={(value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [item.userId]: value,
+                                      }))
+                                    }
+                                  />
+                                ))}
+                                {bloco.gerentes.map((item) => (
+                                  <PercentField
+                                    key={item.userId}
+                                    label={`Gerente · ${item.nome}`}
+                                    value={fatiasForm[item.userId] ?? ""}
+                                    onChange={(value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [item.userId]: value,
+                                      }))
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ),
+                        )}
+                      </div>
+                    ) : null}
                   </div>
                 ) : isSolo ? (
                   <>
@@ -1882,6 +2077,76 @@ export function ComissaoLancamentoDialog({
                         }
                       />
                     </div>
+                    {rateioAtivo ? (
+                      <div className="space-y-4">
+                        {agruparParticipantesPorEquipe(participantesRateio).map(
+                          (bloco, index) => (
+                            <div
+                              key={bloco.chave}
+                              className="space-y-3 rounded-lg border p-3"
+                            >
+                              <p className="text-sm font-medium">
+                                Equipe {index + 1}
+                                {bloco.equipe ? ` · ${bloco.equipe}` : ""}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {bloco.corretores
+                                  .map((item) => item.nome)
+                                  .join(", ") || "Sem corretor"}
+                                {" · "}
+                                {bloco.gerentes
+                                  .map((item) => item.nome)
+                                  .join(", ") || "Sem gerente"}
+                              </p>
+                              <div className="grid gap-4 sm:grid-cols-2">
+                                {bloco.corretores.map((item) => (
+                                  <PercentField
+                                    key={item.userId}
+                                    label={`Corretor · ${item.nome}`}
+                                    value={fatiasForm[item.userId] ?? ""}
+                                    onChange={(value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [item.userId]: value,
+                                      }))
+                                    }
+                                  />
+                                ))}
+                                {bloco.gerentes.map((item) => (
+                                  <PercentField
+                                    key={item.userId}
+                                    label={`Gerente · ${item.nome}`}
+                                    value={fatiasForm[item.userId] ?? ""}
+                                    onChange={(value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [item.userId]: value,
+                                      }))
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ),
+                        )}
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <PercentField
+                            label="Caixa"
+                            value={form.percentualCaixa}
+                            onChange={(value) =>
+                              setField("percentualCaixa", value)
+                            }
+                          />
+                          <PercentField
+                            label="Sócios"
+                            value={form.percentualSocios}
+                            onChange={(value) =>
+                              setField("percentualSocios", value)
+                            }
+                          />
+                        </div>
+                      </div>
+                    ) : (
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                       <PercentField
                         label="Corretor"
@@ -1910,6 +2175,7 @@ export function ComissaoLancamentoDialog({
                         }
                       />
                     </div>
+                    )}
                     <p
                       className={cn(
                         "text-xs",
@@ -2110,6 +2376,15 @@ export function ComissaoLancamentoDialog({
             isSolo={isSolo}
             vgv={previewVgv}
             preview={preview}
+            pessoas={
+              rateioAtivo
+                ? participantesRateio.map((item) => ({
+                    label: `${item.equipe ? `${item.equipe} · ` : ""}${item.nome}`,
+                    pct: numberValue(fatiasForm[item.userId]),
+                    valor: (preview.net * numberValue(fatiasForm[item.userId])) / 100,
+                  }))
+                : undefined
+            }
             premiacao={premiacaoValor}
             premiacaoPreview={premiacaoPreview}
             parcelas={
@@ -2215,6 +2490,7 @@ function ResumoComissaoPainel({
   premiacao,
   premiacaoPreview,
   parcelas,
+  pessoas,
 }: {
   isSolo: boolean;
   vgv: number;
@@ -2228,6 +2504,7 @@ function ResumoComissaoPainel({
     cash: number;
     partners: number;
   };
+  pessoas?: Array<{ label: string; pct: number; valor: number }>;
   premiacao: number;
   parcelas: Array<{ numero: number; percentual: number; valor: number }>;
   premiacaoPreview: {
@@ -2239,20 +2516,24 @@ function ResumoComissaoPainel({
   };
 }) {
   const fatias = [
-    {
-      label: isSolo ? "Uso pessoal" : "Corretor",
-      valor: preview.broker,
-      pct: preview.net ? (preview.broker / preview.net) * 100 : 0,
-    },
-    ...(!isSolo
-      ? [
+    ...(pessoas && pessoas.length > 0
+      ? pessoas
+      : [
           {
-            label: "Gerente",
-            valor: preview.manager,
-            pct: preview.net ? (preview.manager / preview.net) * 100 : 0,
+            label: isSolo ? "Uso pessoal" : "Corretor",
+            valor: preview.broker,
+            pct: preview.net ? (preview.broker / preview.net) * 100 : 0,
           },
-        ]
-      : []),
+          ...(!isSolo
+            ? [
+                {
+                  label: "Gerente",
+                  valor: preview.manager,
+                  pct: preview.net ? (preview.manager / preview.net) * 100 : 0,
+                },
+              ]
+            : []),
+        ]),
     {
       label: "Caixa",
       valor: preview.cash,
