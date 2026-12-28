@@ -84,7 +84,6 @@ import { formatDateTimePt } from "@/lib/lead-monitoramento";
 import { formatPhone } from "@/lib/phone";
 import type { TriagemEvent } from "@/lib/triagem-api";
 import { cn, userFacingError } from "@/lib/utils";
-import { getSession } from "@/lib/auth";
 import { LeadAtribuicaoHistorico } from "@/components/lead-atribuicao-historico";
 
 export type LeadFieldKey =
@@ -295,11 +294,9 @@ export function LeadFichaView({
   hasWhatsapp: boolean;
   onLeadUpdated?: (lead: Lead) => void;
 }) {
-  const isAdmin = getSession()?.role === "admin";
   const [temProposta, setTemProposta] = useState((lead.propostasCount ?? 0) > 0);
   const [temDiscador, setTemDiscador] = useState(false);
   const tabs = TABS.filter((item) => {
-    if (item === "Distribuição") return isAdmin;
     if (item === "WhatsApp") return hasWhatsapp;
     if (item === "Proposta") return temProposta;
     if (item === "Ligações") return temDiscador;
@@ -938,14 +935,12 @@ export function LeadFichaView({
             )
           ) : null}
 
-          {isAdmin ? (
-            <div className={tab === "Distribuição" ? undefined : "hidden"}>
-              <h2 className="text-sm font-semibold">Histórico de distribuição</h2>
-              <div className="mt-3">
-                <LeadAtribuicaoHistorico leadId={lead.id} />
-              </div>
+          <div className={tab === "Distribuição" ? undefined : "hidden"}>
+            <h2 className="text-sm font-semibold">Histórico de distribuição</h2>
+            <div className="mt-3">
+              <LeadAtribuicaoHistorico leadId={lead.id} />
             </div>
-          ) : null}
+          </div>
 
           {tab === "Ligações" ? <LeadChamadasPanel leadId={lead.id} /> : null}
 
