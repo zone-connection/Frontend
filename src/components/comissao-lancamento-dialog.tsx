@@ -958,8 +958,17 @@ export function ComissaoLancamentoDialog({
       }
     }
     const gruposPercentuais =
-      quantidadeParcelas > 1 && !rateioAtivo
-        ? parcelasAtivas.map((parcela) => percentuaisDaParcela(parcela, isSolo))
+      quantidadeParcelas > 1
+        ? parcelasAtivas.map((parcela) => {
+            const grupo = percentuaisDaParcela(parcela, isSolo);
+            return rateioAtivo
+              ? {
+                  ...grupo,
+                  percentualCorretor: percentages.percentualCorretor,
+                  percentualGerente: percentages.percentualGerente,
+                }
+              : grupo;
+          })
         : [percentages];
     for (const [index, grupo] of gruposPercentuais.entries()) {
       const prefixo = quantidadeParcelas > 1 ? `Parcela ${index + 1}: ` : "";
@@ -1865,8 +1874,12 @@ export function ComissaoLancamentoDialog({
                       const grupo = percentuaisDaParcela(parcela, isSolo);
                       const somaGrupo = isSolo
                         ? grupo.percentualCorretor + grupo.percentualCaixa
-                        : grupo.percentualCorretor +
-                          grupo.percentualGerente +
+                        : (rateioAtivo
+                            ? percentages.percentualCorretor
+                            : grupo.percentualCorretor) +
+                          (rateioAtivo
+                            ? percentages.percentualGerente
+                            : grupo.percentualGerente) +
                           grupo.percentualCaixa +
                           grupo.percentualSocios;
                       return (
@@ -1971,6 +1984,19 @@ export function ComissaoLancamentoDialog({
                             isSolo={isSolo}
                             values={parcela}
                             splitTotal={somaGrupo}
+                            rateio={
+                              rateioAtivo
+                                ? {
+                                    participantes: participantesRateio,
+                                    fatias: fatiasForm,
+                                    onFatia: (userId, value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [userId]: value,
+                                      })),
+                                  }
+                                : undefined
+                            }
                             onChange={(campo, value) =>
                               setForm((current) => ({
                                 ...current,
@@ -1995,58 +2021,9 @@ export function ComissaoLancamentoDialog({
                       );
                     })}
                     {rateioAtivo ? (
-                      <div className="space-y-4">
-                        {agruparParticipantesPorEquipe(participantesRateio).map(
-                          (bloco, index) => (
-                            <div
-                              key={bloco.chave}
-                              className="space-y-3 rounded-lg border p-3"
-                            >
-                              <p className="text-sm font-medium">
-                                Equipe {index + 1}
-                                {bloco.equipe ? ` · ${bloco.equipe}` : ""}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {bloco.corretores
-                                  .map((item) => item.nome)
-                                  .join(", ") || "Sem corretor"}
-                                {" · "}
-                                {bloco.gerentes
-                                  .map((item) => item.nome)
-                                  .join(", ") || "Sem gerente"}
-                              </p>
-                              <div className="grid gap-4 sm:grid-cols-2">
-                                {bloco.corretores.map((item) => (
-                                  <PercentField
-                                    key={item.userId}
-                                    label={`Corretor · ${item.nome}`}
-                                    value={fatiasForm[item.userId] ?? ""}
-                                    onChange={(value) =>
-                                      setFatiasForm((current) => ({
-                                        ...current,
-                                        [item.userId]: value,
-                                      }))
-                                    }
-                                  />
-                                ))}
-                                {bloco.gerentes.map((item) => (
-                                  <PercentField
-                                    key={item.userId}
-                                    label={`Gerente · ${item.nome}`}
-                                    value={fatiasForm[item.userId] ?? ""}
-                                    onChange={(value) =>
-                                      setFatiasForm((current) => ({
-                                        ...current,
-                                        [item.userId]: value,
-                                      }))
-                                    }
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          ),
-                        )}
-                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        O percentual de cada pessoa vale para todas as parcelas.
+                      </p>
                     ) : null}
                   </div>
                 ) : isSolo ? (
@@ -2670,16 +2647,75 @@ function LinhaResumo({ label, value }: { label: string; value: string }) {
   );
 }
 
+function CamposRateioPessoas({
+  participantes,
+  fatias,
+  onFatia,
+}: {
+  participantes: Array<{
+    userId: string;
+    papel: string;
+    nome: string;
+    equipeId: string | null;
+    equipe: string;
+  }>;
+  fatias: Record<string, string>;
+  onFatia: (userId: string, value: string) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      {agruparParticipantesPorEquipe(participantes).map((bloco, index) => (
+        <div key={bloco.chave} className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">
+            Equipe {index + 1}
+            {bloco.equipe ? ` · ${bloco.equipe}` : ""}
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {bloco.corretores.map((item) => (
+              <PercentField
+                key={item.userId}
+                label={`Corretor · ${item.nome}`}
+                value={fatias[item.userId] ?? ""}
+                onChange={(value) => onFatia(item.userId, value)}
+              />
+            ))}
+            {bloco.gerentes.map((item) => (
+              <PercentField
+                key={item.userId}
+                label={`Gerente · ${item.nome}`}
+                value={fatias[item.userId] ?? ""}
+                onChange={(value) => onFatia(item.userId, value)}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function CamposPercentuaisComissao({
   isSolo,
   values,
   splitTotal,
   onChange,
+  rateio,
 }: {
   isSolo: boolean;
   values: ParcelaComissaoForm;
   splitTotal: number;
   onChange: (campo: keyof ParcelaComissaoForm, value: string) => void;
+  rateio?: {
+    participantes: Array<{
+      userId: string;
+      papel: string;
+      nome: string;
+      equipeId: string | null;
+      equipe: string;
+    }>;
+    fatias: Record<string, string>;
+    onFatia: (userId: string, value: string) => void;
+  };
 }) {
   if (isSolo) {
     return (
@@ -2744,17 +2780,28 @@ function CamposPercentuaisComissao({
           onChange={(value) => onChange("percentualTributos", value)}
         />
       </div>
+      {rateio ? (
+        <CamposRateioPessoas
+          participantes={rateio.participantes}
+          fatias={rateio.fatias}
+          onFatia={rateio.onFatia}
+        />
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <PercentField
-          label="Corretor"
-          value={values.percentualCorretor}
-          onChange={(value) => onChange("percentualCorretor", value)}
-        />
-        <PercentField
-          label="Gerente"
-          value={values.percentualGerente}
-          onChange={(value) => onChange("percentualGerente", value)}
-        />
+        {rateio ? null : (
+          <>
+            <PercentField
+              label="Corretor"
+              value={values.percentualCorretor}
+              onChange={(value) => onChange("percentualCorretor", value)}
+            />
+            <PercentField
+              label="Gerente"
+              value={values.percentualGerente}
+              onChange={(value) => onChange("percentualGerente", value)}
+            />
+          </>
+        )}
         <PercentField
           label="Caixa"
           value={values.percentualCaixa}
