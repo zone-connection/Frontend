@@ -443,6 +443,28 @@ function agruparParticipantesPorEquipe(
 const EMPTY_PARTICIPANTES: NonNullable<VendaElegivelComissao["participantes"]> =
   [];
 
+function nomesCorretoresDaVenda(sale: VendaElegivelComissao) {
+  const nomes = [
+    ...new Set(
+      (sale.participantes ?? [])
+        .filter((item) => item.papel !== "gerente" && item.nome.trim())
+        .map((item) => item.nome.trim()),
+    ),
+  ];
+  return nomes.length > 0 ? nomes.join(", ") : relationName(sale.corretor);
+}
+
+function vendaMaisDeUmaParte(sale: VendaElegivelComissao) {
+  const lista = sale.participantes ?? [];
+  const corretores = new Set(
+    lista.filter((item) => item.papel !== "gerente").map((item) => item.userId),
+  );
+  const gerentes = new Set(
+    lista.filter((item) => item.papel === "gerente").map((item) => item.userId),
+  );
+  return corretores.size > 1 || gerentes.size > 1;
+}
+
 function vendaComOutrosParticipantes(
   participantes: VendaElegivelComissao["participantes"] | Comissao["fatias"],
 ) {
@@ -1294,7 +1316,12 @@ export function ComissaoLancamentoDialog({
                           type="button"
                           variant="outline"
                           role="combobox"
-                          className="h-auto min-h-10 w-full justify-between py-2 font-normal"
+                          className={cn(
+                            "h-auto min-h-10 w-full justify-between py-2 font-normal",
+                            selectedSale &&
+                              vendaMaisDeUmaParte(selectedSale) &&
+                              "border-[#DDD0FA] bg-[#F4EEFF] hover:bg-[#EBE3FF]",
+                          )}
                           disabled={loadingSales}
                         >
                           {loadingSales ? (
@@ -1306,6 +1333,7 @@ export function ComissaoLancamentoDialog({
                               </span>
                               <span className="block truncate text-xs text-muted-foreground">
                                 {relationName(selectedSale.empreendimento)} ·{" "}
+                                {nomesCorretoresDaVenda(selectedSale)} ·{" "}
                                 {formatDate(selectedSale.dataVenda)} ·{" "}
                                 {brl(numberValue(selectedSale.vgv))}
                               </span>
@@ -1329,10 +1357,23 @@ export function ComissaoLancamentoDialog({
                           <CommandList className="max-h-72">
                             <CommandEmpty>Nenhuma venda elegível.</CommandEmpty>
                             <CommandGroup>
-                              {eligibleSales.map((sale) => (
+                              {eligibleSales.map((sale) => {
+                                const compartilhada = vendaMaisDeUmaParte(sale);
+                                const corretores = nomesCorretoresDaVenda(sale);
+                                return (
                                 <CommandItem
                                   key={sale.documentacaoId}
-                                  value={`${relationName(sale.cliente)} ${relationName(sale.empreendimento)} ${relationName(sale.corretor)} ${formatDate(sale.dataVenda)} ${sale.documentacaoId}`}
+                                  value={`${relationName(sale.cliente)} ${relationName(sale.empreendimento)} ${corretores} ${formatDate(sale.dataVenda)} ${sale.documentacaoId}`}
+                                  className={
+                                    compartilhada
+                                      ? "bg-[#F4EEFF] data-[selected=true]:bg-[#EBE3FF]"
+                                      : undefined
+                                  }
+                                  title={
+                                    compartilhada
+                                      ? "Venda com mais de uma parte"
+                                      : undefined
+                                  }
                                   onSelect={() => {
                                     setField(
                                       "documentacaoId",
@@ -1359,7 +1400,7 @@ export function ComissaoLancamentoDialog({
                                     </p>
                                     <p className="truncate text-xs text-muted-foreground">
                                       {relationName(sale.empreendimento)} ·{" "}
-                                      {relationName(sale.corretor)}
+                                      {corretores}
                                     </p>
                                     <p className="truncate text-xs tabular-nums text-muted-foreground">
                                       {formatDate(sale.dataVenda)} ·{" "}
@@ -1367,7 +1408,8 @@ export function ComissaoLancamentoDialog({
                                     </p>
                                   </div>
                                 </CommandItem>
-                              ))}
+                                );
+                              })}
                             </CommandGroup>
                           </CommandList>
                         </Command>
@@ -1571,8 +1613,8 @@ export function ComissaoLancamentoDialog({
                   />
                   {!isSolo ? (
                     <Summary
-                      label="Corretor"
-                      value={relationName(saleSummary.corretor)}
+                      label="Corretores"
+                      value={nomesCorretoresDaVenda(saleSummary)}
                     />
                   ) : null}
                   {!isSolo ? (

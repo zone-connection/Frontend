@@ -27,10 +27,27 @@ function dayKey(iso: string | null | undefined) {
   return parseFinanceiroDay(iso ?? undefined) ? String(iso).slice(0, 10) : null;
 }
 
+function comissaoComMaisDeUmaParte(item: Comissao) {
+  const fatias = item.fatias ?? [];
+  const corretores = new Set(
+    fatias.filter((fatia) => fatia.papel !== "gerente").map((fatia) => fatia.userId),
+  );
+  const gerentes = new Set(
+    fatias.filter((fatia) => fatia.papel === "gerente").map((fatia) => fatia.userId),
+  );
+  return corretores.size > 1 || gerentes.size > 1;
+}
+
 function toneFor(item: Comissao, todayKey: string) {
   const key = dayKey(item.dataPrevistaRecebimento);
   if (item.status !== "paga" && key && key < todayKey) {
     return "border-destructive/30 bg-destructive/10 text-destructive";
+  }
+  if (comissaoComMaisDeUmaParte(item)) {
+    return "border-violet-300/80 bg-violet-500/15 text-violet-900 dark:text-violet-100";
+  }
+  if ((item.quantidadeParcelas ?? item.parcelas?.length ?? 0) > 1) {
+    return "border-amber-300/80 bg-amber-500/15 text-amber-900 dark:text-amber-100";
   }
   if (item.status === "liberada") {
     return "border-amber-200/80 bg-amber-500/10 text-amber-800 dark:text-amber-200";

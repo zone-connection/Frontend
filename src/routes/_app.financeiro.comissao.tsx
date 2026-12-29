@@ -169,6 +169,37 @@ function comissaoParcelada(item: Comissao) {
   return (item.quantidadeParcelas ?? parcelasDaComissao(item).length) > 1;
 }
 
+function comissaoComMaisDeUmaParte(item: Comissao) {
+  const fatias = item.fatias ?? [];
+  const corretores = new Set(
+    fatias.filter((fatia) => fatia.papel !== "gerente").map((fatia) => fatia.userId),
+  );
+  const gerentes = new Set(
+    fatias.filter((fatia) => fatia.papel === "gerente").map((fatia) => fatia.userId),
+  );
+  return corretores.size > 1 || gerentes.size > 1;
+}
+
+function nomesCorretoresDaComissao(item: Comissao) {
+  const nomes = [
+    ...new Set(
+      (item.fatias ?? [])
+        .filter((fatia) => fatia.papel !== "gerente" && fatia.nome.trim())
+        .map((fatia) => fatia.nome.trim()),
+    ),
+  ];
+  return nomes.length > 0 ? nomes.join(", ") : relationName(item.corretor);
+}
+
+const COMISSAO_PARCELADA_ROW =
+  "bg-amber-500/[0.12] hover:bg-amber-500/[0.18] dark:bg-amber-400/[0.12] dark:hover:bg-amber-400/[0.18]";
+const COMISSAO_PARCELADA_FILHA =
+  "bg-amber-500/[0.06] hover:bg-amber-500/[0.12] dark:bg-amber-400/[0.08] dark:hover:bg-amber-400/[0.14]";
+const COMISSAO_COMPARTILHADA_ROW =
+  "bg-violet-500/[0.10] hover:bg-violet-500/[0.16] dark:bg-violet-400/[0.12] dark:hover:bg-violet-400/[0.18]";
+const COMISSAO_COMPARTILHADA_FILHA =
+  "bg-violet-500/[0.05] hover:bg-violet-500/[0.10] dark:bg-violet-400/[0.07] dark:hover:bg-violet-400/[0.12]";
+
 function resumoParcelas(item: Comissao) {
   const parcelas = parcelasDaComissao(item);
   const pagas = parcelas.filter((parcela) => parcela.status === "paga").length;
@@ -1239,6 +1270,22 @@ function Page() {
         )
       ) : (
         <div className={TABLE_SHELL}>
+          {pager.pageItems.some(
+            (item) => comissaoParcelada(item) || comissaoComMaisDeUmaParte(item),
+          ) ? (
+            <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-[11px] font-semibold">
+              {pager.pageItems.some((item) => comissaoParcelada(item)) ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-500/15 px-2 py-0.5 text-amber-900">
+                  Parcelada
+                </span>
+              ) : null}
+              {pager.pageItems.some((item) => comissaoComMaisDeUmaParte(item)) ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-300/70 bg-violet-500/15 px-2 py-0.5 text-violet-800">
+                  Mais de uma parte
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           <div className="overflow-x-auto overflow-y-hidden">
             <Table className={COMISSAO_TABLE}>
               <TableHeader>
@@ -1308,16 +1355,26 @@ function Page() {
                 ) : (
                   pager.pageItems.map((item) => {
                     const parcelada = comissaoParcelada(item);
+                    const compartilhada = comissaoComMaisDeUmaParte(item);
                     const expanded = expandedComissoes.has(item.id);
                     const resumo = resumoParcelas(item);
+                    const corretores = compartilhada
+                      ? nomesCorretoresDaComissao(item)
+                      : relationName(item.corretor);
                     return (
                       <Fragment key={item.id}>
                         <TableRow
                           className={cn(
                             "cursor-pointer",
-                            parcelada &&
-                              "bg-violet-500/[0.10] hover:bg-violet-500/[0.16] dark:bg-violet-400/[0.12] dark:hover:bg-violet-400/[0.18]",
+                            compartilhada
+                              ? COMISSAO_COMPARTILHADA_ROW
+                              : parcelada && COMISSAO_PARCELADA_ROW,
                           )}
+                          title={
+                            compartilhada
+                              ? "Comissão de venda com mais de uma parte"
+                              : undefined
+                          }
                           onClick={() => setDetail(item)}
                         >
                           <TableCell className="py-2 font-medium">
@@ -1329,17 +1386,17 @@ function Page() {
                                 <div className="flex min-w-0 items-center gap-1.5">
                                   <Badge
                                     variant="outline"
-                                    className="border-violet-300/70 bg-violet-500/15 text-xs font-semibold text-violet-800 dark:border-violet-300/30 dark:bg-violet-400/15 dark:text-violet-200"
+                                    className="border-amber-300/80 bg-amber-500/15 text-xs font-semibold text-amber-900 dark:border-amber-300/30 dark:bg-amber-400/15 dark:text-amber-100"
                                   >
                                     {resumo.n} parcelas
                                   </Badge>
                                   <span className="truncate">
-                                    {relationName(item.corretor)}
+                                    {corretores}
                                   </span>
                                 </div>
                               </TreeParentLead>
                             ) : (
-                              relationName(item.corretor)
+                              corretores
                             )}
                           </TableCell>
                           <TableCell className="py-2">
@@ -1509,7 +1566,12 @@ function Page() {
                           ? parcelasDaComissao(item).map((parcela, index, lista) => (
                               <TableRow
                                 key={`${item.id}-parcela-${parcela.numero}`}
-                                className="cursor-pointer bg-violet-500/[0.05] hover:bg-violet-500/[0.10] dark:bg-violet-400/[0.07] dark:hover:bg-violet-400/[0.12]"
+                                className={cn(
+                                  "cursor-pointer",
+                                  compartilhada
+                                    ? COMISSAO_COMPARTILHADA_FILHA
+                                    : COMISSAO_PARCELADA_FILHA,
+                                )}
                                 onClick={() =>
                                   setParcelaDetalhe({ comissao: item, parcela })
                                 }
@@ -1523,7 +1585,7 @@ function Page() {
                                         Parcela {parcela.numero}/{resumo.n}
                                       </span>
                                       <span className="text-sm text-muted-foreground">
-                                        {relationName(item.corretor)}
+                                        {corretores}
                                         {parcela.dataPagamento
                                           ? ` · pago em ${formatDate(parcela.dataPagamento)}`
                                           : ""}
