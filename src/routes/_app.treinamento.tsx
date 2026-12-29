@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -441,15 +442,22 @@ function TreinamentoPage() {
                 placeholder="Opcional — usa o nome do arquivo"
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="treino-arquivo">Arquivo</Label>
-              <Input
-                id="treino-arquivo"
-                type="file"
+            <UploadCard
+              icon={<Upload className="size-4" />}
+              title="Arquivo"
+              description="Foto, vídeo, PDF, Word, PowerPoint ou planilha."
+            >
+              <UploadDropzone
                 accept="image/*,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx,.ppt,.pptx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,.xls,.xlsx,.txt,.zip"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                title="Arraste o arquivo ou clique para enviar"
+                hint="Vídeo até 40 MB; os demais até 15 MB"
+                formats="Imagem, vídeo, PDF, Word, PowerPoint, Excel, TXT ou ZIP"
+                fileName={file?.name}
+                fileSize={file?.size}
+                onFiles={(files) => setFile(files[0] ?? null)}
+                onClear={() => setFile(null)}
               />
-            </div>
+            </UploadCard>
           </FormSection>
         </FormDialogBody>
         <FormDialogActions>

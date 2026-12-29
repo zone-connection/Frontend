@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
+import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -22,6 +24,7 @@ function Page() {
   const { id } = Route.useParams();
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [motivo, setMotivo] = useState("");
+  const [arquivo, setArquivo] = useState<File | null>(null);
 
   async function carregar() {
     setFicha(await getFicha(id));
@@ -68,18 +71,35 @@ function Page() {
           onSubmit={(e) => {
             e.preventDefault();
             const form = e.currentTarget;
-            const arquivo = (form.elements.namedItem("arquivo") as HTMLInputElement).files?.[0];
             const nome = (form.elements.namedItem("nome") as HTMLInputElement).value;
             if (!arquivo) return;
             void enviarArquivo("/rh/documentos", arquivo, { nome, userId: c.id }).then(() => {
               form.reset();
+              setArquivo(null);
               return carregar();
             });
           }}
         >
           <Input name="nome" placeholder="Nome do documento" required className="max-w-xs" />
-          <Input name="arquivo" type="file" accept=".pdf,.docx" required className="max-w-xs" />
-          <Button type="submit">Anexar</Button>
+          <div className="w-full">
+            <UploadCard
+              icon={<FileText className="size-4" />}
+              title="Documento"
+              description="PDF ou Word da ficha do corretor."
+            >
+              <UploadDropzone
+                accept=".pdf,.docx"
+                title="Arraste o documento ou clique para enviar"
+                hint="O arquivo fica vinculado a esta ficha"
+                formats="PDF ou DOCX"
+                fileName={arquivo?.name}
+                fileSize={arquivo?.size}
+                onFiles={(files) => setArquivo(files[0] ?? null)}
+                onClear={() => setArquivo(null)}
+              />
+            </UploadCard>
+          </div>
+          <Button type="submit" disabled={!arquivo}>Anexar</Button>
         </form>
         <ul className="text-sm">
           {ficha.documentos.map((doc) => (

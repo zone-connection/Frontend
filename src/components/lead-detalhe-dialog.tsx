@@ -65,6 +65,11 @@ import {
 } from "@/lib/catalog-colors";
 import { useCatalog } from "@/lib/catalog-store";
 import { brl, type Lead } from "@/lib/crm-types";
+import {
+  clearConjugePreview,
+  withConjugePreview,
+  writeConjugePreview,
+} from "@/lib/lead-conjuge-preview";
 import { displayEmail } from "@/lib/email";
 import { getWhatsAppUrl } from "@/lib/env";
 import {
@@ -151,79 +156,9 @@ function errorMessage(err: unknown, fallback: string) {
   return fallback;
 }
 
-const CONJUGE_PREVIEW_KEY = "crm-lead-conjuge-preview";
-
-function localhostConjugePreview() {
-  if (typeof window === "undefined") return false;
-  const host = window.location.hostname;
-  return host === "localhost" || host === "127.0.0.1";
-}
-
 function apiAindaSemConjuge(err: unknown) {
   const message = errorMessage(err, "");
   return /should not exist/i.test(message) && /temConjuge|conjuge/i.test(message);
-}
-
-function readConjugePreview(leadId: string): {
-  temConjuge: boolean;
-  conjuge: Lead["conjuge"];
-} | null {
-  if (!localhostConjugePreview()) return null;
-  try {
-    const raw = sessionStorage.getItem(CONJUGE_PREVIEW_KEY);
-    if (!raw) return null;
-    const all = JSON.parse(raw) as Record<
-      string,
-      { temConjuge?: boolean; conjuge?: Lead["conjuge"] }
-    >;
-    const item = all[leadId];
-    if (!item) return null;
-    return {
-      temConjuge: item.temConjuge === true,
-      conjuge: item.conjuge ?? null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeConjugePreview(
-  leadId: string,
-  preview: { temConjuge: boolean; conjuge: Lead["conjuge"] },
-) {
-  if (!localhostConjugePreview()) return;
-  let all: Record<string, { temConjuge: boolean; conjuge: Lead["conjuge"] }> = {};
-  try {
-    const raw = sessionStorage.getItem(CONJUGE_PREVIEW_KEY);
-    if (raw) all = JSON.parse(raw) as typeof all;
-  } catch {
-    all = {};
-  }
-  all[leadId] = preview;
-  sessionStorage.setItem(CONJUGE_PREVIEW_KEY, JSON.stringify(all));
-}
-
-function clearConjugePreview(leadId: string) {
-  if (!localhostConjugePreview()) return;
-  try {
-    const raw = sessionStorage.getItem(CONJUGE_PREVIEW_KEY);
-    if (!raw) return;
-    const all = JSON.parse(raw) as Record<string, unknown>;
-    delete all[leadId];
-    sessionStorage.setItem(CONJUGE_PREVIEW_KEY, JSON.stringify(all));
-  } catch {
-    sessionStorage.removeItem(CONJUGE_PREVIEW_KEY);
-  }
-}
-
-function withConjugePreview(lead: Lead): Lead {
-  const preview = readConjugePreview(lead.id);
-  if (!preview) return lead;
-  return {
-    ...lead,
-    temConjuge: preview.temConjuge,
-    conjuge: preview.conjuge ?? lead.conjuge ?? null,
-  };
 }
 
 type FieldKind = "text" | "phone" | "money" | "select";
@@ -905,7 +840,7 @@ export function LeadDetalheDialog({
                     return;
                   }
                   toast.error(
-                    errorMessage(err, "Não foi possível atualizar o cônjuge."),
+                    errorMessage(err, "Não foi possível atualizar o Proponente 2."),
                   );
                   throw err;
                 }

@@ -100,6 +100,18 @@ export interface Documentacao {
   } | null;
   corretor: { id: string; name: string; cor: string | null } | null;
   gerente: { id: string; name: string; role?: string } | null;
+  participantes?: Array<{
+    userId: string;
+    papel: "corretor" | "gerente" | string;
+    percentualVgv: number | string;
+    principal?: boolean;
+    user?: {
+      id: string;
+      name: string;
+      equipeId?: string | null;
+      equipe?: { id: string; name: string; gerenteId: string } | null;
+    } | null;
+  }>;
   lead: {
     id: string;
     tipo: ContatoTipo;
@@ -139,6 +151,11 @@ export type CreateDocumentacaoInput = {
   jornada?: Record<string, string | null> | null;
   /** Data de cadastro retroativa (YYYY-MM-DD ou ISO). */
   createdAt?: string | null;
+  participantes?: Array<{
+    userId: string;
+    papel: "corretor" | "gerente";
+    percentualVgv: number;
+  }>;
 };
 
 export type UpdateDocumentacaoInput = Partial<CreateDocumentacaoInput>;
@@ -202,6 +219,10 @@ export async function importarVendasPlanilha(linhas: {
     "/documentacao/importar-vendas",
     { method: "POST", body: { linhas } },
   );
+}
+
+export async function fetchDocumentacao(id: string): Promise<Documentacao> {
+  return apiFetch<Documentacao>(`/documentacao/${id}`);
 }
 
 export async function createDocumentacao(

@@ -6,8 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Switch } from "@/components/ui/switch";
-import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Eye, EyeOff, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   changePassword,
   getSession,
@@ -17,6 +17,7 @@ import {
   type AuthUser,
 } from "@/lib/auth";
 import { assertImageFile } from "@/components/image-upload-field";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { IMAGE_UPLOAD_ACCEPT } from "@/lib/empreendimentos-api";
 import { userCanInformarCreci } from "@/lib/users-api";
 import { ConfigCreciPanel } from "@/components/config-creci-panel";
@@ -91,7 +92,6 @@ export function PerfilPanel({ embedded = false }: { embedded?: boolean }) {
   const [whatsapp, setWhatsapp] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingNotifyEmail, setSavingNotifyEmail] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const sync = () => setUser(getSession());
@@ -113,9 +113,8 @@ export function PerfilPanel({ embedded = false }: { embedded?: boolean }) {
       .slice(0, 2)
       .join("") ?? "U";
 
-  async function handleAvatarPick(list: FileList | null) {
+  async function handleAvatarPick(list: FileList | File[] | null) {
     const file = list?.[0];
-    if (avatarInputRef.current) avatarInputRef.current.value = "";
     if (!file) return;
 
     const invalid = await assertAvatarFile(file);
@@ -255,28 +254,24 @@ export function PerfilPanel({ embedded = false }: { embedded?: boolean }) {
                 CRECI {user.creci.trim()}
               </div>
             ) : null}
-            <input
-              ref={avatarInputRef}
-              type="file"
-              accept={IMAGE_UPLOAD_ACCEPT}
-              className="sr-only"
-              disabled={savingAvatar}
-              onChange={(event) => handleAvatarPick(event.target.files)}
-            />
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={savingAvatar}
-                onClick={() => avatarInputRef.current?.click()}
+            <div className="mt-4 w-full">
+              <UploadCard
+                icon={<Upload className="size-4" />}
+                title="Foto de perfil"
+                description="A foto aparece no seu perfil e nas conversas."
               >
-                {savingAvatar
-                  ? "Enviando..."
-                  : user?.avatar
-                    ? "Trocar foto"
-                    : "Alterar foto"}
-              </Button>
+                <UploadDropzone
+                  accept={IMAGE_UPLOAD_ACCEPT}
+                  disabled={savingAvatar}
+                  busy={savingAvatar}
+                  title="Arraste a foto ou clique para enviar"
+                  hint="JPG, PNG ou WebP"
+                  formats="JPG, PNG ou WEBP"
+                  onFiles={(files) => handleAvatarPick(files)}
+                />
+              </UploadCard>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               {user?.avatar ? (
                 <Button
                   type="button"

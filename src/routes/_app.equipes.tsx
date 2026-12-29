@@ -107,6 +107,10 @@ const emptyFunisForm = (): Record<FunilTipo, string> => ({
   pos_venda: "",
 });
 
+function membrosAtivos(equipe: Equipe) {
+  return equipe.membros.filter((m) => m.status === "ativo");
+}
+
 const emptyForm = (): FormState => ({
   name: "",
   gerenteId: "",
@@ -297,7 +301,7 @@ function EquipesPage() {
     setForm({
       name: equipe.name,
       gerenteId: equipe.gerenteId,
-      membroIds: equipe.membros.map((m) => m.id),
+      membroIds: membrosAtivos(equipe).map((m) => m.id),
       status: equipe.status,
       funis: funisFromEquipe(equipe),
     });
@@ -324,7 +328,10 @@ function EquipesPage() {
 
   const kpis = useMemo(() => {
     const ativas = items.filter((eq) => eq.status === "ativo").length;
-    const corretores = items.reduce((n, eq) => n + eq.membros.length, 0);
+    const corretores = items.reduce(
+      (n, eq) => n + membrosAtivos(eq).length,
+      0,
+    );
     const leads = items.reduce((n, eq) => n + (eq.leadsCount ?? 0), 0);
     const pool = items.reduce((n, eq) => n + (eq.leadsPool ?? 0), 0);
     return { ativas, corretores, leads, pool };
@@ -512,7 +519,9 @@ function EquipesPage() {
             inset="muted"
           >
             <div className="space-y-3">
-          {items.map((eq) => (
+          {items.map((eq) => {
+            const corretoresDaEquipe = membrosAtivos(eq);
+            return (
               <section key={eq.id} className={cn(TABLE_SHELL, "bg-background")}>
                 <div className="flex min-w-0 items-start gap-3 border-b border-black/5 px-4 py-3">
                     <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -533,8 +542,8 @@ function EquipesPage() {
                         </Badge>
                       </div>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {eq.membros.length} corretor
-                        {eq.membros.length === 1 ? "" : "es"}
+                        {corretoresDaEquipe.length} corretor
+                        {corretoresDaEquipe.length === 1 ? "" : "es"}
                         <span className="mx-1.5 text-muted-foreground/40">
                           ·
                         </span>
@@ -597,7 +606,7 @@ function EquipesPage() {
                           roleLabel="Gerente"
                           accent
                         />
-                        {eq.membros.length === 0 ? (
+                        {corretoresDaEquipe.length === 0 ? (
                           <tr>
                             <td
                               colSpan={4}
@@ -607,7 +616,7 @@ function EquipesPage() {
                             </td>
                           </tr>
                         ) : (
-                          eq.membros.map((m) => (
+                          corretoresDaEquipe.map((m) => (
                             <MemberTableRow
                               key={m.id}
                               member={m}
@@ -625,7 +634,8 @@ function EquipesPage() {
                     </table>
                   </div>
               </section>
-          ))}
+            );
+          })}
             </div>
           </PagePanel>
         </div>

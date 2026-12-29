@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { useLeads } from "@/lib/leads-store";
 import { mapApiLead } from "@/lib/leads-api";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -670,6 +671,23 @@ function LeadsFriosPage() {
                 <p className="mt-0.5 text-xs opacity-90">Corretor, etapa ou prioridade. O lead fica na base compartilhada.</p>
               </div>
             </div>
+            <UploadCard
+              icon={<FileSpreadsheet className="size-4" />}
+              title="Planilha"
+              description="Excel ou CSV com os leads frios."
+            >
+              <UploadDropzone
+                accept=".xlsx,.xls,.csv"
+                busy={busy}
+                title="Arraste a planilha ou clique para enviar"
+                hint="O arquivo é lido antes da confirmação"
+                formats="XLSX, XLS ou CSV"
+                onFiles={(files) => {
+                  const file = files[0];
+                  if (file) void onFile(file);
+                }}
+              />
+            </UploadCard>
           </div>
           <DialogFooter className="gap-2 border-t px-6 py-4 sm:gap-2">
             <Button type="button" variant="outline" className="rounded-full" onClick={() => downloadImportTemplate("modelo-importacao-leads-frios.xlsx")}>

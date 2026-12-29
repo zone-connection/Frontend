@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -14,6 +13,7 @@ import {
   FormSection,
 } from "@/components/form-dialog";
 import { ArquivoNotaField } from "@/components/arquivo-nota-field";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { IdSearchSelect } from "@/components/id-search-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -89,11 +89,9 @@ import {
   FileText,
   Home,
   Loader2,
-  Paperclip,
   Percent,
+  Receipt,
   Trophy,
-  Upload,
-  X,
 } from "lucide-react";
 
 export type OrigemVendaComissao = "existente" | "avulsa";
@@ -409,6 +407,57 @@ function calculatePremiacaoRateio(input: {
   return { corretor, imposto, imobiliaria, gerente, restante };
 }
 
+function agruparParticipantesPorEquipe(
+  participantes: Array<{
+    userId: string;
+    papel: string;
+    nome: string;
+    equipeId: string | null;
+    equipe: string;
+  }>,
+) {
+  const blocos = new Map<
+    string,
+    {
+      chave: string;
+      equipe: string;
+      corretores: typeof participantes;
+      gerentes: typeof participantes;
+    }
+  >();
+  for (const item of participantes) {
+    const chave = item.equipeId || item.equipe || item.userId;
+    const atual = blocos.get(chave) ?? {
+      chave,
+      equipe: item.equipe,
+      corretores: [],
+      gerentes: [],
+    };
+    if (item.papel === "gerente") atual.gerentes.push(item);
+    else atual.corretores.push(item);
+    blocos.set(chave, atual);
+  }
+  return [...blocos.values()];
+}
+
+const EMPTY_PARTICIPANTES: NonNullable<VendaElegivelComissao["participantes"]> =
+  [];
+
+function vendaComOutrosParticipantes(
+  participantes: VendaElegivelComissao["participantes"] | Comissao["fatias"],
+) {
+  const lista = participantes ?? [];
+  if (lista.length === 0) return false;
+  const corretores = lista.filter((item) => item.papel === "corretor").length;
+  const gerentes = lista.filter((item) => item.papel === "gerente").length;
+  const equipes = new Set(
+    lista
+      .map((item) => ("equipeId" in item ? item.equipeId : null) || ("equipe" in item ? item.equipe : ""))
+      .filter(Boolean),
+  );
+  return corretores > 1 || gerentes > 1 || equipes.size > 1 || lista.length > 2;
+}
+
 function toForm(comissao: Comissao): ComissaoFormState {
   return {
     ...EMPTY_FORM,
@@ -533,6 +582,7 @@ export function ComissaoLancamentoDialog({
   const session = getSession();
   const isSolo = session?.tenant?.plano === "solo";
   const [form, setForm] = useState<ComissaoFormState>(EMPTY_FORM);
+  const [fatiasForm, setFatiasForm] = useState<Record<string, string>>({});
   const [eligibleSales, setEligibleSales] = useState<VendaElegivelComissao[]>(
     [],
   );
@@ -655,6 +705,40 @@ export function ComissaoLancamentoDialog({
       eligibleSales.find((sale) => sale.documentacaoId === form.documentacaoId),
     [eligibleSales, form.documentacaoId],
   );
+  const participantesVenda = selectedSale?.participantes ?? EMPTY_PARTICIPANTES;
+  const rateioAtivo =
+    !isSolo &&
+    (vendaComOutrosParticipantes(participantesVenda) ||
+      vendaComOutrosParticipantes(editing?.fatias));
+  const participantesRateio = useMemo(() => {
+    if (participantesVenda.length > 0) return participantesVenda;
+    return (editing?.fatias ?? []).map((fatia) => ({
+      userId: fatia.userId,
+      papel: fatia.papel,
+      percentualVgv: 0,
+      nome: fatia.nome,
+      equipeId: null as string | null,
+      equipe: "",
+      gerenteId: null as string | null,
+      gerente: "",
+    }));
+  }, [editing?.fatias, participantesVenda]);
+  useEffect(() => {
+    if (!rateioAtivo) {
+      setFatiasForm({});
+      return;
+    }
+    setFatiasForm((current) => {
+      const next: Record<string, string> = {};
+      for (const item of participantesRateio) {
+        const salva = editing?.fatias?.find((fatia) => fatia.userId === item.userId);
+        next[item.userId] =
+          current[item.userId] ??
+          (salva ? String(salva.percentual) : "");
+      }
+      return next;
+    });
+  }, [editing?.fatias, participantesRateio, rateioAtivo]);
   const saleSummary = selectedSale ?? editing ?? null;
   const avulsoVgv = parseOptionalMoneyInput(form.vgv) ?? 0;
   const previewVgv = isAvulsa ? avulsoVgv : numberValue(saleSummary?.vgv);
@@ -720,14 +804,32 @@ export function ComissaoLancamentoDialog({
     );
   }, [form, quantidadeParcelas]);
   const percentages = useMemo(() => {
-    if (quantidadeParcelas > 1) {
-      return percentuaisDaParcela(
-        parcelasAtivas[0] ?? parcelaComissaoVazia(form),
-        isSolo,
-      );
-    }
-    return percentuaisDaParcela(parcelaComissaoVazia(form), isSolo);
-  }, [form, isSolo, parcelasAtivas, quantidadeParcelas]);
+    const base =
+      quantidadeParcelas > 1
+        ? percentuaisDaParcela(
+            parcelasAtivas[0] ?? parcelaComissaoVazia(form),
+            isSolo,
+          )
+        : percentuaisDaParcela(parcelaComissaoVazia(form), isSolo);
+    if (!rateioAtivo) return base;
+    const somaPapel = (papel: "corretor" | "gerente") =>
+      participantesRateio
+        .filter((item) => item.papel === papel)
+        .reduce((total, item) => total + numberValue(fatiasForm[item.userId]), 0);
+    return {
+      ...base,
+      percentualCorretor: somaPapel("corretor"),
+      percentualGerente: somaPapel("gerente"),
+    };
+  }, [
+    fatiasForm,
+    form,
+    isSolo,
+    parcelasAtivas,
+    participantesRateio,
+    quantidadeParcelas,
+    rateioAtivo,
+  ]);
   const splitTotal = isSolo
     ? percentages.percentualCorretor + percentages.percentualCaixa
     : percentages.percentualCorretor +
@@ -785,6 +887,12 @@ export function ComissaoLancamentoDialog({
           quantidadeParcelas,
           parcelas: parcelasAtivas.map((parcela) => ({
             ...percentuaisDaParcela(parcela, isSolo),
+            ...(rateioAtivo
+              ? {
+                  percentualCorretor: percentages.percentualCorretor,
+                  percentualGerente: percentages.percentualGerente,
+                }
+              : {}),
             semPrevisao: parcela.semPrevisao,
             ...(!parcela.semPrevisao && parcela.vencimento
               ? { vencimento: parcela.vencimento }
@@ -828,7 +936,7 @@ export function ComissaoLancamentoDialog({
       }
     }
     const gruposPercentuais =
-      quantidadeParcelas > 1
+      quantidadeParcelas > 1 && !rateioAtivo
         ? parcelasAtivas.map((parcela) => percentuaisDaParcela(parcela, isSolo))
         : [percentages];
     for (const [index, grupo] of gruposPercentuais.entries()) {
@@ -918,6 +1026,25 @@ export function ComissaoLancamentoDialog({
         );
         notaId = salva.id;
       }
+      const fatiasPayload = rateioAtivo
+        ? participantesRateio.map((item) => ({
+            userId: item.userId,
+            papel: (item.papel === "gerente" ? "gerente" : "corretor") as
+              | "corretor"
+              | "gerente",
+            percentual: numberValue(fatiasForm[item.userId]),
+          }))
+        : undefined;
+      const participantesPayload =
+        participantesVenda.length > 0
+          ? participantesVenda.map((item) => ({
+              userId: item.userId,
+              papel: (item.papel === "gerente" ? "gerente" : "corretor") as
+                | "corretor"
+                | "gerente",
+              percentualVgv: Number(item.percentualVgv),
+            }))
+          : undefined;
       const created = mode === "create";
       const avulsaPayload = {
         clienteNome: form.clienteNome.trim(),
@@ -944,6 +1071,10 @@ export function ComissaoLancamentoDialog({
               status: form.status,
               observacao,
               notaFiscalId: notaId || null,
+              ...(fatiasPayload ? { fatias: fatiasPayload } : {}),
+              ...(participantesPayload
+                ? { participantes: participantesPayload }
+                : {}),
             })
           : isAvulsa
             ? via === "titulo"
@@ -971,6 +1102,10 @@ export function ComissaoLancamentoDialog({
                     ...parcelasPayload,
                     observacao,
                     ...(notaId ? { notaFiscalId: notaId } : {}),
+                    ...(fatiasPayload ? { fatias: fatiasPayload } : {}),
+                    ...(participantesPayload
+                      ? { participantes: participantesPayload }
+                      : {}),
                   })
                 ).comissao
               : await createComissao({
@@ -981,6 +1116,10 @@ export function ComissaoLancamentoDialog({
                   ...parcelasPayload,
                   observacao,
                   ...(notaId ? { notaFiscalId: notaId } : {}),
+                  ...(fatiasPayload ? { fatias: fatiasPayload } : {}),
+                  ...(participantesPayload
+                    ? { participantes: participantesPayload }
+                    : {}),
                 });
       if (comprovante) {
         try {
@@ -1813,6 +1952,60 @@ export function ComissaoLancamentoDialog({
                         </div>
                       );
                     })}
+                    {rateioAtivo ? (
+                      <div className="space-y-4">
+                        {agruparParticipantesPorEquipe(participantesRateio).map(
+                          (bloco, index) => (
+                            <div
+                              key={bloco.chave}
+                              className="space-y-3 rounded-lg border p-3"
+                            >
+                              <p className="text-sm font-medium">
+                                Equipe {index + 1}
+                                {bloco.equipe ? ` · ${bloco.equipe}` : ""}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {bloco.corretores
+                                  .map((item) => item.nome)
+                                  .join(", ") || "Sem corretor"}
+                                {" · "}
+                                {bloco.gerentes
+                                  .map((item) => item.nome)
+                                  .join(", ") || "Sem gerente"}
+                              </p>
+                              <div className="grid gap-4 sm:grid-cols-2">
+                                {bloco.corretores.map((item) => (
+                                  <PercentField
+                                    key={item.userId}
+                                    label={`Corretor · ${item.nome}`}
+                                    value={fatiasForm[item.userId] ?? ""}
+                                    onChange={(value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [item.userId]: value,
+                                      }))
+                                    }
+                                  />
+                                ))}
+                                {bloco.gerentes.map((item) => (
+                                  <PercentField
+                                    key={item.userId}
+                                    label={`Gerente · ${item.nome}`}
+                                    value={fatiasForm[item.userId] ?? ""}
+                                    onChange={(value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [item.userId]: value,
+                                      }))
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ),
+                        )}
+                      </div>
+                    ) : null}
                   </div>
                 ) : isSolo ? (
                   <>
@@ -1884,6 +2077,76 @@ export function ComissaoLancamentoDialog({
                         }
                       />
                     </div>
+                    {rateioAtivo ? (
+                      <div className="space-y-4">
+                        {agruparParticipantesPorEquipe(participantesRateio).map(
+                          (bloco, index) => (
+                            <div
+                              key={bloco.chave}
+                              className="space-y-3 rounded-lg border p-3"
+                            >
+                              <p className="text-sm font-medium">
+                                Equipe {index + 1}
+                                {bloco.equipe ? ` · ${bloco.equipe}` : ""}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {bloco.corretores
+                                  .map((item) => item.nome)
+                                  .join(", ") || "Sem corretor"}
+                                {" · "}
+                                {bloco.gerentes
+                                  .map((item) => item.nome)
+                                  .join(", ") || "Sem gerente"}
+                              </p>
+                              <div className="grid gap-4 sm:grid-cols-2">
+                                {bloco.corretores.map((item) => (
+                                  <PercentField
+                                    key={item.userId}
+                                    label={`Corretor · ${item.nome}`}
+                                    value={fatiasForm[item.userId] ?? ""}
+                                    onChange={(value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [item.userId]: value,
+                                      }))
+                                    }
+                                  />
+                                ))}
+                                {bloco.gerentes.map((item) => (
+                                  <PercentField
+                                    key={item.userId}
+                                    label={`Gerente · ${item.nome}`}
+                                    value={fatiasForm[item.userId] ?? ""}
+                                    onChange={(value) =>
+                                      setFatiasForm((current) => ({
+                                        ...current,
+                                        [item.userId]: value,
+                                      }))
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ),
+                        )}
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <PercentField
+                            label="Caixa"
+                            value={form.percentualCaixa}
+                            onChange={(value) =>
+                              setField("percentualCaixa", value)
+                            }
+                          />
+                          <PercentField
+                            label="Sócios"
+                            value={form.percentualSocios}
+                            onChange={(value) =>
+                              setField("percentualSocios", value)
+                            }
+                          />
+                        </div>
+                      </div>
+                    ) : (
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                       <PercentField
                         label="Corretor"
@@ -1912,6 +2175,7 @@ export function ComissaoLancamentoDialog({
                         }
                       />
                     </div>
+                    )}
                     <p
                       className={cn(
                         "text-xs",
@@ -2112,6 +2376,15 @@ export function ComissaoLancamentoDialog({
             isSolo={isSolo}
             vgv={previewVgv}
             preview={preview}
+            pessoas={
+              rateioAtivo
+                ? participantesRateio.map((item) => ({
+                    label: `${item.equipe ? `${item.equipe} · ` : ""}${item.nome}`,
+                    pct: numberValue(fatiasForm[item.userId]),
+                    valor: (preview.net * numberValue(fatiasForm[item.userId])) / 100,
+                  }))
+                : undefined
+            }
             premiacao={premiacaoValor}
             premiacaoPreview={premiacaoPreview}
             parcelas={
@@ -2133,12 +2406,6 @@ export function ComissaoLancamentoDialog({
 const COMPROVANTE_ACCEPT =
   "application/pdf,image/jpeg,image/png,image/webp,image/gif";
 
-function tamanhoArquivo(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function ComprovanteDropzone({
   file,
   onChange,
@@ -2146,82 +2413,23 @@ function ComprovanteDropzone({
   file: File | null;
   onChange: (file: File | null) => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-
-  function escolher(proximo: File | null) {
-    onChange(proximo);
-    if (!proximo && inputRef.current) inputRef.current.value = "";
-  }
-
   return (
-    <div className="space-y-2">
-      <Label htmlFor="comissao-comprovante">Comprovante</Label>
-      <input
-        ref={inputRef}
-        id="comissao-comprovante"
-        type="file"
+    <UploadCard
+      icon={<Receipt className="size-4" />}
+      title="Comprovante"
+      description="Anexe o comprovante do recebimento ou do pagamento."
+    >
+      <UploadDropzone
         accept={COMPROVANTE_ACCEPT}
-        className="hidden"
-        onChange={(event) => escolher(event.target.files?.[0] ?? null)}
+        title="Arraste o comprovante ou clique para enviar"
+        hint="Pode ser o PIX, TED ou recibo"
+        formats="PDF, JPG, PNG, WEBP ou GIF"
+        fileName={file?.name}
+        fileSize={file?.size}
+        onFiles={(files) => onChange(files[0] ?? null)}
+        onClear={() => onChange(null)}
       />
-      {file ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-[#B7D7E6] bg-[#F4FAFD] px-3 py-3 dark:border-white/10 dark:bg-[#1c2430]">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-[#079ED4] shadow-sm dark:bg-[#141a22]">
-            <Paperclip className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-[#0B3148] dark:text-[#f8fafc]">
-              {file.name}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {tamanhoArquivo(file.size)} · pronto para anexar
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="shrink-0"
-            onClick={() => escolher(null)}
-            aria-label="Remover comprovante"
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setOver(false);
-            escolher(event.dataTransfer.files?.[0] ?? null);
-          }}
-          className={cn(
-            "flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-7 text-center transition",
-            over
-              ? "border-[#079ED4] bg-[#E7F6FC] dark:bg-[#079ED4]/15"
-              : "border-[#9DCEF5] bg-[#F4FAFD] hover:border-[#079ED4] dark:border-white/15 dark:bg-[#1c2430] dark:hover:border-[#079ED4]/70",
-          )}
-        >
-          <span className="grid size-11 place-items-center rounded-2xl bg-white text-[#079ED4] shadow-sm dark:bg-[#141a22]">
-            <Upload className="size-5" />
-          </span>
-          <span className="text-sm font-medium text-[#0B3148] dark:text-[#f8fafc]">
-            Arraste o comprovante ou clique para enviar
-          </span>
-          <span className="text-xs text-muted-foreground">
-            PDF, JPG, PNG, WEBP ou GIF
-          </span>
-        </button>
-      )}
-    </div>
+    </UploadCard>
   );
 }
 
@@ -2282,6 +2490,7 @@ function ResumoComissaoPainel({
   premiacao,
   premiacaoPreview,
   parcelas,
+  pessoas,
 }: {
   isSolo: boolean;
   vgv: number;
@@ -2295,6 +2504,7 @@ function ResumoComissaoPainel({
     cash: number;
     partners: number;
   };
+  pessoas?: Array<{ label: string; pct: number; valor: number }>;
   premiacao: number;
   parcelas: Array<{ numero: number; percentual: number; valor: number }>;
   premiacaoPreview: {
@@ -2306,20 +2516,24 @@ function ResumoComissaoPainel({
   };
 }) {
   const fatias = [
-    {
-      label: isSolo ? "Uso pessoal" : "Corretor",
-      valor: preview.broker,
-      pct: preview.net ? (preview.broker / preview.net) * 100 : 0,
-    },
-    ...(!isSolo
-      ? [
+    ...(pessoas && pessoas.length > 0
+      ? pessoas
+      : [
           {
-            label: "Gerente",
-            valor: preview.manager,
-            pct: preview.net ? (preview.manager / preview.net) * 100 : 0,
+            label: isSolo ? "Uso pessoal" : "Corretor",
+            valor: preview.broker,
+            pct: preview.net ? (preview.broker / preview.net) * 100 : 0,
           },
-        ]
-      : []),
+          ...(!isSolo
+            ? [
+                {
+                  label: "Gerente",
+                  valor: preview.manager,
+                  pct: preview.net ? (preview.manager / preview.net) * 100 : 0,
+                },
+              ]
+            : []),
+        ]),
     {
       label: "Caixa",
       valor: preview.cash,

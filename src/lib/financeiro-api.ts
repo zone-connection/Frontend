@@ -97,6 +97,7 @@ export type Comissao = {
   corretor?: string | ComissaoRelacionamento | null;
   gerente?: string | ComissaoRelacionamento | null;
   equipe?: string | ComissaoRelacionamento | null;
+  construtora?: string | null;
   dataVenda: string;
   dataPrevistaRecebimento?: string | null;
   vgv: number;
@@ -127,6 +128,13 @@ export type Comissao = {
   percentualPremiacaoGerente?: number;
   valorPremiacaoGerente?: number;
   valorPremiacaoRestante?: number;
+  fatias?: Array<{
+    userId: string;
+    papel: string;
+    percentual: number;
+    valor: number;
+    nome: string;
+  }>;
   quantidadeParcelas?: number;
   parcelas?: Array<{
     numero: number;
@@ -172,6 +180,17 @@ export type VendaElegivelComissao = {
   dataVenda: string;
   vgv: number;
   origem?: "lancamento" | "usado";
+  participantes?: Array<{
+    userId: string;
+    papel: "corretor" | "gerente" | string;
+    percentualVgv: number;
+    principal?: boolean;
+    nome: string;
+    equipeId: string | null;
+    equipe: string;
+    gerenteId: string | null;
+    gerente: string;
+  }>;
 };
 
 export type ComissaoPercentuais = {
@@ -220,6 +239,16 @@ export type CreateComissaoInput = ComissaoPercentuais &
     semPrevisao?: boolean;
     status?: ComissaoStatus;
     observacao?: string;
+    fatias?: Array<{
+      userId: string;
+      papel: "corretor" | "gerente";
+      percentual: number;
+    }>;
+    participantes?: Array<{
+      userId: string;
+      papel: "corretor" | "gerente";
+      percentualVgv: number;
+    }>;
   };
 
 export type CreateComissaoVendaAvulsaInput = ComissaoPercentuais &
@@ -251,6 +280,16 @@ export type UpdateComissaoInput = Partial<ComissaoPercentuais> &
     status?: ComissaoStatus;
     observacao?: string;
     notaFiscalId?: string | null;
+    fatias?: Array<{
+      userId: string;
+      papel: "corretor" | "gerente";
+      percentual: number;
+    }>;
+    participantes?: Array<{
+      userId: string;
+      papel: "corretor" | "gerente";
+      percentualVgv: number;
+    }>;
   };
 
 export type VisaoGeralResponse = {

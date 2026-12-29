@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { Loader2, Paperclip } from "lucide-react";
+import { Loader2, Paperclip, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import {
   FormDialogActions,
   FormDialogBody,
   FormDialogShell,
 } from "@/components/form-dialog";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api";
 import {
   downloadArquivoFile,
@@ -92,16 +92,22 @@ export function GuardarComprovanteDialog({
       }
     >
       <FormDialogBody>
-        <div className="space-y-1.5">
-          <Label htmlFor="comprovante-arquivo">Arquivo (PDF ou imagem)</Label>
-          <input
-            id="comprovante-arquivo"
-            type="file"
+        <UploadCard
+          icon={<Receipt className="size-4" />}
+          title="Comprovante"
+          description="Anexe o comprovante do recebimento ou do pagamento."
+        >
+          <UploadDropzone
             accept="application/pdf,image/jpeg,image/png,image/webp,image/gif"
-            className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            title="Arraste o comprovante ou clique para enviar"
+            hint="Pode ser o PIX, TED ou recibo"
+            formats="PDF, JPG, PNG, WEBP ou GIF"
+            fileName={file?.name}
+            fileSize={file?.size}
+            onFiles={(files) => setFile(files[0] ?? null)}
+            onClear={() => setFile(null)}
           />
-        </div>
+        </UploadCard>
       </FormDialogBody>
     </FormDialogShell>
   );

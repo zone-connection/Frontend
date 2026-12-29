@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api";
+import { withConjugePreview } from "@/lib/lead-conjuge-preview";
 import type {
   AnaliseStatus,
   ContatoTipo,
@@ -97,6 +98,7 @@ export interface ApiLead {
   createdAt: string;
   updatedAt: string;
   reatribuicoes?: Array<{ actor: { role: string } | null }>;
+  agendamentos?: Array<{ id: string }>;
   monitoramento?: LeadMonitoramento | null;
   metaLink?: {
     campaignId?: string | null;
@@ -217,8 +219,17 @@ export function mapApiLead(api: ApiLead): Lead {
     renda: api.renda ?? null,
     tipoRenda: api.tipoRenda ?? null,
     estadoCivil: api.estadoCivil ?? null,
-    temConjuge: api.temConjuge === true,
-    conjuge: mapLeadConjuge(api.conjuge),
+    ...(() => {
+      const preview = withConjugePreview({
+        id: api.id,
+        temConjuge: api.temConjuge === true,
+        conjuge: mapLeadConjuge(api.conjuge),
+      });
+      return {
+        temConjuge: preview.temConjuge === true,
+        conjuge: preview.conjuge ?? null,
+      };
+    })(),
     cpf: api.cpf ?? null,
     rg: api.rg ?? null,
     endereco: api.endereco ?? null,
@@ -259,6 +270,7 @@ export function mapApiLead(api: ApiLead): Lead {
       api.documentacaoVgv ?? api.documentacoes?.[0]?.vgv ?? null,
     propostasCount: api.propostasCount ?? 0,
     podeRedistribuir: api.podeRedistribuir,
+    agendamentos: api.agendamentos ?? [],
     monitoramento: api.monitoramento ?? null,
     aquisicao: (() => {
       try {

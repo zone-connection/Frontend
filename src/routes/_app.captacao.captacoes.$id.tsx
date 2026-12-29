@@ -19,6 +19,7 @@ import {
 } from "@/lib/captacao-api";
 import { fetchFunis, type Funil } from "@/lib/funis-api";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { LostMotivoFields } from "@/components/lost-motivo-fields";
 import {
   AlertDialog,
@@ -228,18 +229,21 @@ function CaptacaoDetalhePage() {
                 Remover foto
               </Button>
             ) : null}
-            <Button asChild size="sm" className="rounded-full" disabled={fotoBusy || fotos.length >= IMOVEL_MAX_FOTOS}>
-              <label className="cursor-pointer">
-                {fotoBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-1.5 h-4 w-4" />}
-                Enviar foto
-                <input
-                  type="file"
+            <div className="w-full max-w-md">
+              <UploadCard
+                icon={<ImagePlus className="size-4" />}
+                title="Foto do imóvel"
+                description="A foto entra na galeria desta captação."
+              >
+                <UploadDropzone
                   accept="image/*"
-                  className="sr-only"
                   disabled={fotoBusy || fotos.length >= IMOVEL_MAX_FOTOS}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
+                  busy={fotoBusy}
+                  title="Arraste a foto ou clique para enviar"
+                  hint="JPG, PNG ou WebP"
+                  formats="JPG, PNG ou WEBP"
+                  onFiles={(files) => {
+                    const file = files[0];
                     if (!file) return;
                     setFotoBusy(true);
                     void uploadCaptacaoImovelFoto(item.imovel.id, file)
@@ -253,8 +257,8 @@ function CaptacaoDetalhePage() {
                       .finally(() => setFotoBusy(false));
                   }}
                 />
-              </label>
-            </Button>
+              </UploadCard>
+            </div>
           </div>
         </div>
         <div className="flex flex-col gap-3 border-t border-border/60 px-5 py-4 sm:flex-row sm:items-end sm:justify-between">

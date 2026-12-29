@@ -92,6 +92,13 @@ export type VendaUsado = {
   observacoes: string;
   imovel: Imovel & { proprietario?: { id: string; nome: string } };
   responsavel: { id: string; name: string };
+  participantes?: Array<{
+    userId: string;
+    papel: "corretor" | "gerente" | string;
+    percentualVgv: number | string;
+    principal?: boolean;
+    user?: { id: string; name: string } | null;
+  }>;
   funil: { id: string; name: string };
   funilEtapa: { id: string; label: string; color?: string };
   posVendaRecusadoEm?: string | null;

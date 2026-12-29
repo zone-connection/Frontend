@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import {
   FunilScrollControls,
   OperationFunnelBoard,
@@ -54,6 +55,7 @@ import {
 } from "@/lib/funis-api";
 import { canViewTeamData } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { Upload } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/imoveis-usados/pos-venda")({
@@ -836,17 +838,24 @@ function PosVendaCardDialog({
           </Button>
         </div>
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium">Imagens</p>
-          <Input
-            type="file"
-            accept="image/*"
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void enviar(file);
-            }}
-          />
+          <UploadCard
+            icon={<Upload className="size-4" />}
+            title="Imagens"
+            description="Fotos da venda ou do pós-venda."
+          >
+            <UploadDropzone
+              accept="image/*"
+              disabled={busy}
+              busy={busy}
+              title="Arraste a foto ou clique para enviar"
+              hint="A imagem é enviada na hora"
+              formats="JPG, PNG, WEBP ou GIF"
+              onFiles={(files) => {
+                const file = files[0];
+                if (file) void enviar(file);
+              }}
+            />
+          </UploadCard>
           <div className="grid grid-cols-3 gap-2">
             {imagens.map((file) => (
               <div key={file.id} className="relative">
@@ -879,16 +888,23 @@ function PosVendaCardDialog({
           </div>
         </div>
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium">Documentos</p>
-          <Input
-            type="file"
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void enviar(file);
-            }}
-          />
+          <UploadCard
+            icon={<Upload className="size-4" />}
+            title="Documentos"
+            description="Arquivos vinculados a esta venda."
+          >
+            <UploadDropzone
+              disabled={busy}
+              busy={busy}
+              title="Arraste o documento ou clique para enviar"
+              hint="O arquivo é enviado na hora"
+              formats="PDF, imagem ou outro arquivo"
+              onFiles={(files) => {
+                const file = files[0];
+                if (file) void enviar(file);
+              }}
+            />
+          </UploadCard>
           <ul className="flex flex-col gap-1 text-sm">
             {documentos.map((file) => (
               <li key={file.id} className="flex items-center justify-between gap-2">

@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { FinanceKpiCard } from "@/components/finance-kpi-card";
 import { PagePanel, PanelLink } from "@/components/page-panel";
 import { Button } from "@/components/ui/button";
@@ -76,6 +77,13 @@ import {
 import { getSession } from "@/lib/auth";
 import { canViewTeamData, isCorretorLike } from "@/lib/permissions";
 import { sessionHasModuleVerb } from "@/lib/user-permissions";
+import {
+  participantesIniciais,
+  participantesParaApi,
+  validarParticipantesForm,
+  VendaParticipantesFields,
+  type ParticipanteVendaForm,
+} from "@/components/venda-participantes-fields";
 import { TableSortSelect } from "@/components/table-sort-select";
 import {
   DEFAULT_TABLE_SORT,
@@ -696,6 +704,10 @@ function DocumentacaoPage() {
   );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [participantesDoc, setParticipantesDoc] = useState<
+    ParticipanteVendaForm[]
+  >([]);
+  const [participantesBase, setParticipantesBase] = useState("");
   const [propostas, setPropostas] = useState<Proposta[]>([]);
   const [propostaFormOpen, setPropostaFormOpen] = useState(false);
   const [propostaValoresId, setPropostaValoresId] = useState<string | null>(
@@ -1333,8 +1345,10 @@ function DocumentacaoPage() {
   function gerenteIdOfCorretor(corretorId: string): string {
     if (!corretorId) return "";
     return (
-      docCorretores.find((a) => a.id === corretorId)?.gerenteId ??
-      assignees.find((a) => a.id === corretorId)?.gerenteId ??
+      docCorretores.find((a) => a.id === corretorId)?.gerenteId ||
+      docCorretores.find((a) => a.id === corretorId)?.gerente?.id ||
+      assignees.find((a) => a.id === corretorId)?.gerenteId ||
+      assignees.find((a) => a.id === corretorId)?.gerente?.id ||
       ""
     );
   }
@@ -1342,6 +1356,8 @@ function DocumentacaoPage() {
   function resetCreateForm() {
     setFormMode("create");
     setEditingId(null);
+    setParticipantesDoc([]);
+    setParticipantesBase("");
     const base = emptyForm();
     base.fonte = pickCatalogLabel(fonteCatalog, ["Outro"]);
     base.status1 = pickCatalogLabel(status1Catalog, ["Em análise"]);
@@ -1434,6 +1450,14 @@ function DocumentacaoPage() {
       valorFgts: doc.valorFgts != null ? formatMoneyInput(doc.valorFgts) : "",
       temDependente: doc.temDependente ?? false,
     });
+    const iniciais = participantesIniciais({
+      salvos: doc.participantes,
+      corretorId: doc.corretorId || (isSolo ? user?.id ?? "" : ""),
+      gerenteId: isSolo ? "" : (doc.gerenteId ?? ""),
+      isSolo,
+    });
+    setParticipantesDoc(iniciais);
+    setParticipantesBase(JSON.stringify(iniciais));
   }
 
   function openView(doc: Documentacao) {
@@ -1482,6 +1506,10 @@ function DocumentacaoPage() {
       leadId: contact.id,
       nome: contact.nome || prev.nome,
       corretorId: prev.corretorId || contact.corretorId || "",
+      gerenteId:
+        prev.gerenteId ||
+        gerenteIdOfCorretor(prev.corretorId || contact.corretorId || "") ||
+        "",
       construtoraId: prev.construtoraId || contact.construtoraId || "",
       empreendimentoId: prev.empreendimentoId || contact.empreendimentoId || "",
     }));
@@ -1573,6 +1601,28 @@ function DocumentacaoPage() {
     try {
       const payload = buildPayload();
       if (!payload) return;
+      const vendaLancada = isStatusVendido(payload.status2);
+      const participantesMudaram =
+        JSON.stringify(participantesDoc) !== participantesBase;
+      const jaTinhaParticipantes = Boolean(
+        editingId &&
+          items.find((item) => item.id === editingId)?.participantes?.length,
+      );
+      if (
+        vendaLancada &&
+        (formMode === "create" || participantesMudaram || jaTinhaParticipantes)
+      ) {
+        const participantesSalvar = isSolo
+          ? participantesDoc.filter((item) => item.papel === "corretor")
+          : participantesDoc;
+        const erroParticipantes = validarParticipantesForm(participantesSalvar);
+        if (erroParticipantes) {
+          toast.error(erroParticipantes);
+          setSaving(false);
+          return;
+        }
+        payload.participantes = participantesParaApi(participantesSalvar);
+      }
 
       const prevDoc =
         formMode === "edit" && editingId
@@ -2062,6 +2112,27 @@ function DocumentacaoPage() {
   }
 
   const readOnly = formMode === "view";
+
+  useEffect(() => {
+    if (!open || readOnly || !isStatusVendido(form.status2)) return;
+    if (participantesDoc.length > 0) return;
+    const iniciais = participantesIniciais({
+      corretorId: form.corretorId,
+      gerenteId: form.gerenteId,
+      isSolo,
+    });
+    if (iniciais.length === 0) return;
+    setParticipantesDoc(iniciais);
+    setParticipantesBase(JSON.stringify(iniciais));
+  }, [
+    open,
+    readOnly,
+    form.status2,
+    form.corretorId,
+    form.gerenteId,
+    isSolo,
+    participantesDoc.length,
+  ]);
 
   return (
     <div className="space-y-5">
@@ -3504,6 +3575,20 @@ function DocumentacaoPage() {
                   </Select>
                 </div>
 
+                {isStatusVendido(form.status2) ? (
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label>Participantes e % do VGV</Label>
+                    <VendaParticipantesFields
+                      participantes={participantesDoc}
+                      onChange={setParticipantesDoc}
+                      corretores={corretorOptions}
+                      gerentes={gerenteOptions}
+                      gerenteIdOfCorretor={gerenteIdOfCorretor}
+                      disabled={readOnly}
+                    />
+                  </div>
+                ) : null}
+
                 {!isSolo ? (
                   <div className="space-y-2">
                     <Label>Gerente</Label>
@@ -4334,6 +4419,25 @@ function DocumentacaoPage() {
                 </li>
               </ul>
             </div>
+            <UploadCard
+              icon={<FileSpreadsheet className="size-4" />}
+              title="Arquivo"
+              description="Excel, CSV ou PDF com as fichas."
+            >
+              <UploadDropzone
+                accept=".xlsx,.xls,.csv,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                busy={importParsing}
+                title="Arraste o arquivo ou clique para enviar"
+                hint="O arquivo é lido antes da confirmação"
+                formats="XLSX, XLS, CSV ou PDF"
+                onFiles={(files) => {
+                  const file = files[0];
+                  if (!file) return;
+                  setImportHelpOpen(false);
+                  void handleImportFile(file);
+                }}
+              />
+            </UploadCard>
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0 flex-col sm:flex-row">

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -10,13 +11,15 @@ import {
   Loader2,
   Mail,
   MoreHorizontal,
+  Pencil,
   TriangleAlert,
   Plus,
   Search,
+  Tags,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { DocumentosPanel } from "@/components/documentos-panel";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -46,16 +49,21 @@ import {
 import { ApiError } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import {
+  createDocumentoTag,
   deleteArquivo,
   downloadArquivoFile,
   downloadArquivosZip,
   fetchArquivos,
+  fetchDocumentoTags,
   previewArquivo,
   saveBlob,
   shareArquivos,
+  updateArquivo,
+  uploadArquivo,
   type ArquivoCategoria,
   type ArquivoDocumento,
   type ArquivoVinculoTipo,
+  type DocumentoTag,
 } from "@/lib/arquivos-api";
 import {
   assuntoAnaliseLead,
@@ -76,6 +84,23 @@ import {
 } from "@/lib/filter-bar";
 
 const PAGE_SIZE = 9;
+const ACCEPT_DOCUMENTOS =
+  "application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif";
+const MAX_BYTES = 5 * 1024 * 1024;
+
+function nomePadrao(file: File) {
+  return file.name.replace(/\.[^.]+$/, "") || file.name;
+}
+
+function arquivoPermitido(file: File) {
+  const mime = file.type.toLowerCase();
+  const nome = file.name.toLowerCase();
+  const tipoOk =
+    mime === "application/pdf" ||
+    mime.startsWith("image/") ||
+    /\.(pdf|jpe?g|png|webp|gif)$/.test(nome);
+  return tipoOk && file.size <= MAX_BYTES;
+}
 
 const CATEGORIA_LABEL: Record<ArquivoCategoria, string> = {
   ficha: "Ficha",
@@ -92,6 +117,12 @@ const CATEGORIA_PILL: Record<ArquivoCategoria, string> = {
 function canGestor() {
   const role = getSession()?.role;
   return role === "admin" || role === "gerente" || role === "super_admin";
+}
+
+function podeExcluirArquivo(item: DocRow, userId?: string) {
+  if (item.escopo !== "proprio") return false;
+  if (userId && item.uploadedBy?.id === userId) return true;
+  return item.categoria === "outro";
 }
 
 function formatWhen(iso: string) {
@@ -173,6 +204,7 @@ export function DocumentacoesLeadPanel({
 }) {
   const alvoId = entityId ?? leadId ?? "";
   const gestor = canGestor();
+  const userId = getSession()?.id;
   const [items, setItems] = useState<DocRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busca, setBusca] = useState("");
@@ -192,13 +224,23 @@ export function DocumentacoesLeadPanel({
   const [ccaSaving, setCcaSaving] = useState(false);
   const { catalog, addItem } = useCatalog();
   const ccas = catalog.cca ?? [];
-  const [uploadNonce, setUploadNonce] = useState(0);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [tags, setTags] = useState<DocumentoTag[]>([]);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [nomeEditId, setNomeEditId] = useState<string | null>(null);
+  const [nomeDraft, setNomeDraft] = useState("");
+  const [newTag, setNewTag] = useState("");
+  const [conjuge, setConjuge] = useState(false);
   const fluxoMailto = entityType === "lead" && Boolean(alvoId);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const proprios = await fetchArquivos({ entityType, entityId: alvoId });
+      const [proprios, catalog] = await Promise.all([
+        fetchArquivos({ entityType, entityId: alvoId }),
+        fetchDocumentoTags(false),
+      ]);
+      setTags(catalog);
       const base = proprios.map((item) => ({ ...item, escopo: "proprio" as const }));
       if (related?.entityId) {
         const extras = await fetchArquivos({
@@ -277,6 +319,112 @@ export function DocumentacoesLeadPanel({
       onActivity?.();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Não foi possível abrir o arquivo.");
+    }
+  }
+
+  async function enviarArquivos(list: FileList | File[] | null) {
+    const files = Array.from(list ?? []);
+    if (files.length === 0 || !alvoId) return;
+    if (files.some((file) => !arquivoPermitido(file))) {
+      toast.error("Envie PDF ou imagem de até 5 MB.");
+      return;
+    }
+    setBusy(true);
+    let enviados = 0;
+    let ultimoId: string | null = null;
+    try {
+      for (const file of files) {
+        const criado = await uploadArquivo({
+          file,
+          entityType,
+          entityId: alvoId,
+          nome: nomePadrao(file),
+          categoria: "outro",
+          tagIds: [],
+          titular: conjuge ? "conjuge" : "proponente",
+          extraEntityType: extraVinculo?.entityType,
+          extraEntityId: extraVinculo?.entityId,
+        });
+        enviados += 1;
+        ultimoId = criado.id;
+      }
+      toast.success(
+        enviados === 1 ? "Documento enviado." : `${enviados} documentos enviados.`,
+      );
+      onActivity?.();
+      await load();
+      if (enviados === 1 && ultimoId) setEditId(ultimoId);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : enviados > 0
+            ? `${enviados} enviado(s). Os demais falharam.`
+            : "Falha no envio.",
+      );
+      if (enviados > 0) await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function salvarNome(id: string) {
+    const nome = nomeDraft.trim();
+    const atual = items.find((item) => item.id === id);
+    if (!nome) {
+      toast.error("Informe o nome do documento.");
+      return;
+    }
+    if (atual && nome === atual.nome) {
+      setNomeEditId(null);
+      return;
+    }
+    try {
+      await updateArquivo(id, { nomeExibicao: nome });
+      setNomeEditId(null);
+      onActivity?.();
+      await load();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Não foi possível alterar o nome.",
+      );
+    }
+  }
+
+  async function salvarTags(id: string, next: string[]) {
+    try {
+      await updateArquivo(id, { tagIds: next });
+      onActivity?.();
+      await load();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Não foi possível atualizar as tags.",
+      );
+    }
+  }
+
+  async function criarTag(aplicarEm: string) {
+    const nomeTag = newTag.trim();
+    if (!nomeTag) return;
+    setBusy(true);
+    try {
+      const tag = await createDocumentoTag(nomeTag);
+      setTags((cur) =>
+        [...cur, tag].sort((a, b) => a.nome.localeCompare(b.nome)),
+      );
+      setNewTag("");
+      const atual = items.find((item) => item.id === aplicarEm);
+      await updateArquivo(aplicarEm, {
+        tagIds: [...(atual?.tags.map((t) => t.id) ?? []), tag.id],
+      });
+      toast.success("Tag criada.");
+      await load();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Não foi possível criar a tag.",
+      );
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -487,15 +635,41 @@ export function DocumentacoesLeadPanel({
             <SelectItem value="outro">Outros arquivos</SelectItem>
           </SelectContent>
         </Select>
+        {entityType === "lead" ? (
+          <Button
+            type="button"
+            variant={conjuge ? "default" : "outline"}
+            className={conjuge ? "h-9 rounded-lg bg-[#079ED4] px-3 text-white hover:bg-[#05749E]" : SOFT_BTN}
+            onClick={() => setConjuge((atual) => !atual)}
+          >
+            {conjuge ? "Proponente 2 ligado" : "Proponente 2"}
+          </Button>
+        ) : null}
         <Button
           type="button"
           className="h-9 rounded-lg bg-[#079ED4] px-3 text-white hover:bg-[#05749E]"
-          onClick={() => setUploadNonce((n) => n + 1)}
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
         >
-          <Plus className="mr-1.5 h-4 w-4" />
+          {busy ? (
+            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+          ) : (
+            <Plus className="mr-1.5 h-4 w-4" />
+          )}
           Enviar arquivo
         </Button>
       </div>
+      <input
+        ref={fileRef}
+        type="file"
+        multiple
+        accept={ACCEPT_DOCUMENTOS}
+        className="hidden"
+        onChange={(event) => {
+          void enviarArquivos(event.target.files);
+          event.target.value = "";
+        }}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className={FILTER_VISTA_WRAP}>
@@ -592,6 +766,14 @@ export function DocumentacoesLeadPanel({
                 <Tabela
                   rows={grupo.items}
                   selected={selected}
+                  tags={tags}
+                  gestor={gestor}
+                  userId={userId}
+                  editId={editId}
+                  nomeEditId={nomeEditId}
+                  nomeDraft={nomeDraft}
+                  newTag={newTag}
+                  busy={busy}
                   onToggle={toggle}
                   onToggleAll={() => {
                     setSelected((cur) => {
@@ -608,6 +790,23 @@ export function DocumentacoesLeadPanel({
                   onDownload={(id) => void baixar(id)}
                   onView={(id) => void ver(id)}
                   onDelete={(id) => void excluir(id)}
+                  onEditTags={(id) => setEditId((cur) => (cur === id ? null : id))}
+                  onStartRename={(item) => {
+                    setNomeEditId(item.id);
+                    setNomeDraft(item.nome);
+                  }}
+                  onNomeDraft={setNomeDraft}
+                  onSaveNome={(id) => void salvarNome(id)}
+                  onCancelNome={() => setNomeEditId(null)}
+                  onToggleTag={(item, tagId) => {
+                    const on = item.tags.some((t) => t.id === tagId);
+                    const next = on
+                      ? item.tags.filter((t) => t.id !== tagId).map((t) => t.id)
+                      : [...item.tags.map((t) => t.id), tagId];
+                    void salvarTags(item.id, next);
+                  }}
+                  onNewTag={setNewTag}
+                  onCreateTag={(id) => void criarTag(id)}
                 />
               </section>
             ))
@@ -618,12 +817,37 @@ export function DocumentacoesLeadPanel({
           <Tabela
             rows={pagina}
             selected={selected}
+            tags={tags}
+            gestor={gestor}
+            userId={userId}
+            editId={editId}
+            nomeEditId={nomeEditId}
+            nomeDraft={nomeDraft}
+            newTag={newTag}
+            busy={busy}
             onToggle={toggle}
             onToggleAll={togglePagina}
             allChecked={todosMarcados}
             onDownload={(id) => void baixar(id)}
             onView={(id) => void ver(id)}
             onDelete={(id) => void excluir(id)}
+            onEditTags={(id) => setEditId((cur) => (cur === id ? null : id))}
+            onStartRename={(item) => {
+              setNomeEditId(item.id);
+              setNomeDraft(item.nome);
+            }}
+            onNomeDraft={setNomeDraft}
+            onSaveNome={(id) => void salvarNome(id)}
+            onCancelNome={() => setNomeEditId(null)}
+            onToggleTag={(item, tagId) => {
+              const on = item.tags.some((t) => t.id === tagId);
+              const next = on
+                ? item.tags.filter((t) => t.id !== tagId).map((t) => t.id)
+                : [...item.tags.map((t) => t.id), tagId];
+              void salvarTags(item.id, next);
+            }}
+            onNewTag={setNewTag}
+            onCreateTag={(id) => void criarTag(id)}
           />
           <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground">
             <span>
@@ -655,22 +879,6 @@ export function DocumentacoesLeadPanel({
           </div>
         </div>
       )}
-
-      <div className="hidden">
-        <DocumentosPanel
-          entityType={entityType}
-          entityId={alvoId}
-          categoria="outro"
-          title="Arquivos"
-          allowUpload
-          extraVinculo={extraVinculo}
-          uploadNonce={uploadNonce}
-          onActivity={() => {
-            onActivity?.();
-            void load();
-          }}
-        />
-      </div>
 
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
@@ -837,22 +1045,61 @@ export function DocumentacoesLeadPanel({
 function Tabela({
   rows,
   selected,
+  tags,
+  gestor,
+  userId,
+  editId,
+  nomeEditId,
+  nomeDraft,
+  newTag,
+  busy,
   allChecked,
   onToggle,
   onToggleAll,
   onDownload,
   onView,
   onDelete,
+  onEditTags,
+  onStartRename,
+  onNomeDraft,
+  onSaveNome,
+  onCancelNome,
+  onToggleTag,
+  onNewTag,
+  onCreateTag,
 }: {
   rows: DocRow[];
   selected: Set<string>;
+  tags: DocumentoTag[];
+  gestor: boolean;
+  userId?: string;
+  editId: string | null;
+  nomeEditId: string | null;
+  nomeDraft: string;
+  newTag: string;
+  busy: boolean;
   allChecked: boolean;
   onToggle: (id: string) => void;
   onToggleAll: () => void;
   onDownload: (id: string) => void;
   onView: (id: string) => void;
   onDelete: (id: string) => void;
+  onEditTags: (id: string) => void;
+  onStartRename: (item: DocRow) => void;
+  onNomeDraft: (value: string) => void;
+  onSaveNome: (id: string) => void;
+  onCancelNome: () => void;
+  onToggleTag: (item: DocRow, tagId: string) => void;
+  onNewTag: (value: string) => void;
+  onCreateTag: (id: string) => void;
 }) {
+  const tagsManuais = tags.filter(
+    (tag) =>
+      tag.nome
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase() !== "conjuge",
+  );
   if (rows.length === 0) {
     return (
       <p className="py-10 text-center text-sm text-muted-foreground">
@@ -877,8 +1124,11 @@ function Tabela({
         <tbody>
           {rows.map((item) => {
             const kind = fileKind(item);
+            const podeEditar = item.escopo === "proprio";
+            const podeExcluir = podeExcluirArquivo(item, userId);
             return (
-              <tr key={item.id} className="border-t">
+              <Fragment key={item.id}>
+              <tr className="border-t">
                 <td className="px-3 py-2.5">
                   <Checkbox
                     checked={selected.has(item.id)}
@@ -896,7 +1146,45 @@ function Tabela({
                     >
                       {kind.label}
                     </span>
-                    <span className="truncate font-medium">{item.nome}</span>
+                    {nomeEditId === item.id ? (
+                      <div className="flex min-w-0 items-center gap-1">
+                        <Input
+                          value={nomeDraft}
+                          autoFocus
+                          onChange={(e) => onNomeDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              onSaveNome(item.id);
+                            }
+                            if (e.key === "Escape") onCancelNome();
+                          }}
+                          className="h-8"
+                        />
+                        <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={() => onSaveNome(item.id)}>
+                          <Check className="h-4 w-4 text-[#079ED4]" />
+                        </Button>
+                        <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={onCancelNome}>
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="truncate font-medium">{item.nome}</span>
+                        {podeEditar ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 shrink-0"
+                            aria-label={`Alterar nome de ${item.nome}`}
+                            onClick={() => onStartRename(item)}
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-[#079ED4]" />
+                          </Button>
+                        ) : null}
+                      </>
+                    )}
                     {item.escopo === "relacionado" ? (
                       <span className="rounded-full bg-[#E7F4FA] px-1.5 py-0.5 text-[10px] font-medium text-[#05749E]">
                         Lead / cliente
@@ -906,6 +1194,18 @@ function Tabela({
                       {kind.label}
                     </span>
                   </div>
+                  {item.tags.length > 0 ? (
+                    <div className="mt-1 flex flex-wrap gap-1 pl-10">
+                      {item.tags.map((tag) => (
+                        <span
+                          key={tag.id}
+                          className="rounded-full bg-[#E7F4FA] px-2 py-0.5 text-[10px] font-medium text-[#05749E]"
+                        >
+                          {tag.nome}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </td>
                 <td className="px-2 py-2.5">
                   <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", CATEGORIA_PILL[item.categoria])}>
@@ -917,6 +1217,18 @@ function Tabela({
                 </td>
                 <td className="px-3 py-2.5">
                   <div className="flex justify-end">
+                    {podeEditar ? (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-[#079ED4]"
+                        aria-label={`Categorizar ${item.nome}`}
+                        onClick={() => onEditTags(item.id)}
+                      >
+                        <Tags className="h-4 w-4" />
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       size="icon"
@@ -927,6 +1239,18 @@ function Tabela({
                     >
                       <Download className="h-4 w-4" />
                     </Button>
+                    {podeExcluir ? (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-destructive"
+                        aria-label={`Excluir ${item.nome}`}
+                        onClick={() => onDelete(item.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    ) : null}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Mais ações">
@@ -940,7 +1264,17 @@ function Tabela({
                         <DropdownMenuItem onClick={() => onDownload(item.id)}>
                           <Download className="mr-2 h-4 w-4" /> Baixar
                         </DropdownMenuItem>
-                        {item.categoria === "outro" && item.escopo === "proprio" ? (
+                        {podeEditar ? (
+                          <DropdownMenuItem onClick={() => onStartRename(item)}>
+                            <Pencil className="mr-2 h-4 w-4" /> Alterar nome
+                          </DropdownMenuItem>
+                        ) : null}
+                        {podeEditar ? (
+                          <DropdownMenuItem onClick={() => onEditTags(item.id)}>
+                            <Tags className="mr-2 h-4 w-4" /> Categorizar
+                          </DropdownMenuItem>
+                        ) : null}
+                        {podeExcluir ? (
                           <DropdownMenuItem
                             className="text-destructive focus:text-destructive"
                             onClick={() => onDelete(item.id)}
@@ -953,6 +1287,61 @@ function Tabela({
                   </div>
                 </td>
               </tr>
+              {editId === item.id && podeEditar ? (
+                <tr className="border-t bg-muted/20">
+                  <td colSpan={5} className="px-3 py-3">
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      Opcional. Marque o tipo do documento se quiser.
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {tagsManuais.map((tag) => {
+                        const on = item.tags.some((t) => t.id === tag.id);
+                        return (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            onClick={() => onToggleTag(item, tag.id)}
+                            className={cn(
+                              "rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+                              on
+                                ? "border-[#079ED4] bg-[#E7F4FA] text-[#0B3148]"
+                                : "border-[#E2E8EC] bg-white text-[#16324A] hover:border-[#B7D7E6] hover:bg-[#F3FAFD]",
+                            )}
+                          >
+                            {tag.nome}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {gestor ? (
+                      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                        <Input
+                          placeholder="Criar nova tag"
+                          value={newTag}
+                          onChange={(e) => onNewTag(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              onCreateTag(item.id);
+                            }
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className={SOFT_BTN}
+                          onClick={() => onCreateTag(item.id)}
+                          disabled={busy}
+                        >
+                          <Pencil className="mr-1 h-4 w-4" />
+                          Criar
+                        </Button>
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              ) : null}
+              </Fragment>
             );
           })}
         </tbody>

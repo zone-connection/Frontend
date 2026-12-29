@@ -536,6 +536,16 @@ function PanelLink({
   );
 }
 
+/** Primeiro e último dia do mês, no formato da tela de Vendas. */
+function intervaloDoMes(ano: number, mes: number) {
+  const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const mm = String(mes).padStart(2, "0");
+  return {
+    de: `${ano}-${mm}-01`,
+    ate: `${ano}-${mm}-${String(ultimoDia).padStart(2, "0")}`,
+  };
+}
+
 /** Ano/mês corrente no fuso de Brasília (UTC−3). */
 function agoraBrasil() {
   const brasil = new Date(Date.now() - 3 * 60 * 60 * 1000);
@@ -1259,7 +1269,12 @@ function DashboardAdminView() {
             icon={Wallet}
             tone="teal"
             variant="dash"
-            onClick={() => void navigate({ to: "/vendas", search: {} })}
+            onClick={() =>
+              void navigate({
+                to: "/vendas",
+                search: intervaloDoMes(ano, mes),
+              })
+            }
           />
           ) : null}
         </div>

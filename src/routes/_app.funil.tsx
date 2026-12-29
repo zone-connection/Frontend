@@ -110,6 +110,11 @@ import {
   isEtapaMonitoramentoTerminal,
   type MonitoramentoFiltro,
 } from "@/lib/lead-monitoramento";
+import {
+  etapasDoFunilParaAtraso,
+  isStatusAprovadoLead,
+  leadSaiDoAtraso,
+} from "@/lib/lead-atraso";
 import { MeuLeadBadge } from "@/components/meu-lead-badge";
 import { LeadDetalheDialog } from "@/components/lead-detalhe-dialog";
 import { LeadOrigemLiberacaoBadge, LeadRoletaBadge } from "@/components/lead-origem-liberacao-badge";
@@ -169,10 +174,18 @@ import {
 import {
   abrirFichaGuiada,
   createDocumentacao,
+  fetchDocumentacaoCorretores,
   fetchDocumentacoes,
   updateDocumentacao,
   type Documentacao,
+  type DocumentacaoCorretor,
 } from "@/lib/documentacao-api";
+import {
+  participantesParaApi,
+  validarParticipantesForm,
+  VendaParticipantesFields,
+  type ParticipanteVendaForm,
+} from "@/components/venda-participantes-fields";
 import {
   nextCatalogColor,
 } from "@/lib/catalog-colors";
@@ -629,6 +642,13 @@ export function ComercialFunilBoard({
     doc: Documentacao;
   } | null>(null);
   const [vendaVgv, setVendaVgv] = useState("");
+  const [outraParteAtiva, setOutraParteAtiva] = useState(false);
+  const [participantesVenda, setParticipantesVenda] = useState<
+    ParticipanteVendaForm[]
+  >([]);
+  const [docCorretoresFunil, setDocCorretoresFunil] = useState<
+    DocumentacaoCorretor[]
+  >([]);
   const [vendaObs, setVendaObs] = useState("");
   const [vendaStatus1, setVendaStatus1] = useState("");
   const [vendaStatus2, setVendaStatus2] = useState("Vendido");
@@ -656,6 +676,15 @@ export function ComercialFunilBoard({
   function decorateLeadMonitoramento(lead: Lead): Lead {
     if (!funilAtivo || !lead.monitoramento) return lead;
     const papel = funnelStages.find((s) => s.id === lead.stage)?.papel;
+    const foraDoAtraso = leadSaiDoAtraso({
+      stage: lead.stage,
+      etapas: etapasDoFunilParaAtraso(funilAtivo.etapas ?? []),
+      aprovado: isStatusAprovadoLead(
+        lead.documentacaoStatus1,
+        lead.analise?.status,
+      ),
+      temAgendamento: (lead.agendamentos?.length ?? 0) > 0,
+    });
     return {
       ...lead,
       monitoramento: applyInatividadeThreshold(
@@ -665,6 +694,7 @@ export function ComercialFunilBoard({
         {
           terminal:
             funilAtivo.notificarAtraso === false ||
+            foraDoAtraso ||
             isEtapaMonitoramentoTerminal(papel),
         },
       ),
@@ -687,6 +717,12 @@ export function ComercialFunilBoard({
       cancelled = true;
     };
   }, [applyFunnelEtapas, refreshLeads]);
+
+  useEffect(() => {
+    void fetchDocumentacaoCorretores()
+      .then(setDocCorretoresFunil)
+      .catch(() => setDocCorretoresFunil([]));
+  }, []);
 
   useEffect(() => {
     if (isSolo || isPlatformAdmin || (user?.role !== "admin" && !isGerente))
@@ -1996,8 +2032,51 @@ export function ComercialFunilBoard({
     setPropostaValor("");
     setCriarProposta(false);
     setVendaDiretaAlvo({ lead, stage });
+    setOutraParteAtiva(false);
+    setParticipantesVenda([]);
     void loadCatalogoFicha();
     void carregarPropostasDoLead(lead.id);
+    void fetchDocumentacaoCorretores()
+      .then(setDocCorretoresFunil)
+      .catch(() => setDocCorretoresFunil([]));
+  }
+
+  const gerenteIdOfCorretorFunil = (corretorId: string) => {
+    if (!corretorId) return "";
+    const corretor = docCorretoresFunil.find((item) => item.id === corretorId);
+    return (
+      corretor?.gerenteId ||
+      corretor?.gerente?.id ||
+      equipes.find((equipe) =>
+        equipe.membros.some((membro) => membro.id === corretorId),
+      )?.gerenteId ||
+      equipes.find((equipe) =>
+        equipe.membros.some((membro) => membro.id === corretorId),
+      )?.gerente?.id ||
+      ""
+    );
+  };
+
+  function participantesDaParteAtual(
+    corretorId: string | null | undefined,
+    gerenteId: string | null | undefined,
+  ): ParticipanteVendaForm[] {
+    const atuais: ParticipanteVendaForm[] = [];
+    if (corretorId) {
+      atuais.push({
+        userId: corretorId,
+        papel: "corretor",
+        percentualVgv: gerenteId ? "50" : "100",
+      });
+    }
+    if (gerenteId) {
+      atuais.push({
+        userId: gerenteId,
+        papel: "gerente",
+        percentualVgv: "50",
+      });
+    }
+    return atuais;
   }
 
   function construtoraDoEmpreendimento(empreendimentoId: string) {
@@ -2094,6 +2173,13 @@ export function ComercialFunilBoard({
       toast.error("Informe a data da venda.");
       return;
     }
+    if (outraParteAtiva) {
+      const erroParticipantes = validarParticipantesForm(participantesVenda);
+      if (erroParticipantes) {
+        toast.error(erroParticipantes);
+        return;
+      }
+    }
     setFichaSaving(true);
     try {
       if (!vendaSemProposta) {
@@ -2118,6 +2204,9 @@ export function ComercialFunilBoard({
           vgv,
           dataVenda: vendaDiretaData,
           vendaSemProposta,
+          ...(outraParteAtiva
+            ? { participantes: participantesParaApi(participantesVenda) }
+            : {}),
         });
       } else {
         await createDocumentacao({
@@ -2132,6 +2221,9 @@ export function ComercialFunilBoard({
           dataVenda: vendaDiretaData,
           corretorId: lead.corretorId,
           vendaSemProposta,
+          ...(outraParteAtiva
+            ? { participantes: participantesParaApi(participantesVenda) }
+            : {}),
         });
       }
       await updateLeadStage(lead.id, stage, {
@@ -2356,6 +2448,11 @@ export function ComercialFunilBoard({
       );
       setVendaExigirProposta(false);
       setCriarPropostaVenda(false);
+      setOutraParteAtiva(false);
+      setParticipantesVenda([]);
+      void fetchDocumentacaoCorretores()
+        .then(setDocCorretoresFunil)
+        .catch(() => setDocCorretoresFunil([]));
       setVendaConferencia({ lead, stage, doc });
     } catch (err) {
       toast.error(
@@ -2377,6 +2474,13 @@ export function ComercialFunilBoard({
       toast.error("Selecione ou crie a proposta desta venda.");
       return;
     }
+    if (outraParteAtiva) {
+      const erroParticipantes = validarParticipantesForm(participantesVenda);
+      if (erroParticipantes) {
+        toast.error(erroParticipantes);
+        return;
+      }
+    }
     setFichaSaving(true);
     try {
       if (vendaPropostaId) {
@@ -2390,6 +2494,9 @@ export function ComercialFunilBoard({
         dataVenda: new Date().toISOString().slice(0, 10),
         propostaId: vendaPropostaId || null,
         vendaSemProposta: !vendaPropostaId,
+        ...(outraParteAtiva
+          ? { participantes: participantesParaApi(participantesVenda) }
+          : {}),
       });
       await updateLeadStage(vendaConferencia.lead.id, vendaConferencia.stage);
       toast.success(`${vendaConferencia.lead.nome} foi para venda.`);
@@ -3516,15 +3623,16 @@ export function ComercialFunilBoard({
                       <LeadFunilAlerta
                         lead={l}
                         onUpdated={(next) => {
-                          applyLead(next);
+                          const atualizado = decorateLeadMonitoramento(next);
+                          applyLead(atualizado);
                           setDetailLead((cur) =>
-                            cur && cur.id === next.id ? next : cur,
+                            cur && cur.id === atualizado.id ? atualizado : cur,
                           );
                           setTriagemLead((cur) =>
-                            cur && cur.id === next.id ? next : cur,
+                            cur && cur.id === atualizado.id ? atualizado : cur,
                           );
                           setReassignLead((cur) =>
-                            cur && cur.id === next.id ? next : cur,
+                            cur && cur.id === atualizado.id ? atualizado : cur,
                           );
                         }}
                       />
@@ -3577,8 +3685,9 @@ export function ComercialFunilBoard({
           }
         }}
         onUpdated={(next) => {
-          applyLead(next);
-          setDetailLead(next);
+          const atualizado = decorateLeadMonitoramento(next);
+          applyLead(atualizado);
+          setDetailLead(atualizado);
         }}
         showCorretor={!isCorretor && !isPlatformAdmin}
         showMeuLeadBadge={Boolean(
@@ -3889,6 +3998,60 @@ export function ComercialFunilBoard({
                 value={vendaDiretaData}
                 onChange={(ev) => setVendaDiretaData(ev.target.value)}
               />
+            </div>
+            <div className="space-y-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">Outra parte da venda</p>
+                  <p className="text-xs text-muted-foreground">
+                    Ative para incluir outro corretor e gerente e repartir o VGV.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant={outraParteAtiva ? "default" : "outline"}
+                  onClick={() => {
+                    const ligar = !outraParteAtiva;
+                    setOutraParteAtiva(ligar);
+                    if (ligar && vendaDiretaAlvo) {
+                      const gerenteId = gerenteIdOfCorretorFunil(
+                        vendaDiretaAlvo.lead.corretorId ?? "",
+                      );
+                      setParticipantesVenda(
+                        participantesDaParteAtual(
+                          vendaDiretaAlvo.lead.corretorId,
+                          gerenteId,
+                        ),
+                      );
+                    }
+                  }}
+                >
+                  Ativar
+                </Button>
+              </div>
+              {outraParteAtiva ? (
+                <VendaParticipantesFields
+                  participantes={participantesVenda}
+                  onChange={setParticipantesVenda}
+                  corretores={docCorretoresFunil}
+                  gerentes={[
+                    ...new Map(
+                      [
+                        ...equipes.map((equipe) => equipe.gerente),
+                        ...docCorretoresFunil.filter(
+                          (item) => item.role === "gerente",
+                        ),
+                        ...docCorretoresFunil
+                          .map((item) => item.gerente)
+                          .filter((item): item is { id: string; name: string } =>
+                            Boolean(item),
+                          ),
+                      ].map((item) => [item.id, item]),
+                    ).values(),
+                  ]}
+                  gerenteIdOfCorretor={gerenteIdOfCorretorFunil}
+                />
+              ) : null}
             </div>
             <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
               <div>
@@ -4414,6 +4577,62 @@ export function ComercialFunilBoard({
                 <DetailField label="Quem abriu" value={vendaConferencia.doc.autor.name} />
                 <DetailField label="Gerente" value={vendaConferencia.doc.gerente?.name ?? "—"} />
               </div>
+            </FormSection>
+
+            <FormSection
+              icon={<User className="size-4" />}
+              title="Outra parte da venda"
+              description="Ative para incluir outro corretor e gerente e repartir o VGV."
+            >
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Sem ativar, a venda fica com o corretor e o gerente atuais.
+                </p>
+                <Button
+                  type="button"
+                  variant={outraParteAtiva ? "default" : "outline"}
+                  onClick={() => {
+                    const ligar = !outraParteAtiva;
+                    setOutraParteAtiva(ligar);
+                    if (ligar) {
+                      const corretorId =
+                        vendaConferencia.doc.corretorId ??
+                        vendaConferencia.lead.corretorId;
+                      const gerenteId =
+                        vendaConferencia.doc.gerenteId ??
+                        gerenteIdOfCorretorFunil(corretorId ?? "");
+                      setParticipantesVenda(
+                        participantesDaParteAtual(corretorId, gerenteId),
+                      );
+                    }
+                  }}
+                >
+                  Ativar
+                </Button>
+              </div>
+              {outraParteAtiva ? (
+                <VendaParticipantesFields
+                  participantes={participantesVenda}
+                  onChange={setParticipantesVenda}
+                  corretores={docCorretoresFunil}
+                  gerentes={[
+                    ...new Map(
+                      [
+                        ...equipes.map((equipe) => equipe.gerente),
+                        ...docCorretoresFunil.filter(
+                          (item) => item.role === "gerente",
+                        ),
+                        ...docCorretoresFunil
+                          .map((item) => item.gerente)
+                          .filter((item): item is { id: string; name: string } =>
+                            Boolean(item),
+                          ),
+                      ].map((item) => [item.id, item]),
+                    ).values(),
+                  ]}
+                  gerenteIdOfCorretor={gerenteIdOfCorretorFunil}
+                />
+              ) : null}
             </FormSection>
 
             <FormSection

@@ -122,6 +122,7 @@ export function ConfigAutomacoesPanel() {
   const [inatividadeUnidade, setInatividadeUnidade] =
     useState<PrazoUnidade>("horas");
   const [atrasoAtiva, setAtrasoAtiva] = useState(false);
+  const [atrasoVoltaGerente, setAtrasoVoltaGerente] = useState(false);
   const [atrasoValor, setAtrasoValor] = useState("24");
   const [atrasoUnidade, setAtrasoUnidade] = useState<PrazoUnidade>("horas");
   const [distribuicaoAutoAtiva, setDistribuicaoAutoAtiva] = useState(false);
@@ -169,6 +170,7 @@ export function ConfigAutomacoesPanel() {
     setInatividadeValor(String(selected.inatividadeValor ?? 48));
     setInatividadeUnidade(selected.inatividadeUnidade ?? "horas");
     setAtrasoAtiva(selected.atrasoLiberacaoAtiva === true);
+    setAtrasoVoltaGerente(selected.atrasoLiberacaoVoltaGerente === true);
     setAtrasoValor(String(selected.atrasoLiberacaoValor ?? 24));
     setAtrasoUnidade(selected.atrasoLiberacaoUnidade ?? "horas");
     setDistribuicaoAutoAtiva(selected.distribuicaoAutoAtiva === true);
@@ -189,6 +191,7 @@ export function ConfigAutomacoesPanel() {
     selected?.inatividadeValor,
     selected?.inatividadeUnidade,
     selected?.atrasoLiberacaoAtiva,
+    selected?.atrasoLiberacaoVoltaGerente,
     selected?.atrasoLiberacaoValor,
     selected?.atrasoLiberacaoUnidade,
     selected?.distribuicaoAutoAtiva,
@@ -263,6 +266,7 @@ export function ConfigAutomacoesPanel() {
         atrasoLiberacaoDestino: "retrabalho",
         atrasoLiberacaoValor: valor,
         atrasoLiberacaoUnidade: atrasoUnidade,
+        atrasoLiberacaoVoltaGerente: atrasoVoltaGerente,
       });
       applyFunil(updated);
       notifyAtrasoLiberacaoNav(updated);
@@ -529,7 +533,9 @@ export function ConfigAutomacoesPanel() {
                 <div>
                   <p className="text-sm font-medium">Retrabalho após atraso</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Depois que o lead atrasa, espera este tempo e devolve ao pool como Retrabalho.
+                    {atrasoVoltaGerente
+                      ? "Depois que o lead atrasa, espera este tempo e devolve à base do gerente como Retrabalho."
+                      : "Depois que o lead atrasa, espera este tempo e devolve à base geral como Retrabalho."}
                   </p>
                 </div>
                 <Switch
@@ -570,6 +576,16 @@ export function ConfigAutomacoesPanel() {
                       </option>
                     ))}
                   </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={atrasoVoltaGerente ? "default" : "outline"}
+                    aria-pressed={atrasoVoltaGerente}
+                    disabled={!canManageCacaLead}
+                    onClick={() => setAtrasoVoltaGerente((current) => !current)}
+                  >
+                    Base do gerente
+                  </Button>
                   <Button
                     type="button"
                     size="sm"

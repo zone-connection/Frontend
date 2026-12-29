@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
+import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,6 +18,7 @@ export const Route = createFileRoute("/_app/rh/modelos")({
 function Page() {
   const [lista, setLista] = useState<{ id: string; tipo: string; nome: string }[]>([]);
   const [erro, setErro] = useState("");
+  const [arquivo, setArquivo] = useState<File | null>(null);
 
   async function carregar() {
     try {
@@ -42,11 +45,13 @@ function Page() {
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
-          const arquivo = (form.elements.namedItem("arquivo") as HTMLInputElement).files?.[0];
           const nome = (form.elements.namedItem("nome") as HTMLInputElement).value;
           const tipo = (form.elements.namedItem("tipo") as HTMLSelectElement).value;
           if (!arquivo) return;
-          void enviarArquivo("/rh/modelos", arquivo, { nome, tipo }).then(() => carregar());
+          void enviarArquivo("/rh/modelos", arquivo, { nome, tipo }).then(() => {
+            setArquivo(null);
+            return carregar();
+          });
           form.reset();
         }}
       >
@@ -55,8 +60,25 @@ function Page() {
           <option value="com_creci">Com CRECI</option>
           <option value="sem_creci">Sem CRECI</option>
         </select>
-        <Input name="arquivo" type="file" accept=".pdf,.docx" required className={cn(FILTER_CONTROL, "max-w-xs")} />
-        <Button type="submit">Enviar modelo</Button>
+        <div className="w-full">
+          <UploadCard
+            icon={<FileText className="size-4" />}
+            title="Modelo"
+            description="PDF ou Word do contrato."
+          >
+            <UploadDropzone
+              accept=".pdf,.docx"
+              title="Arraste o modelo ou clique para enviar"
+              hint="O arquivo fica disponível para a equipe"
+              formats="PDF ou DOCX"
+              fileName={arquivo?.name}
+              fileSize={arquivo?.size}
+              onFiles={(files) => setArquivo(files[0] ?? null)}
+              onClear={() => setArquivo(null)}
+            />
+          </UploadCard>
+        </div>
+        <Button type="submit" disabled={!arquivo}>Enviar modelo</Button>
       </form>
       {lista.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-[#E2E8EC] bg-white px-3 py-10 text-center text-sm text-[#5C6B76]">

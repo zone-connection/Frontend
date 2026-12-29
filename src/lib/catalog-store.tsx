@@ -39,6 +39,7 @@ export type FunnelStage = {
   name: string;
   color: string;
   papel: FunilEtapaPapel | null;
+  sortOrder: number;
 };
 
 /** Slug legado da etapa inicial (fallback). */
@@ -189,6 +190,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         name: item.label,
         color: normalizeCatalogColor(item.color),
         papel: resolvePapel(item, catalog.funil_etapa),
+        sortOrder: item.sortOrder,
       })),
     [catalog.funil_etapa],
   );

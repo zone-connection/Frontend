@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api";
+import { getSession } from "@/lib/auth";
+import { fetchEquipes } from "@/lib/equipes-api";
 import {
   distribuirLeadsCorretores,
   distribuirLeadsEquipes,
@@ -519,16 +521,33 @@ export function LeadsDistribuirDialog({
     setLoading(true);
     try {
       const data = await fetchDistribuirResumo();
-      setResumo(data);
+      const session = getSession();
+      let resumo = data;
+      if (session?.role === "gerente") {
+        const equipes = await fetchEquipes().catch(() => []);
+        const minhas = equipes.filter((equipe) => equipe.gerenteId === session.id);
+        const ids = new Set([
+          session.id,
+          ...minhas.flatMap((equipe) => equipe.membros.map((membro) => membro.id)),
+        ]);
+        resumo = {
+          ...data,
+          equipes: data.equipes.filter((equipe) =>
+            minhas.some((minha) => minha.id === equipe.equipeId),
+          ),
+          corretores: data.corretores.filter((corretor) => ids.has(corretor.id)),
+        };
+      }
+      setResumo(resumo);
       const defaultDestino: Destino =
-        usarSelecao || data.equipes.length === 0 ? "corretores" : "equipes";
+        usarSelecao || resumo.equipes.length === 0 ? "corretores" : "equipes";
       setDestino(defaultDestino);
       setCorretorPreferido("");
       setQtdEquipes(
-        Object.fromEntries(data.equipes.map((eq) => [eq.equipeId, 0])),
+        Object.fromEntries(resumo.equipes.map((eq) => [eq.equipeId, 0])),
       );
       setQtdCorretores(
-        Object.fromEntries(data.corretores.map((c) => [c.id, 0])),
+        Object.fromEntries(resumo.corretores.map((c) => [c.id, 0])),
       );
     } catch (err) {
       toast.error(

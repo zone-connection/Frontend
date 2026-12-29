@@ -84,7 +84,6 @@ import { formatDateTimePt } from "@/lib/lead-monitoramento";
 import { formatPhone } from "@/lib/phone";
 import type { TriagemEvent } from "@/lib/triagem-api";
 import { cn, userFacingError } from "@/lib/utils";
-import { getSession } from "@/lib/auth";
 import { LeadAtribuicaoHistorico } from "@/components/lead-atribuicao-historico";
 
 export type LeadFieldKey =
@@ -295,11 +294,9 @@ export function LeadFichaView({
   hasWhatsapp: boolean;
   onLeadUpdated?: (lead: Lead) => void;
 }) {
-  const isAdmin = getSession()?.role === "admin";
   const [temProposta, setTemProposta] = useState((lead.propostasCount ?? 0) > 0);
   const [temDiscador, setTemDiscador] = useState(false);
   const tabs = TABS.filter((item) => {
-    if (item === "Distribuição") return isAdmin;
     if (item === "WhatsApp") return hasWhatsapp;
     if (item === "Proposta") return temProposta;
     if (item === "Ligações") return temDiscador;
@@ -938,14 +935,12 @@ export function LeadFichaView({
             )
           ) : null}
 
-          {isAdmin ? (
-            <div className={tab === "Distribuição" ? undefined : "hidden"}>
-              <h2 className="text-sm font-semibold">Histórico de distribuição</h2>
-              <div className="mt-3">
-                <LeadAtribuicaoHistorico leadId={lead.id} />
-              </div>
+          <div className={tab === "Distribuição" ? undefined : "hidden"}>
+            <h2 className="text-sm font-semibold">Histórico de distribuição</h2>
+            <div className="mt-3">
+              <LeadAtribuicaoHistorico leadId={lead.id} />
             </div>
-          ) : null}
+          </div>
 
           {tab === "Ligações" ? <LeadChamadasPanel leadId={lead.id} /> : null}
 
@@ -953,11 +948,11 @@ export function LeadFichaView({
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2.5">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">Cônjuge</p>
+                  <p className="text-sm font-medium text-foreground">Proponente 2</p>
                   <p className="text-[11px] text-muted-foreground">
                     {conjugeAtivo
                       ? "Escolha o proponente para ver os dados dele."
-                      : "Ative para incluir o cônjuge como segundo proponente."}
+                      : "Ative para incluir o Proponente 2."}
                   </p>
                 </div>
                 <Button

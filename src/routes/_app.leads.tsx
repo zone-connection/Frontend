@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { dashCardTone, type FinanceKpiTone } from "@/components/finance-kpi-card";
 import { FlowTrack } from "@/components/flow-bar";
 import { Button } from "@/components/ui/button";
@@ -1118,7 +1119,14 @@ function LeadsPage() {
   // ao Postgres remoto a cada mudança de filtro.
   const filteredLeads = useMemo(() => {
     const scoped = canSeeRetrabalhoLead(user?.role)
-      ? leads
+      ? leads.filter((l) => {
+          if (!isLeadRetrabalho(l)) return true;
+          if (user?.role === "admin" || user?.role === "super_admin") return true;
+          if (!l.equipeId) return true;
+          return equipes.some(
+            (equipe) => equipe.id === l.equipeId && equipe.gerenteId === user?.id,
+          );
+        })
       : leads.filter((l) => !isLeadRetrabalho(l));
     const ativosIds = new Set(scoped.map((l) => l.id));
     const noPeriodo = (iso: string | null | undefined) => {
@@ -5213,6 +5221,25 @@ function LeadsPage() {
                 </div>
               </div>
             )}
+            <UploadCard
+              icon={<FileSpreadsheet className="size-4" />}
+              title="Arquivo"
+              description="Excel, CSV, PDF ou Word com os leads."
+            >
+              <UploadDropzone
+                accept=".xlsx,.xls,.csv,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                busy={importParsing}
+                title="Arraste o arquivo ou clique para enviar"
+                hint="O arquivo é lido antes da confirmação"
+                formats="XLSX, XLS, CSV, PDF ou DOCX"
+                onFiles={(files) => {
+                  const file = files[0];
+                  if (!file) return;
+                  setImportHelpOpen(false);
+                  void handleImportFile(file);
+                }}
+              />
+            </UploadCard>
           </div>
 
           <DialogFooter className="gap-2 border-t px-6 py-4 sm:gap-2">

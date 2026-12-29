@@ -311,6 +311,7 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [migrateDestinoId, setMigrateDestinoId] = useState("");
   const [draggingEtapaId, setDraggingEtapaId] = useState<string | null>(null);
   const [retrabalhoAtiva, setRetrabalhoAtiva] = useState(false);
+  const [retrabalhoVoltaGerente, setRetrabalhoVoltaGerente] = useState(false);
   const [retrabalhoValor, setRetrabalhoValor] = useState("24");
   const [retrabalhoUnidade, setRetrabalhoUnidade] =
     useState<PrazoUnidade>("horas");
@@ -357,11 +358,13 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
   useEffect(() => {
     if (!selected || funilTipoOf(selected) !== "comercial") return;
     setRetrabalhoAtiva(selected.atrasoLiberacaoAtiva === true);
+    setRetrabalhoVoltaGerente(selected.atrasoLiberacaoVoltaGerente === true);
     setRetrabalhoValor(String(selected.atrasoLiberacaoValor ?? 24));
     setRetrabalhoUnidade(selected.atrasoLiberacaoUnidade ?? "horas");
   }, [
     selected?.id,
     selected?.atrasoLiberacaoAtiva,
+    selected?.atrasoLiberacaoVoltaGerente,
     selected?.atrasoLiberacaoValor,
     selected?.atrasoLiberacaoUnidade,
     selected?.updatedAt,
@@ -373,15 +376,21 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
     session?.role === "super_admin" ||
     (session?.tenant?.plano === "solo" && session?.role === "corretor");
 
-  async function saveRetrabalho(ativa: boolean, valorRaw = retrabalhoValor) {
+  async function saveRetrabalho(
+    ativa: boolean,
+    valorRaw = retrabalhoValor,
+    voltaGerente = retrabalhoVoltaGerente,
+  ) {
     if (!selected || !canManageRetrabalho) return;
     const valor = Number(valorRaw);
     if (!Number.isInteger(valor) || valor < 0) {
       toast.error("Informe o tempo depois do atraso.");
       return;
     }
-    const previous = retrabalhoAtiva;
+    const previousAtiva = retrabalhoAtiva;
+    const previousVolta = retrabalhoVoltaGerente;
     setRetrabalhoAtiva(ativa);
+    setRetrabalhoVoltaGerente(voltaGerente);
     setSaving(true);
     try {
       const updated = await updateFunil(selected.id, {
@@ -389,6 +398,7 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
         atrasoLiberacaoDestino: "retrabalho",
         atrasoLiberacaoValor: valor,
         atrasoLiberacaoUnidade: retrabalhoUnidade,
+        atrasoLiberacaoVoltaGerente: voltaGerente,
       });
       setFunis((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item)),
@@ -398,7 +408,8 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
         ativa ? "Retrabalho após atraso salvo." : "Retrabalho após atraso desativado.",
       );
     } catch (err) {
-      setRetrabalhoAtiva(previous);
+      setRetrabalhoAtiva(previousAtiva);
+      setRetrabalhoVoltaGerente(previousVolta);
       toast.error(
         errorMessage(err, "Não foi possível salvar o Retrabalho."),
       );
@@ -916,7 +927,9 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
                     <div className="min-w-0">
                       <p className="text-sm font-medium">Retrabalho após atraso</p>
                       <p className="text-[11px] text-muted-foreground">
-                        Depois do atraso, espera este tempo e devolve o lead ao pool.
+                        {retrabalhoVoltaGerente
+                          ? "Depois do atraso, espera este tempo e devolve o lead à base do gerente."
+                          : "Depois do atraso, espera este tempo e devolve o lead à base geral."}
                       </p>
                     </div>
                     <Input
@@ -943,6 +956,22 @@ export function ConfigFunisPanel({ readOnly = false }: { readOnly?: boolean }) {
                         </option>
                       ))}
                     </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={retrabalhoVoltaGerente ? "default" : "outline"}
+                      aria-pressed={retrabalhoVoltaGerente}
+                      disabled={!canManageRetrabalho || saving}
+                      onClick={() =>
+                        void saveRetrabalho(
+                          retrabalhoAtiva,
+                          retrabalhoValor,
+                          !retrabalhoVoltaGerente,
+                        )
+                      }
+                    >
+                      Base do gerente
+                    </Button>
                     <Button
                       type="button"
                       size="sm"

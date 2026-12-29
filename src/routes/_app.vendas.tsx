@@ -30,6 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { PageHeader } from "@/components/app-shell";
+import { UploadCard, UploadDropzone } from "@/components/upload-card";
 import { DashDonut, DashDonutLegend } from "@/components/dash-donut";
 import { dashCardTone, type FinanceKpiTone } from "@/components/finance-kpi-card";
 import { PagePanel } from "@/components/page-panel";
@@ -41,6 +42,14 @@ import {
 } from "@/components/form-dialog";
 import { SemConexao } from "@/components/sem-conexao";
 import { DocumentosPanel } from "@/components/documentos-panel";
+import {
+  participantesIniciais,
+  participantesParaApi,
+  validarParticipantesForm,
+  VendaParticipantesFields,
+  type ParticipanteVendaForm,
+} from "@/components/venda-participantes-fields";
+import { VendaUsadoParticipantesDialog } from "@/components/venda-usado-participantes-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -114,6 +123,8 @@ import { FILTRO_CAMPO, FiltrosPainel } from "@/components/filtros-painel";
 
 type VendasSearch = {
   comVgv?: boolean;
+  de?: string;
+  ate?: string;
 };
 
 function parseComVgv(value: unknown): boolean | undefined {
@@ -121,11 +132,21 @@ function parseComVgv(value: unknown): boolean | undefined {
   return undefined;
 }
 
+function parseIsoDay(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+}
+
 export const Route = createFileRoute("/_app/vendas")({
   head: () => ({ meta: [{ title: "Vendas — Zone Connection" }] }),
   validateSearch: (search: Record<string, unknown>): VendasSearch => {
     const comVgv = parseComVgv(search.comVgv);
-    return comVgv ? { comVgv } : {};
+    const de = parseIsoDay(search.de);
+    const ate = parseIsoDay(search.ate);
+    return {
+      ...(comVgv ? { comVgv } : {}),
+      ...(de && ate ? { de, ate } : {}),
+    };
   },
   component: VendasPage,
 });
@@ -386,7 +407,10 @@ function VendasDocumentacaoPage() {
   const abaAtiva = abas.some((item) => item.id === aba)
     ? aba
     : (abas[0]?.id ?? "lancamentos");
-  const comVgv = Route.useSearch().comVgv === true;
+  const vendasSearch = Route.useSearch();
+  const comVgv = vendasSearch.comVgv === true;
+  const periodoDoLink =
+    vendasSearch.de && vendasSearch.ate ? vendasSearch : null;
   const isSolo = user?.tenant?.plano === "solo";
   const verVendasGerais =
     user?.permissions?.modules?.vendas === true ||
@@ -411,6 +435,10 @@ function VendasDocumentacaoPage() {
   const [construtoras, setConstrutoras] = useState<Construtora[]>([]);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
   const [editing, setEditing] = useState<Documentacao | null>(null);
+  const [usadoEditando, setUsadoEditando] = useState<VendaUsado | null>(null);
+  const [participantesEdit, setParticipantesEdit] = useState<
+    ParticipanteVendaForm[]
+  >([]);
   const [editForm, setEditForm] = useState<VendaEditForm>(emptyVendaEditForm);
   const [editOpen, setEditOpen] = useState(false);
   const [fluxo, setFluxo] = useState<Documentacao | null>(null);
@@ -429,10 +457,20 @@ function VendasDocumentacaoPage() {
     }),
     [],
   );
-  const [draft, setDraft] = useState(emptyFilters);
-  const [applied, setApplied] = useState(emptyFilters);
+  const [draft, setDraft] = useState(() => ({
+    ...emptyFilters,
+    dataDe: periodoDoLink?.de ?? "",
+    dataAte: periodoDoLink?.ate ?? "",
+  }));
+  const [applied, setApplied] = useState(() => ({
+    ...emptyFilters,
+    dataDe: periodoDoLink?.de ?? "",
+    dataAte: periodoDoLink?.ate ?? "",
+  }));
   const [page, setPage] = useState(1);
-  const [periodo, setPeriodo] = useState<"30" | "90" | "365" | "all" | "custom">("all");
+  const [periodo, setPeriodo] = useState<"30" | "90" | "365" | "all" | "custom">(
+    periodoDoLink ? "custom" : "all",
+  );
   const PAGE_SIZE = 20;
 
   useEffect(() => {
@@ -504,7 +542,9 @@ function VendasDocumentacaoPage() {
         setDocs(
           ownSalesOnly && user?.id
             ? sold.filter(
-                (doc) => (doc.corretorId ?? doc.lead?.corretorId) === user.id,
+                (doc) =>
+                  (doc.corretorId ?? doc.lead?.corretorId) === user.id ||
+                  (doc.participantes ?? []).some((item) => item.userId === user.id),
               )
             : sold,
         );
@@ -594,7 +634,10 @@ function VendasDocumentacaoPage() {
         return false;
       if (
         applied.corretorId !== "__all__" &&
-        docCorretorId !== applied.corretorId
+        docCorretorId !== applied.corretorId &&
+        !(doc.participantes ?? []).some(
+          (item) => item.userId === applied.corretorId,
+        )
       )
         return false;
       if (applied.origem !== "__all__" && doc.lead?.origem !== applied.origem)
@@ -685,11 +728,16 @@ function VendasDocumentacaoPage() {
 
   const gerenteIdOfCorretor = (corretorId: string) => {
     if (!corretorId) return "";
+    const corretor = docCorretores.find((item) => item.id === corretorId);
     return (
-      docCorretores.find((item) => item.id === corretorId)?.gerenteId ??
+      corretor?.gerenteId ||
+      corretor?.gerente?.id ||
       equipes.find((equipe) =>
         equipe.membros.some((membro) => membro.id === corretorId),
-      )?.gerenteId ??
+      )?.gerenteId ||
+      equipes.find((equipe) =>
+        equipe.membros.some((membro) => membro.id === corretorId),
+      )?.gerente?.id ||
       ""
     );
   };
@@ -778,6 +826,14 @@ function VendasDocumentacaoPage() {
     }
     if (isSolo) form.gerenteId = "";
     setEditForm(form);
+    setParticipantesEdit(
+      participantesIniciais({
+        salvos: doc.participantes,
+        corretorId: form.corretorId,
+        gerenteId: form.gerenteId,
+        isSolo,
+      }),
+    );
     try {
       await ensureEditCatalogs();
       setEditOpen(true);
@@ -803,6 +859,14 @@ function VendasDocumentacaoPage() {
       toast.error("VGV inválido.");
       return;
     }
+    const participantesSalvar = isSolo
+      ? participantesEdit.filter((item) => item.papel === "corretor")
+      : participantesEdit;
+    const erroParticipantes = validarParticipantesForm(participantesSalvar);
+    if (erroParticipantes) {
+      toast.error(erroParticipantes);
+      return;
+    }
     setSaving(true);
     try {
       const saved = await updateDocumentacao(editing.id, {
@@ -815,6 +879,7 @@ function VendasDocumentacaoPage() {
         gerenteId: isSolo ? null : editForm.gerenteId || null,
         dataVenda: editForm.dataVenda || null,
         vgv: vgv == null ? null : Math.round(vgv),
+        participantes: participantesParaApi(participantesSalvar),
       });
       setDocs((current) =>
         current.map((item) => (item.id === saved.id ? saved : item)),
@@ -944,12 +1009,22 @@ function VendasDocumentacaoPage() {
         <VendasTodosPanel
           lancamentos={verLancamentos ? filtered : []}
           usados={verUsados}
+          canEdit={canEdit}
           onAcompanhar={setFluxo}
+          onEditar={openEdit}
+          carga={carga}
+          onEditarUsado={setUsadoEditando}
           dataDe={applied.dataDe}
           dataAte={applied.dataAte}
         />
       ) : null}
-      {abaAtiva === "usados" ? <VendasUsadosPanel /> : null}
+      {abaAtiva === "usados" ? (
+        <VendasUsadosPanel
+          canEdit={canEdit}
+          carga={carga}
+          onEditar={setUsadoEditando}
+        />
+      ) : null}
       {abaAtiva === "locacao" ? <VendasLocacaoPanel /> : null}
       {abaAtiva === "lancamentos" ? (
       <>
@@ -988,7 +1063,16 @@ function VendasDocumentacaoPage() {
           active={comVgv}
           onClick={() => {
             if (comVgv) verTodasAsVendas();
-            else void navigate({ to: "/vendas", search: { comVgv: true } });
+            else
+              void navigate({
+                to: "/vendas",
+                search: {
+                  ...(periodoDoLink
+                    ? { de: periodoDoLink.de, ate: periodoDoLink.ate }
+                    : {}),
+                  comVgv: true,
+                },
+              });
           }}
         />
         <div className="rounded-xl border border-[#9DCEF5] bg-gradient-to-br from-[#D3ECFE] to-[#F4F9FE] px-3.5 py-3 dark:border-[#2E90FA]/40 dark:from-[#13283a] dark:to-[#141a22]">
@@ -1333,6 +1417,8 @@ function VendasDocumentacaoPage() {
         )}
       </Card>
       </PagePanel>
+      </>
+      ) : null}
 
       <FormDialogShell
         open={editOpen}
@@ -1477,32 +1563,16 @@ function VendasDocumentacaoPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                {!isSolo ? (
-                  <div className="space-y-2">
-                    <Label>Gerente</Label>
-                    <Select
-                      value={editForm.gerenteId || "__none__"}
-                      onValueChange={(value) =>
-                        setEditForm((prev) => ({
-                          ...prev,
-                          gerenteId: value === "__none__" ? "" : value,
-                        }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">—</SelectItem>
-                        {gerenteSelectOptions.map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Participantes e % do VGV</Label>
+                  <VendaParticipantesFields
+                    participantes={participantesEdit}
+                    onChange={setParticipantesEdit}
+                    corretores={corretorSelectOptions}
+                    gerentes={gerenteSelectOptions}
+                    gerenteIdOfCorretor={gerenteIdOfCorretor}
+                  />
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="venda-data">Data da venda</Label>
                   <Input
@@ -1546,8 +1616,14 @@ function VendasDocumentacaoPage() {
           </FormDialogBody>
         </form>
       </FormDialogShell>
-      </>
-      ) : null}
+      <VendaUsadoParticipantesDialog
+        venda={usadoEditando}
+        open={usadoEditando != null}
+        onOpenChange={(open) => {
+          if (!open) setUsadoEditando(null);
+        }}
+        onSaved={() => setCarga((n) => n + 1)}
+      />
       <FormDialogShell
         open={fluxo != null}
         onOpenChange={(open) => {
@@ -1714,7 +1790,15 @@ function enderecoUsado(item: VendaUsado) {
     .join(", ");
 }
 
-function VendasUsadosPanel() {
+function VendasUsadosPanel({
+  canEdit,
+  carga,
+  onEditar,
+}: {
+  canEdit: boolean;
+  carga: number;
+  onEditar: (venda: VendaUsado) => void;
+}) {
   const [items, setItems] = useState<VendaUsado[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -1741,7 +1825,7 @@ function VendasUsadosPanel() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [carga]);
 
   if (loading) {
     return (
@@ -1792,11 +1876,26 @@ function VendasUsadosPanel() {
                   <TableCell>{VENDA_STATUS_LABEL[item.status]}</TableCell>
                   <TableCell>{item.precoVenda != null ? brl(item.precoVenda) : "—"}</TableCell>
                   <TableCell>
-                    <Button asChild variant="outline" size="sm">
-                      <Link to="/imoveis-usados/vendas/$id" params={{ id: item.id }}>
-                        Abrir
-                      </Link>
-                    </Button>
+                    <div className="flex justify-end gap-1">
+                      <Button asChild variant="outline" size="sm">
+                        <Link to="/imoveis-usados/vendas/$id" params={{ id: item.id }}>
+                          Abrir
+                        </Link>
+                      </Button>
+                      {canEdit ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Editar participantes"
+                          onClick={() => onEditar(item)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                          <span className="sr-only">Editar participantes</span>
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))
@@ -1830,13 +1929,21 @@ function TipoVendaBadge({ tipo }: { tipo: string }) {
 function VendasTodosPanel({
   lancamentos,
   usados,
+  canEdit,
+  carga,
   onAcompanhar,
+  onEditar,
+  onEditarUsado,
   dataDe,
   dataAte,
 }: {
   lancamentos: Documentacao[];
   usados: boolean;
+  canEdit: boolean;
+  carga: number;
   onAcompanhar: (doc: Documentacao) => void;
+  onEditar: (doc: Documentacao) => void;
+  onEditarUsado: (venda: VendaUsado) => void;
   dataDe: string;
   dataAte: string;
 }) {
@@ -1867,7 +1974,7 @@ function VendasTodosPanel({
     return () => {
       active = false;
     };
-  }, [usados]);
+  }, [usados, carga]);
 
   if (loading) {
     return (
@@ -1890,12 +1997,16 @@ function VendasTodosPanel({
     valor: string;
     dia: string;
     doc?: Documentacao;
+    usado?: VendaUsado;
   }[] = [
     ...lancamentos.map((doc) => ({
       id: `lanc-${doc.id}`,
-      tipo: "Lançamento",
+      tipo: doc.origem === "usado" ? "Usado" : "Lançamento",
       cliente: doc.nome,
-      referencia: doc.empreendimento?.nome ?? "—",
+      referencia:
+        doc.origem === "usado"
+          ? doc.matricula || doc.empreendimento?.nome || "Imóvel usado"
+          : (doc.empreendimento?.nome ?? "—"),
       responsavel: doc.corretor?.name ?? doc.lead?.corretor?.name ?? "—",
       valor: doc.vgv != null ? brl(doc.vgv) : "—",
       dia: dateDay(doc.dataVenda) || dateDay(doc.createdAt),
@@ -1906,9 +2017,16 @@ function VendasTodosPanel({
       tipo: "Usado",
       cliente: item.imovel.proprietario?.nome ?? "—",
       referencia: enderecoUsado(item) || "Imóvel",
-      responsavel: item.responsavel?.name ?? "—",
+      responsavel:
+        item.participantes && item.participantes.length > 1
+          ? item.participantes
+              .map((participante) => participante.user?.name)
+              .filter(Boolean)
+              .join(", ") || item.responsavel?.name || "—"
+          : (item.responsavel?.name ?? "—"),
       valor: item.precoVenda != null ? brl(item.precoVenda) : "—",
       dia: dateDay(item.updatedAt),
+      usado: item,
     })),
   ].filter((row) => {
     if (!dataDe && !dataAte) return true;
@@ -2004,17 +2122,55 @@ function VendasTodosPanel({
                   {row.valor}
                 </TableCell>
                 <TableCell className="py-3.5 text-right">
-                  {row.doc ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8"
-                      onClick={() => onAcompanhar(row.doc!)}
-                    >
-                      Acompanhar
-                    </Button>
-                  ) : null}
+                  <div className="flex justify-end gap-1">
+                    {row.doc ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8"
+                        onClick={() => onAcompanhar(row.doc!)}
+                      >
+                        Acompanhar
+                      </Button>
+                    ) : null}
+                    {row.usado ? (
+                      <Button asChild variant="outline" size="sm" className="h-8">
+                        <Link
+                          to="/imoveis-usados/vendas/$id"
+                          params={{ id: row.usado.id }}
+                        >
+                          Abrir
+                        </Link>
+                      </Button>
+                    ) : null}
+                    {canEdit && row.doc ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Editar venda"
+                        onClick={() => void onEditar(row.doc!)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                        <span className="sr-only">Editar venda</span>
+                      </Button>
+                    ) : null}
+                    {canEdit && row.usado ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Editar participantes"
+                        onClick={() => onEditarUsado(row.usado!)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                        <span className="sr-only">Editar participantes</span>
+                      </Button>
+                    ) : null}
+                  </div>
                 </TableCell>
               </TableRow>
             ))
@@ -2204,6 +2360,25 @@ function ImportarVendasButton({ onImported }: { onImported: () => void }) {
                 </p>
               </div>
             </div>
+            <UploadCard
+              icon={<FileSpreadsheet className="size-4" />}
+              title="Planilha"
+              description="Excel com as vendas, uma linha por venda."
+            >
+              <UploadDropzone
+                accept=".xlsx,.xls"
+                busy={enviando}
+                title="Arraste a planilha ou clique para enviar"
+                hint="O arquivo é lido antes da confirmação"
+                formats="XLSX ou XLS"
+                onFiles={(files) => {
+                  const file = files[0];
+                  if (!file) return;
+                  setAberto(false);
+                  void escolher(file);
+                }}
+              />
+            </UploadCard>
           </div>
           <DialogFooter className="gap-2 border-t px-6 py-4 sm:gap-2">
             <Button type="button" variant="outline" className="rounded-full" onClick={baixarModeloVendas}>

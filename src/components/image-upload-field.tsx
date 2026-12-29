@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2, Upload } from "lucide-react";
+import { UploadDropzone } from "@/components/upload-card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,18 @@ export function ImageUploadField({
       {hint ? (
         <p className="text-xs text-muted-foreground">{hint}</p>
       ) : null}
+      {images.length === 0 ? (
+        <UploadDropzone
+          accept={IMAGE_UPLOAD_ACCEPT}
+          multiple={remaining > 1}
+          disabled={!canAdd}
+          busy={busy}
+          title="Arraste a foto ou clique para enviar"
+          hint={recommendedSize ? `Tamanho ideal ${recommendedSize}` : hint}
+          formats="JPG, PNG ou WEBP"
+          onFiles={(files) => onAdd(files.slice(0, remaining))}
+        />
+      ) : (
       <div
         className={cn(
           "grid gap-2",
@@ -117,10 +130,15 @@ export function ImageUploadField({
                   type="button"
                   disabled={!canAdd}
                   onClick={() => inputRef.current?.click()}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    handleFiles(event.dataTransfer.files);
+                  }}
                   className={cn(
-                    "flex h-full w-full flex-col items-center justify-center gap-1 text-sm text-muted-foreground transition-colors",
+                    "flex h-full w-full flex-col items-center justify-center gap-1 border border-dashed border-[#C5D5E0] bg-[#F4F8FB] text-sm text-muted-foreground transition-colors dark:border-white/15 dark:bg-white/[0.03]",
                     canAdd
-                      ? "hover:bg-primary/10"
+                      ? "hover:border-[#079ED4]"
                       : "cursor-not-allowed opacity-60",
                     busy && "pointer-events-none opacity-70",
                   )}
@@ -128,9 +146,12 @@ export function ImageUploadField({
                   {busy ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
                   ) : (
-                    <ImagePlus className="h-5 w-5 text-primary" />
+                    <Upload className="h-5 w-5 text-[#079ED4]" />
                   )}
-                  <span>{busy ? "Enviando…" : slotLabel}</span>
+                  <span className="font-medium text-[#0B3148] dark:text-foreground">
+                    {busy ? "Enviando…" : "Arraste a foto ou clique para enviar"}
+                  </span>
+                  <span className="text-[11px]">{slotLabel}</span>
                   {!busy && recommendedSize ? (
                     <span className="mt-0.5 flex flex-col items-center leading-tight">
                       <span className="rounded-md bg-background/90 px-1.5 py-0.5 text-[10px] font-bold tabular-nums tracking-wide text-foreground">
@@ -147,6 +168,7 @@ export function ImageUploadField({
           );
         })}
       </div>
+      )}
       <input
         ref={inputRef}
         type="file"
