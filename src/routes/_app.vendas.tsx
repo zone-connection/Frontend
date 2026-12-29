@@ -288,6 +288,31 @@ const AVATAR_TONES = [
   "bg-[#164866]",
 ];
 
+function vendaComMaisDeUmaParte(
+  participantes?: Array<{ userId: string; papel: string }> | null,
+) {
+  const rows = participantes ?? [];
+  const corretores = new Set(
+    rows.filter((item) => item.papel !== "gerente").map((item) => item.userId),
+  );
+  const gerentes = new Set(
+    rows.filter((item) => item.papel === "gerente").map((item) => item.userId),
+  );
+  return corretores.size > 1 || gerentes.size > 1;
+}
+
+function nomesParticipantes(
+  participantes?: Array<{ user?: { name: string } | null }> | null,
+) {
+  return (participantes ?? [])
+    .map((item) => item.user?.name)
+    .filter((name): name is string => Boolean(name))
+    .join(", ");
+}
+
+const VENDA_COMPARTILHADA_ROW =
+  "bg-[#F4EEFF] hover:bg-[#EBE3FF] data-[state=selected]:bg-[#EBE3FF]";
+
 function PersonCell({ name, detail }: { name: string; detail?: string }) {
   const tone = AVATAR_TONES[name.charCodeAt(0) % AVATAR_TONES.length];
   return (
@@ -1273,7 +1298,7 @@ function VendasDocumentacaoPage() {
       </FiltrosPainel>
       </div>
 
-      <PagePanel className={cn("mt-4", VENDA_PANEL)} title="Lista de vendas" description="Vendas no recorte filtrado." action={<span className="text-xs text-[#8B98A3]">{filtered.length} resultados</span>}>
+      <PagePanel className={cn("mt-4", VENDA_PANEL)} title="Lista de vendas" description="Vendas no recorte filtrado." action={<span className="flex items-center gap-2 text-xs text-[#8B98A3]">{filtered.some((doc) => vendaComMaisDeUmaParte(doc.participantes)) ? <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4EEFF] px-2 py-0.5 font-semibold text-[#6D28D9] ring-1 ring-inset ring-[#DDD0FA]"><span className="size-2 rounded-full bg-[#8B5CF6]" />Mais de uma parte</span> : null}{filtered.length} resultados</span>}>
       <Card className="overflow-hidden rounded-xl border-0 bg-transparent shadow-none">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
@@ -1310,8 +1335,13 @@ function VendasDocumentacaoPage() {
                     const origemLabel = displayFonte(
                       doc.lead?.origem || doc.fonte,
                     );
+                    const compartilhada = vendaComMaisDeUmaParte(doc.participantes);
                     return (
-                      <TableRow key={doc.id}>
+                      <TableRow
+                        key={doc.id}
+                        className={compartilhada ? VENDA_COMPARTILHADA_ROW : undefined}
+                        title={compartilhada ? "Venda com mais de uma parte" : undefined}
+                      >
                         <TableCell>
                           <PersonCell
                             name={doc.nome}
@@ -1340,7 +1370,14 @@ function VendasDocumentacaoPage() {
                         ) : null}
                         <TableCell>
                           <PersonCell
-                            name={doc.corretor?.name ?? doc.lead?.corretor?.name ?? "—"}
+                            name={
+                              compartilhada
+                                ? nomesParticipantes(doc.participantes) ||
+                                  doc.corretor?.name ||
+                                  doc.lead?.corretor?.name ||
+                                  "—"
+                                : (doc.corretor?.name ?? doc.lead?.corretor?.name ?? "—")
+                            }
                           />
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
@@ -1866,13 +1903,23 @@ function VendasUsadosPanel({
                 </TableCell>
               </TableRow>
             ) : (
-              items.map((item) => (
-                <TableRow key={item.id}>
+              items.map((item) => {
+                const compartilhada = vendaComMaisDeUmaParte(item.participantes);
+                return (
+                <TableRow
+                  key={item.id}
+                  className={compartilhada ? VENDA_COMPARTILHADA_ROW : undefined}
+                  title={compartilhada ? "Venda com mais de uma parte" : undefined}
+                >
                   <TableCell>
                     <div className="font-medium text-[#0B3148]">{enderecoUsado(item) || "Imóvel"}</div>
                     <div className="text-xs text-[#8B98A3]">{item.imovel.tipo}</div>
                   </TableCell>
-                  <TableCell>{item.responsavel?.name ?? "—"}</TableCell>
+                  <TableCell>
+                    {compartilhada
+                      ? nomesParticipantes(item.participantes) || item.responsavel?.name || "—"
+                      : (item.responsavel?.name ?? "—")}
+                  </TableCell>
                   <TableCell>{VENDA_STATUS_LABEL[item.status]}</TableCell>
                   <TableCell>{item.precoVenda != null ? brl(item.precoVenda) : "—"}</TableCell>
                   <TableCell>
@@ -1898,7 +1945,8 @@ function VendasUsadosPanel({
                     </div>
                   </TableCell>
                 </TableRow>
-              ))
+                );
+              })
             )}
           </TableBody>
         </Table>
@@ -1996,10 +2044,13 @@ function VendasTodosPanel({
     responsavel: string;
     valor: string;
     dia: string;
+    compartilhada: boolean;
     doc?: Documentacao;
     usado?: VendaUsado;
   }[] = [
-    ...lancamentos.map((doc) => ({
+    ...lancamentos.map((doc) => {
+      const compartilhada = vendaComMaisDeUmaParte(doc.participantes);
+      return {
       id: `lanc-${doc.id}`,
       tipo: doc.origem === "usado" ? "Usado" : "Lançamento",
       cliente: doc.nome,
@@ -2007,27 +2058,34 @@ function VendasTodosPanel({
         doc.origem === "usado"
           ? doc.matricula || doc.empreendimento?.nome || "Imóvel usado"
           : (doc.empreendimento?.nome ?? "—"),
-      responsavel: doc.corretor?.name ?? doc.lead?.corretor?.name ?? "—",
+      responsavel: compartilhada
+        ? nomesParticipantes(doc.participantes) ||
+          doc.corretor?.name ||
+          doc.lead?.corretor?.name ||
+          "—"
+        : (doc.corretor?.name ?? doc.lead?.corretor?.name ?? "—"),
       valor: doc.vgv != null ? brl(doc.vgv) : "—",
       dia: dateDay(doc.dataVenda) || dateDay(doc.createdAt),
+      compartilhada,
       doc,
-    })),
-    ...usadosItems.map((item) => ({
+    };
+    }),
+    ...usadosItems.map((item) => {
+      const compartilhada = vendaComMaisDeUmaParte(item.participantes);
+      return {
       id: `usado-${item.id}`,
       tipo: "Usado",
       cliente: item.imovel.proprietario?.nome ?? "—",
       referencia: enderecoUsado(item) || "Imóvel",
-      responsavel:
-        item.participantes && item.participantes.length > 1
-          ? item.participantes
-              .map((participante) => participante.user?.name)
-              .filter(Boolean)
-              .join(", ") || item.responsavel?.name || "—"
-          : (item.responsavel?.name ?? "—"),
+      responsavel: compartilhada
+        ? nomesParticipantes(item.participantes) || item.responsavel?.name || "—"
+        : (item.responsavel?.name ?? "—"),
       valor: item.precoVenda != null ? brl(item.precoVenda) : "—",
       dia: dateDay(item.updatedAt),
+      compartilhada,
       usado: item,
-    })),
+    };
+    }),
   ].filter((row) => {
     if (!dataDe && !dataAte) return true;
     if (!row.dia) return false;
@@ -2070,6 +2128,12 @@ function VendasTodosPanel({
                   : `${item.tipo.toLowerCase()}s`}
             </span>
           ))}
+          {linhas.some((row) => row.compartilhada) ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4EEFF] px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9] ring-1 ring-inset ring-[#DDD0FA]">
+              <span className="size-2 rounded-full bg-[#8B5CF6]" />
+              Mais de uma parte
+            </span>
+          ) : null}
         </div>
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8B98A3]" />
@@ -2105,7 +2169,11 @@ function VendasTodosPanel({
             </TableRow>
           ) : (
             visiveis.map((row) => (
-              <TableRow key={row.id} className="hover:bg-muted/40">
+              <TableRow
+                key={row.id}
+                className={row.compartilhada ? VENDA_COMPARTILHADA_ROW : "hover:bg-muted/40"}
+                title={row.compartilhada ? "Venda com mais de uma parte" : undefined}
+              >
                 <TableCell className="py-3.5">
                   <TipoVendaBadge tipo={row.tipo} />
                 </TableCell>
