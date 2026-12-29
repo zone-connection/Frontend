@@ -719,6 +719,12 @@ export function ComercialFunilBoard({
   }, [applyFunnelEtapas, refreshLeads]);
 
   useEffect(() => {
+    void fetchDocumentacaoCorretores()
+      .then(setDocCorretoresFunil)
+      .catch(() => setDocCorretoresFunil([]));
+  }, []);
+
+  useEffect(() => {
     if (isSolo || isPlatformAdmin || (user?.role !== "admin" && !isGerente))
       return;
     let cancelled = false;
@@ -2037,11 +2043,16 @@ export function ComercialFunilBoard({
 
   const gerenteIdOfCorretorFunil = (corretorId: string) => {
     if (!corretorId) return "";
+    const corretor = docCorretoresFunil.find((item) => item.id === corretorId);
     return (
-      docCorretoresFunil.find((item) => item.id === corretorId)?.gerenteId ??
+      corretor?.gerenteId ||
+      corretor?.gerente?.id ||
       equipes.find((equipe) =>
         equipe.membros.some((membro) => membro.id === corretorId),
-      )?.gerenteId ??
+      )?.gerenteId ||
+      equipes.find((equipe) =>
+        equipe.membros.some((membro) => membro.id === corretorId),
+      )?.gerente?.id ||
       ""
     );
   };

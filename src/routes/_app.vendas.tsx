@@ -43,11 +43,13 @@ import {
 import { SemConexao } from "@/components/sem-conexao";
 import { DocumentosPanel } from "@/components/documentos-panel";
 import {
+  participantesIniciais,
   participantesParaApi,
   validarParticipantesForm,
   VendaParticipantesFields,
   type ParticipanteVendaForm,
 } from "@/components/venda-participantes-fields";
+import { VendaUsadoParticipantesDialog } from "@/components/venda-usado-participantes-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -433,6 +435,7 @@ function VendasDocumentacaoPage() {
   const [construtoras, setConstrutoras] = useState<Construtora[]>([]);
   const [empreendimentos, setEmpreendimentos] = useState<Empreendimento[]>([]);
   const [editing, setEditing] = useState<Documentacao | null>(null);
+  const [usadoEditando, setUsadoEditando] = useState<VendaUsado | null>(null);
   const [participantesEdit, setParticipantesEdit] = useState<
     ParticipanteVendaForm[]
   >([]);
@@ -539,7 +542,9 @@ function VendasDocumentacaoPage() {
         setDocs(
           ownSalesOnly && user?.id
             ? sold.filter(
-                (doc) => (doc.corretorId ?? doc.lead?.corretorId) === user.id,
+                (doc) =>
+                  (doc.corretorId ?? doc.lead?.corretorId) === user.id ||
+                  (doc.participantes ?? []).some((item) => item.userId === user.id),
               )
             : sold,
         );
@@ -629,7 +634,10 @@ function VendasDocumentacaoPage() {
         return false;
       if (
         applied.corretorId !== "__all__" &&
-        docCorretorId !== applied.corretorId
+        docCorretorId !== applied.corretorId &&
+        !(doc.participantes ?? []).some(
+          (item) => item.userId === applied.corretorId,
+        )
       )
         return false;
       if (applied.origem !== "__all__" && doc.lead?.origem !== applied.origem)
@@ -720,11 +728,16 @@ function VendasDocumentacaoPage() {
 
   const gerenteIdOfCorretor = (corretorId: string) => {
     if (!corretorId) return "";
+    const corretor = docCorretores.find((item) => item.id === corretorId);
     return (
-      docCorretores.find((item) => item.id === corretorId)?.gerenteId ??
+      corretor?.gerenteId ||
+      corretor?.gerente?.id ||
       equipes.find((equipe) =>
         equipe.membros.some((membro) => membro.id === corretorId),
-      )?.gerenteId ??
+      )?.gerenteId ||
+      equipes.find((equipe) =>
+        equipe.membros.some((membro) => membro.id === corretorId),
+      )?.gerente?.id ||
       ""
     );
   };
@@ -813,33 +826,14 @@ function VendasDocumentacaoPage() {
     }
     if (isSolo) form.gerenteId = "";
     setEditForm(form);
-    const salvos = doc.participantes ?? [];
-    if (salvos.length > 0) {
-      setParticipantesEdit(
-        salvos.map((item) => ({
-          userId: item.userId,
-          papel: item.papel === "gerente" ? "gerente" : "corretor",
-          percentualVgv: String(item.percentualVgv ?? ""),
-        })),
-      );
-    } else {
-      const atuais: ParticipanteVendaForm[] = [];
-      if (form.corretorId) {
-        atuais.push({
-          userId: form.corretorId,
-          papel: "corretor",
-          percentualVgv: form.gerenteId && !isSolo ? "50" : "100",
-        });
-      }
-      if (form.gerenteId && !isSolo) {
-        atuais.push({
-          userId: form.gerenteId,
-          papel: "gerente",
-          percentualVgv: "50",
-        });
-      }
-      setParticipantesEdit(atuais);
-    }
+    setParticipantesEdit(
+      participantesIniciais({
+        salvos: doc.participantes,
+        corretorId: form.corretorId,
+        gerenteId: form.gerenteId,
+        isSolo,
+      }),
+    );
     try {
       await ensureEditCatalogs();
       setEditOpen(true);
@@ -1015,12 +1009,22 @@ function VendasDocumentacaoPage() {
         <VendasTodosPanel
           lancamentos={verLancamentos ? filtered : []}
           usados={verUsados}
+          canEdit={canEdit}
           onAcompanhar={setFluxo}
+          onEditar={openEdit}
+          carga={carga}
+          onEditarUsado={setUsadoEditando}
           dataDe={applied.dataDe}
           dataAte={applied.dataAte}
         />
       ) : null}
-      {abaAtiva === "usados" ? <VendasUsadosPanel /> : null}
+      {abaAtiva === "usados" ? (
+        <VendasUsadosPanel
+          canEdit={canEdit}
+          carga={carga}
+          onEditar={setUsadoEditando}
+        />
+      ) : null}
       {abaAtiva === "locacao" ? <VendasLocacaoPanel /> : null}
       {abaAtiva === "lancamentos" ? (
       <>
@@ -1413,6 +1417,8 @@ function VendasDocumentacaoPage() {
         )}
       </Card>
       </PagePanel>
+      </>
+      ) : null}
 
       <FormDialogShell
         open={editOpen}
@@ -1610,8 +1616,14 @@ function VendasDocumentacaoPage() {
           </FormDialogBody>
         </form>
       </FormDialogShell>
-      </>
-      ) : null}
+      <VendaUsadoParticipantesDialog
+        venda={usadoEditando}
+        open={usadoEditando != null}
+        onOpenChange={(open) => {
+          if (!open) setUsadoEditando(null);
+        }}
+        onSaved={() => setCarga((n) => n + 1)}
+      />
       <FormDialogShell
         open={fluxo != null}
         onOpenChange={(open) => {
@@ -1778,7 +1790,15 @@ function enderecoUsado(item: VendaUsado) {
     .join(", ");
 }
 
-function VendasUsadosPanel() {
+function VendasUsadosPanel({
+  canEdit,
+  carga,
+  onEditar,
+}: {
+  canEdit: boolean;
+  carga: number;
+  onEditar: (venda: VendaUsado) => void;
+}) {
   const [items, setItems] = useState<VendaUsado[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -1805,7 +1825,7 @@ function VendasUsadosPanel() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [carga]);
 
   if (loading) {
     return (
@@ -1856,11 +1876,26 @@ function VendasUsadosPanel() {
                   <TableCell>{VENDA_STATUS_LABEL[item.status]}</TableCell>
                   <TableCell>{item.precoVenda != null ? brl(item.precoVenda) : "—"}</TableCell>
                   <TableCell>
-                    <Button asChild variant="outline" size="sm">
-                      <Link to="/imoveis-usados/vendas/$id" params={{ id: item.id }}>
-                        Abrir
-                      </Link>
-                    </Button>
+                    <div className="flex justify-end gap-1">
+                      <Button asChild variant="outline" size="sm">
+                        <Link to="/imoveis-usados/vendas/$id" params={{ id: item.id }}>
+                          Abrir
+                        </Link>
+                      </Button>
+                      {canEdit ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Editar participantes"
+                          onClick={() => onEditar(item)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                          <span className="sr-only">Editar participantes</span>
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))
@@ -1894,13 +1929,21 @@ function TipoVendaBadge({ tipo }: { tipo: string }) {
 function VendasTodosPanel({
   lancamentos,
   usados,
+  canEdit,
+  carga,
   onAcompanhar,
+  onEditar,
+  onEditarUsado,
   dataDe,
   dataAte,
 }: {
   lancamentos: Documentacao[];
   usados: boolean;
+  canEdit: boolean;
+  carga: number;
   onAcompanhar: (doc: Documentacao) => void;
+  onEditar: (doc: Documentacao) => void;
+  onEditarUsado: (venda: VendaUsado) => void;
   dataDe: string;
   dataAte: string;
 }) {
@@ -1931,7 +1974,7 @@ function VendasTodosPanel({
     return () => {
       active = false;
     };
-  }, [usados]);
+  }, [usados, carga]);
 
   if (loading) {
     return (
@@ -1954,12 +1997,16 @@ function VendasTodosPanel({
     valor: string;
     dia: string;
     doc?: Documentacao;
+    usado?: VendaUsado;
   }[] = [
     ...lancamentos.map((doc) => ({
       id: `lanc-${doc.id}`,
-      tipo: "Lançamento",
+      tipo: doc.origem === "usado" ? "Usado" : "Lançamento",
       cliente: doc.nome,
-      referencia: doc.empreendimento?.nome ?? "—",
+      referencia:
+        doc.origem === "usado"
+          ? doc.matricula || doc.empreendimento?.nome || "Imóvel usado"
+          : (doc.empreendimento?.nome ?? "—"),
       responsavel: doc.corretor?.name ?? doc.lead?.corretor?.name ?? "—",
       valor: doc.vgv != null ? brl(doc.vgv) : "—",
       dia: dateDay(doc.dataVenda) || dateDay(doc.createdAt),
@@ -1970,9 +2017,16 @@ function VendasTodosPanel({
       tipo: "Usado",
       cliente: item.imovel.proprietario?.nome ?? "—",
       referencia: enderecoUsado(item) || "Imóvel",
-      responsavel: item.responsavel?.name ?? "—",
+      responsavel:
+        item.participantes && item.participantes.length > 1
+          ? item.participantes
+              .map((participante) => participante.user?.name)
+              .filter(Boolean)
+              .join(", ") || item.responsavel?.name || "—"
+          : (item.responsavel?.name ?? "—"),
       valor: item.precoVenda != null ? brl(item.precoVenda) : "—",
       dia: dateDay(item.updatedAt),
+      usado: item,
     })),
   ].filter((row) => {
     if (!dataDe && !dataAte) return true;
@@ -2068,17 +2122,55 @@ function VendasTodosPanel({
                   {row.valor}
                 </TableCell>
                 <TableCell className="py-3.5 text-right">
-                  {row.doc ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8"
-                      onClick={() => onAcompanhar(row.doc!)}
-                    >
-                      Acompanhar
-                    </Button>
-                  ) : null}
+                  <div className="flex justify-end gap-1">
+                    {row.doc ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8"
+                        onClick={() => onAcompanhar(row.doc!)}
+                      >
+                        Acompanhar
+                      </Button>
+                    ) : null}
+                    {row.usado ? (
+                      <Button asChild variant="outline" size="sm" className="h-8">
+                        <Link
+                          to="/imoveis-usados/vendas/$id"
+                          params={{ id: row.usado.id }}
+                        >
+                          Abrir
+                        </Link>
+                      </Button>
+                    ) : null}
+                    {canEdit && row.doc ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Editar venda"
+                        onClick={() => void onEditar(row.doc!)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                        <span className="sr-only">Editar venda</span>
+                      </Button>
+                    ) : null}
+                    {canEdit && row.usado ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Editar participantes"
+                        onClick={() => onEditarUsado(row.usado!)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                        <span className="sr-only">Editar participantes</span>
+                      </Button>
+                    ) : null}
+                  </div>
                 </TableCell>
               </TableRow>
             ))

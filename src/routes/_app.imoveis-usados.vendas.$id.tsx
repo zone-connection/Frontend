@@ -22,6 +22,8 @@ import {
   FormDialogShell,
 } from "@/components/form-dialog";
 import { getSession } from "@/lib/auth";
+import { sessionHasModuleVerb } from "@/lib/user-permissions";
+import { VendaUsadoParticipantesDialog } from "@/components/venda-usado-participantes-dialog";
 import { ImovelFichaFields } from "@/components/imovel-ficha-fields";
 import { fichaToPayload, imovelToFicha } from "@/lib/imovel-ficha";
 import { ImovelFichaVisao } from "@/components/imovel-ficha-visao";
@@ -184,6 +186,12 @@ function VendaUsadoDetalhePage() {
   const { id } = Route.useParams();
   const session = getSession();
   const podeEncaminharPosVenda = canEncaminharPosVendaRole(session?.role);
+  const podeEditarParticipantes =
+    sessionHasModuleVerb(session, "vendas", "edit") ||
+    sessionHasModuleVerb(session, "imoveisUsados", "edit") ||
+    session?.role === "admin" ||
+    session?.role === "gerente";
+  const [participantesOpen, setParticipantesOpen] = useState(false);
   const [tab, setTab] = useState<TabId>("informacoes");
   const [item, setItem] = useState<VendaUsado | null>(null);
   const [posVendaConfirmOpen, setPosVendaConfirmOpen] = useState(false);
@@ -485,6 +493,43 @@ function VendaUsadoDetalhePage() {
             </p>
           </CardContent>
         </Card>
+        {item.status === "vendido" ? (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-base">Participantes e % do VGV</CardTitle>
+              {podeEditarParticipantes ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setParticipantesOpen(true)}
+                >
+                  Editar participantes
+                </Button>
+              ) : null}
+            </CardHeader>
+            <CardContent className="space-y-1 text-sm">
+              {(item.participantes ?? []).length === 0 ? (
+                <p className="text-muted-foreground">
+                  Sem rateio gravado. O valor fica com {item.responsavel.name}.
+                </p>
+              ) : (
+                (item.participantes ?? []).map((participante) => (
+                  <p key={participante.userId}>
+                    {participante.user?.name ?? "Participante"} ·{" "}
+                    {participante.papel === "gerente" ? "Gerente" : "Corretor"} ·{" "}
+                    {Number(participante.percentualVgv).toLocaleString("pt-BR")}%
+                  </p>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        ) : null}
+        <VendaUsadoParticipantesDialog
+          venda={item}
+          open={participantesOpen}
+          onOpenChange={setParticipantesOpen}
+          onSaved={(saved) => setItem(saved)}
+        />
         <Card>
           <CardContent className="pt-6">
             <ImovelFichaVisao imovel={im} />
