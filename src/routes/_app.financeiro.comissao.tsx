@@ -170,25 +170,111 @@ function comissaoParcelada(item: Comissao) {
 }
 
 function comissaoComMaisDeUmaParte(item: Comissao) {
-  const fatias = item.fatias ?? [];
-  const corretores = new Set(
-    fatias.filter((fatia) => fatia.papel !== "gerente").map((fatia) => fatia.userId),
-  );
-  const gerentes = new Set(
-    fatias.filter((fatia) => fatia.papel === "gerente").map((fatia) => fatia.userId),
-  );
+  const corretores = new Set([
+    ...(item.fatias ?? [])
+      .filter((fatia) => fatia.papel !== "gerente")
+      .map((fatia) => fatia.userId),
+    ...(item.participantesVenda ?? [])
+      .filter((participante) => participante.papel !== "gerente")
+      .map((participante) => participante.userId),
+  ]);
+  const gerentes = new Set([
+    ...(item.fatias ?? [])
+      .filter((fatia) => fatia.papel === "gerente")
+      .map((fatia) => fatia.userId),
+    ...(item.participantesVenda ?? [])
+      .filter((participante) => participante.papel === "gerente")
+      .map((participante) => participante.userId),
+  ]);
   return corretores.size > 1 || gerentes.size > 1;
+}
+
+function participantesDoPapel(item: Comissao, papel: "corretor" | "gerente") {
+  return (item.participantesVenda ?? []).filter((participante) =>
+    papel === "gerente"
+      ? participante.papel === "gerente"
+      : participante.papel !== "gerente",
+  );
+}
+
+function fatiasDoPapel(item: Comissao, papel: "corretor" | "gerente") {
+  const fatias = (item.fatias ?? []).filter((fatia) =>
+    papel === "gerente" ? fatia.papel === "gerente" : fatia.papel !== "gerente",
+  );
+  const daVenda = participantesDoPapel(item, papel);
+  const fatiasCobremVenda =
+    daVenda.length > 0 &&
+    daVenda.every((participante) =>
+      fatias.some((fatia) => fatia.userId === participante.userId),
+    );
+  if (fatias.length > 0 && (daVenda.length === 0 || fatiasCobremVenda)) {
+    return fatias;
+  }
+  if (daVenda.length === 0) return fatias;
+  const totalPercentual =
+    papel === "gerente"
+      ? numberValue(item.percentualGerente)
+      : numberValue(item.percentualCorretor);
+  const totalValor =
+    papel === "gerente"
+      ? numberValue(item.valorGerente)
+      : numberValue(item.valorCorretor);
+  const peso = daVenda.reduce(
+    (total, participante) => total + Number(participante.percentualVgv || 0),
+    0,
+  );
+  const partes = daVenda.map((participante) =>
+    peso > 0
+      ? Number(participante.percentualVgv || 0) / peso
+      : 1 / daVenda.length,
+  );
+  const percentuais = partes.map(
+    (parte) => Math.round(totalPercentual * parte * 100) / 100,
+  );
+  const valores = partes.map(
+    (parte) => Math.round(totalValor * parte * 100) / 100,
+  );
+  const ultimo = daVenda.length - 1;
+  percentuais[ultimo] =
+    Math.round(
+      (totalPercentual -
+        percentuais.slice(0, -1).reduce((soma, valor) => soma + valor, 0)) *
+        100,
+    ) / 100;
+  valores[ultimo] =
+    Math.round(
+      (totalValor - valores.slice(0, -1).reduce((soma, valor) => soma + valor, 0)) *
+        100,
+    ) / 100;
+  return daVenda.map((participante, index) => ({
+    userId: participante.userId,
+    papel,
+    percentual: percentuais[index] ?? 0,
+    valor: valores[index] ?? 0,
+    nome: participante.nome,
+  }));
 }
 
 function nomesCorretoresDaComissao(item: Comissao) {
   const nomes = [
     ...new Set(
-      (item.fatias ?? [])
-        .filter((fatia) => fatia.papel !== "gerente" && fatia.nome.trim())
-        .map((fatia) => fatia.nome.trim()),
+      fatiasDoPapel(item, "corretor")
+        .map((fatia) => fatia.nome.trim())
+        .filter(Boolean),
     ),
   ];
   return nomes.length > 0 ? nomes.join(", ") : relationName(item.corretor);
+}
+
+function nomesGerentesDaComissao(item: Comissao) {
+  const nomes = [
+    ...new Set(
+      fatiasDoPapel(item, "gerente")
+        .map((fatia) => fatia.nome.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return nomes.length > 0 ? nomes.join(", ") : relationName(item.gerente);
 }
 
 const COMISSAO_PARCELADA_ROW =
@@ -1769,11 +1855,11 @@ function Page() {
                 />
                 <DetailField
                   label="Corretor"
-                  value={relationName(detail.corretor)}
+                  value={nomesCorretoresDaComissao(detail)}
                 />
                 <DetailField
                   label="Gerente"
-                  value={relationName(detail.gerente)}
+                  value={nomesGerentesDaComissao(detail)}
                 />
                 <DetailField
                   label="Equipe"
@@ -1866,15 +1952,35 @@ function Page() {
                       label="Tributos"
                       value={`${numberValue(detail.percentualTributos).toLocaleString("pt-BR")}%`}
                     />
-                    <DetailField
-                      label={isSolo ? "Uso pessoal" : "Corretor"}
-                      value={`${numberValue(detail.percentualCorretor).toLocaleString("pt-BR")}%`}
-                    />
-                    {!isSolo ? (
+                    {fatiasDoPapel(detail, "corretor").length > 1 ? (
+                      fatiasDoPapel(detail, "corretor").map((fatia) => (
+                        <DetailField
+                          key={`pct-corretor-${fatia.userId}`}
+                          label={`Corretor · ${fatia.nome}`}
+                          value={`${numberValue(fatia.percentual).toLocaleString("pt-BR")}%`}
+                        />
+                      ))
+                    ) : (
                       <DetailField
-                        label="Gerente"
-                        value={`${numberValue(detail.percentualGerente).toLocaleString("pt-BR")}%`}
+                        label={isSolo ? "Uso pessoal" : "Corretor"}
+                        value={`${numberValue(detail.percentualCorretor).toLocaleString("pt-BR")}%`}
                       />
+                    )}
+                    {!isSolo ? (
+                      fatiasDoPapel(detail, "gerente").length > 1 ? (
+                        fatiasDoPapel(detail, "gerente").map((fatia) => (
+                          <DetailField
+                            key={`pct-gerente-${fatia.userId}`}
+                            label={`Gerente · ${fatia.nome}`}
+                            value={`${numberValue(fatia.percentual).toLocaleString("pt-BR")}%`}
+                          />
+                        ))
+                      ) : (
+                        <DetailField
+                          label="Gerente"
+                          value={`${numberValue(detail.percentualGerente).toLocaleString("pt-BR")}%`}
+                        />
+                      )
                     ) : null}
                     <DetailField
                       label="Caixa"
@@ -2016,15 +2122,35 @@ function Page() {
                         </span>
                       }
                     />
-                    <DetailField
-                      label={isSolo ? "Uso pessoal" : "Corretor"}
-                      value={brl(numberValue(detail.valorCorretor))}
-                    />
-                    {!isSolo ? (
+                    {fatiasDoPapel(detail, "corretor").length > 1 ? (
+                      fatiasDoPapel(detail, "corretor").map((fatia) => (
+                        <DetailField
+                          key={`valor-corretor-${fatia.userId}`}
+                          label={`Corretor · ${fatia.nome}`}
+                          value={brl(numberValue(fatia.valor))}
+                        />
+                      ))
+                    ) : (
                       <DetailField
-                        label="Gerente"
-                        value={brl(numberValue(detail.valorGerente))}
+                        label={isSolo ? "Uso pessoal" : "Corretor"}
+                        value={brl(numberValue(detail.valorCorretor))}
                       />
+                    )}
+                    {!isSolo ? (
+                      fatiasDoPapel(detail, "gerente").length > 1 ? (
+                        fatiasDoPapel(detail, "gerente").map((fatia) => (
+                          <DetailField
+                            key={`valor-gerente-${fatia.userId}`}
+                            label={`Gerente · ${fatia.nome}`}
+                            value={brl(numberValue(fatia.valor))}
+                          />
+                        ))
+                      ) : (
+                        <DetailField
+                          label="Gerente"
+                          value={brl(numberValue(detail.valorGerente))}
+                        />
+                      )
                     ) : null}
                     <DetailField
                       label="Caixa"

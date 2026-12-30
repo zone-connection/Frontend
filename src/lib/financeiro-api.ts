@@ -135,6 +135,12 @@ export type Comissao = {
     valor: number;
     nome: string;
   }>;
+  participantesVenda?: Array<{
+    userId: string;
+    papel: string;
+    percentualVgv: number;
+    nome: string;
+  }>;
   quantidadeParcelas?: number;
   parcelas?: Array<{
     numero: number;

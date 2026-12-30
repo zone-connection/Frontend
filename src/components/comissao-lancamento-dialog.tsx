@@ -449,10 +449,18 @@ function agruparParticipantesPorEquipe(
 const EMPTY_PARTICIPANTES: NonNullable<VendaElegivelComissao["participantes"]> =
   [];
 
-function nomesCorretoresDaVenda(sale: VendaElegivelComissao) {
+function nomesCorretoresDaVenda(
+  sale: VendaElegivelComissao | Comissao,
+) {
+  const participantes =
+    "participantes" in sale && sale.participantes?.length
+      ? sale.participantes
+      : "participantesVenda" in sale
+        ? (sale.participantesVenda ?? [])
+        : [];
   const nomes = [
     ...new Set(
-      (sale.participantes ?? [])
+      participantes
         .filter((item) => item.papel !== "gerente" && item.nome.trim())
         .map((item) => item.nome.trim()),
     ),
@@ -735,7 +743,19 @@ export function ComissaoLancamentoDialog({
       eligibleSales.find((sale) => sale.documentacaoId === form.documentacaoId),
     [eligibleSales, form.documentacaoId],
   );
-  const participantesVenda = selectedSale?.participantes ?? EMPTY_PARTICIPANTES;
+  const participantesVenda =
+    selectedSale?.participantes && selectedSale.participantes.length > 0
+      ? selectedSale.participantes
+      : (editing?.participantesVenda ?? []).map((item) => ({
+          userId: item.userId,
+          papel: item.papel,
+          percentualVgv: item.percentualVgv,
+          nome: item.nome,
+          equipeId: null as string | null,
+          equipe: "",
+          gerenteId: null as string | null,
+          gerente: "",
+        }));
   const rateioAtivo =
     !isSolo &&
     (vendaComOutrosParticipantes(participantesVenda) ||
@@ -762,9 +782,28 @@ export function ComissaoLancamentoDialog({
       const next: Record<string, string> = {};
       for (const item of participantesRateio) {
         const salva = editing?.fatias?.find((fatia) => fatia.userId === item.userId);
+        const doPapel = participantesRateio.filter(
+          (participante) => participante.papel === item.papel,
+        );
+        const peso = doPapel.reduce(
+          (total, participante) => total + Number(participante.percentualVgv || 0),
+          0,
+        );
+        const papelTotal =
+          item.papel === "gerente"
+            ? numberValue(editing?.percentualGerente)
+            : numberValue(editing?.percentualCorretor);
+        const padrao =
+          peso > 0
+            ? Math.round(
+                ((papelTotal * Number(item.percentualVgv || 0)) / peso) * 100,
+              ) / 100
+            : doPapel.length > 0
+              ? Math.round((papelTotal / doPapel.length) * 100) / 100
+              : 0;
         next[item.userId] =
           current[item.userId] ??
-          (salva ? String(salva.percentual) : "");
+          (salva ? String(salva.percentual) : padrao ? String(padrao) : "");
       }
       return next;
     });
