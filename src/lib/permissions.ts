@@ -18,6 +18,7 @@ import {
   moduleForPath,
   type UserPermissions,
 } from "@/lib/user-permissions";
+import { getGerenteVerLeadsGerais } from "@/lib/clientes-nav-prefs";
 
 /**
  * Rotas por perfil:
@@ -649,6 +650,13 @@ export function isLeadInAtrasoScope(
       !lead.corretorId &&
       lead.equipeId &&
       team?.equipeIds.has(lead.equipeId)
+    ) {
+      return true;
+    }
+    if (
+      !lead.corretorId &&
+      !lead.equipeId &&
+      getGerenteVerLeadsGerais()
     ) {
       return true;
     }

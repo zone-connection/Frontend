@@ -127,7 +127,6 @@ import {
 } from "@/lib/catalog-colors";
 import { getSession } from "@/lib/auth";
 import { BRAND_GRADIENT_STYLE } from "@/lib/brand-gradient";
-import { getGerenteVerLeadsGerais } from "@/lib/clientes-nav-prefs";
 import { canAccessRoute } from "@/lib/permissions";
 import { contratoTemplatesForRole } from "@/lib/contratos-templates";
 import {
@@ -777,7 +776,6 @@ function LeadsPage() {
   const canReassign = canReassignLead(user?.role);
   const isAdmin = user?.role === "admin";
   const isGerente = user?.role === "gerente";
-  const gerenteVerLeadsGerais = isGerente && getGerenteVerLeadsGerais();
   const isPlatformAdmin = user?.role === "super_admin";
   const canContratos = Boolean(
     user &&
@@ -830,6 +828,7 @@ function LeadsPage() {
   }, [allLeads, origemOptions]);
   // Backend atribui a etapa inicial (Novo lead) quando stage é omitido.
   const defaultStageName =
+    funnelStages.find((s) => s.papel === "inicial")?.name ??
     funnelStages.find((s) => s.id === "novo")?.name ??
     funnelStages[0]?.name ??
     "Novo lead";
@@ -1635,12 +1634,12 @@ function LeadsPage() {
         form.corretorId !== "__none__";
 
       if (!form.equipeId && !hasCorretor && !wantsPool) {
-        if (isGerente && !gerenteVerLeadsGerais) {
+        if (isGerente) {
           const poolEquipe =
             equipesAtivas.find((e) => e.gerenteId === user?.id)?.id ?? "";
           if (!poolEquipe) {
             toast.error(
-              "Selecione a sua equipe. Sem a opção do admin, o gerente não acessa o pool geral.",
+              "Selecione a sua equipe para o lead aparecer em Novo lead.",
             );
             return;
           }

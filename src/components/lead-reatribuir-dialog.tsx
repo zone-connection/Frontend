@@ -42,14 +42,15 @@ export function LeadReatribuirDialog({
   const [saving, setSaving] = useState(false);
 
   const options = useMemo(() => {
-    const list = assignees.filter(
-      (assignee) =>
-        assignee.id !== lead?.corretorId &&
-        (!assignee.role ||
-          isCorretorLike(assignee.role) ||
-          assignee.role === "gerente" ||
-          assignee.id === user?.id),
-    );
+    const list = assignees.filter((assignee) => {
+      if (assignee.id === lead?.corretorId) return false;
+      return (
+        isCorretorLike(assignee.role) ||
+        assignee.role === "gerente" ||
+        assignee.role === "admin" ||
+        assignee.id === user?.id
+      );
+    });
     return [...list].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   }, [assignees, lead?.corretorId, user?.id]);
 

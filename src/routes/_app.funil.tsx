@@ -548,6 +548,8 @@ export function ComercialFunilBoard({
   const canReassign = roleCanReassignLead(user?.role) && !isSolo;
   const isPlatformAdmin = user?.role === "super_admin";
   const isGerente = user?.role === "gerente";
+  const divideFunilCarteira =
+    !isSolo && (isGerente || user?.role === "admin");
   const isManager = canSeeTeam;
   const adminVeClientesCorretor = getAdminVerClientesCorretor();
   /** Solo e Super Admin não usam filtros de equipe/corretor. */
@@ -860,7 +862,7 @@ export function ComercialFunilBoard({
       }
     }
 
-    if (!isClientesFunil && isGerente && filterMeusLeads && user) {
+    if (!isClientesFunil && divideFunilCarteira && filterMeusLeads && user) {
       list = list.filter((l) => isLeadCarteiraPropria(l, user.id));
     }
 
@@ -908,6 +910,7 @@ export function ComercialFunilBoard({
     isAdmin,
     isClientesFunil,
     adminVeClientesCorretor,
+    divideFunilCarteira,
     isGerente,
     isManager,
     teamScope,
@@ -2823,10 +2826,12 @@ export function ComercialFunilBoard({
                 : "Sua carteira de clientes no funil — arraste os cards para mover entre etapas."
               : isSolo || isCorretor
                 ? "Seus leads no funil — inclusive os em atraso. Arraste os cards para mover entre etapas."
-                : isGerente
+                : divideFunilCarteira
                   ? filterMeusLeads
                     ? "Só os leads da sua carteira — os que estão com você, inclusive os em atraso."
-                    : "Funil da equipe — leads dos corretores e os que estão com você."
+                    : isGerente
+                      ? "Funil da equipe — leads dos corretores e os que estão com você."
+                      : "Funil da equipe — todos os leads de captação, inclusive os em atraso."
                   : isPlatformAdmin
                     ? "Funil da plataforma — arraste os cards para mover entre etapas."
                     : adminVeClientesCorretor
@@ -2836,7 +2841,7 @@ export function ComercialFunilBoard({
         actionsClassName="lg:max-w-none"
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
-              {!isClientesFunil && isGerente && (
+              {!isClientesFunil && divideFunilCarteira && (
                 <div
                   className="inline-flex rounded-full border bg-muted/40 p-0.5"
                   role="group"
@@ -2883,7 +2888,7 @@ export function ComercialFunilBoard({
                   [
                     showTeamFilters && isAdmin && filterEquipeId !== "__all__",
                     showTeamFilters && isManager && filterCorretorId !== "__all__",
-                    !isClientesFunil && isGerente && filterMeusLeads,
+                    !isClientesFunil && divideFunilCarteira && filterMeusLeads,
                     filterMonitoramento !== "todos",
                     periodoFunilAtivo(filterPeriodo),
                   ].filter(Boolean).length
@@ -3020,7 +3025,7 @@ export function ComercialFunilBoard({
                 </Popover>
                 </div>
               )}
-              {!isClientesFunil && isGerente && (
+              {!isClientesFunil && divideFunilCarteira && (
                 <Button
                   type="button"
                   variant="outline"

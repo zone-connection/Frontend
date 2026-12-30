@@ -185,10 +185,14 @@ function buildOptimisticLead(
   assignees: LeadAssignee[],
 ): Lead {
   const session = getSession();
-  const assignee =
-    (input.corretorId
-      ? assignees.find((a) => a.id === input.corretorId)
-      : null) ?? (session ? assignees.find((a) => a.id === session.id) : null);
+  const assumeProprio =
+    !input.corretorId &&
+    (session?.role === "corretor" || session?.role === "treinee");
+  const corretorId =
+    input.corretorId ?? (assumeProprio ? (session?.id ?? null) : null);
+  const assignee = corretorId
+    ? assignees.find((a) => a.id === corretorId)
+    : null;
 
   return {
     id: createTempId(),
@@ -200,8 +204,9 @@ function buildOptimisticLead(
     interesse: input.interesse,
     cidade: input.cidade,
     bairro: input.bairro,
-    corretor: assignee?.name ?? session?.name ?? "—",
-    corretorId: input.corretorId ?? assignee?.id ?? session?.id ?? null,
+    corretor: assignee?.name ?? (assumeProprio ? (session?.name ?? "—") : "—"),
+    corretorId,
+    equipeId: input.equipeId ?? null,
     stage: input.stage ?? "novo",
     prioridade: input.prioridade ?? "Média",
     renda: input.renda ?? null,
