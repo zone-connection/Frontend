@@ -13,13 +13,20 @@ import { Button } from "@/components/ui/button";
 import { SOFT_SURFACE } from "@/lib/soft-surface";
 import type { Comissao } from "@/lib/financeiro-api";
 import {
+  eventosCalendarioComissao,
+  type EventoCalendarioComissao,
+} from "@/lib/comissao-calendario-eventos";
+import {
   brl,
   brlCompact,
+  formatDate,
   parseFinanceiroDay,
   statusBadgeClass,
   statusLabel,
 } from "@/lib/financeiro-mock";
 import { cn } from "@/lib/utils";
+
+export { eventosCalendarioComissao, filterComissoesCalendario } from "@/lib/comissao-calendario-eventos";
 
 const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
@@ -38,9 +45,14 @@ function comissaoComMaisDeUmaParte(item: Comissao) {
   return corretores.size > 1 || gerentes.size > 1;
 }
 
-function toneFor(item: Comissao, todayKey: string) {
-  const key = dayKey(item.dataPrevistaRecebimento);
-  if (item.status !== "paga" && key && key < todayKey) {
+function toneFor(
+  item: Comissao,
+  todayKey: string,
+  evento?: Pick<EventoCalendarioComissao, "dateKey" | "paga">,
+) {
+  const key = evento?.dateKey ?? dayKey(item.dataPrevistaRecebimento);
+  const paga = evento?.paga ?? item.status === "paga";
+  if (!paga && key && key < todayKey) {
     return "border-destructive/30 bg-destructive/10 text-destructive";
   }
   if (comissaoComMaisDeUmaParte(item)) {
@@ -52,7 +64,7 @@ function toneFor(item: Comissao, todayKey: string) {
   if (item.status === "liberada") {
     return "border-amber-200/80 bg-amber-500/10 text-amber-800 dark:text-amber-200";
   }
-  if (item.status === "paga") {
+  if (paga) {
     return "border-emerald-200/80 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200";
   }
   return "border-sky-200/80 bg-sky-500/10 text-sky-800 dark:text-sky-200";
@@ -74,17 +86,23 @@ export function ComissaoCalendario({
   const [month, setMonth] = useState(() => startOfMonth(today));
   const [selected, setSelected] = useState(() => today);
 
+  const eventos = useMemo(
+    () =>
+      items.flatMap((item) =>
+        eventosCalendarioComissao(item, amountOf(item)),
+      ),
+    [amountOf, items],
+  );
+
   const byDay = useMemo(() => {
-    const map = new Map<string, Comissao[]>();
-    for (const item of items) {
-      const key = dayKey(item.dataPrevistaRecebimento);
-      if (!key) continue;
-      const list = map.get(key) ?? [];
-      list.push(item);
-      map.set(key, list);
+    const map = new Map<string, EventoCalendarioComissao[]>();
+    for (const evento of eventos) {
+      const list = map.get(evento.dateKey) ?? [];
+      list.push(evento);
+      map.set(evento.dateKey, list);
     }
     return map;
-  }, [items]);
+  }, [eventos]);
 
   const monthStart = startOfMonth(month);
   const cells = useMemo(() => {
@@ -97,18 +115,15 @@ export function ComissaoCalendario({
 
   const monthItems = useMemo(() => {
     const prefix = `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, "0")}`;
-    return items.filter((item) =>
-      dayKey(item.dataPrevistaRecebimento)?.startsWith(prefix),
-    );
-  }, [items, monthStart]);
+    return eventos.filter((evento) => evento.dateKey.startsWith(prefix));
+  }, [eventos, monthStart]);
 
   const aReceberMes = monthItems
-    .filter((item) => item.status !== "paga")
-    .reduce((sum, item) => sum + amountOf(item), 0);
-  const atrasadas = monthItems.filter((item) => {
-    const key = dayKey(item.dataPrevistaRecebimento);
-    return item.status !== "paga" && key && key < todayKey;
-  }).length;
+    .filter((evento) => !evento.paga)
+    .reduce((sum, evento) => sum + evento.valor, 0);
+  const atrasadas = monthItems.filter(
+    (evento) => !evento.paga && evento.dateKey < todayKey,
+  ).length;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -191,13 +206,12 @@ export function ComissaoCalendario({
             const inMonth = day.getMonth() === monthStart.getMonth();
             const key = toDateInput(day);
             const dayItems = byDay.get(key) ?? [];
-            const total = dayItems.reduce((sum, item) => sum + amountOf(item), 0);
+            const total = dayItems.reduce((sum, evento) => sum + evento.valor, 0);
             const isToday = sameDay(day, today);
             const isSelected = sameDay(day, selected);
-            const hasAtraso = dayItems.some((item) => {
-              const k = dayKey(item.dataPrevistaRecebimento);
-              return item.status !== "paga" && k && k < todayKey;
-            });
+            const hasAtraso = dayItems.some(
+              (evento) => !evento.paga && evento.dateKey < todayKey,
+            );
             return (
               <button
                 key={key}
@@ -230,15 +244,18 @@ export function ComissaoCalendario({
                   </span>
                 ) : null}
                 <span className="hidden w-full space-y-0.5 sm:block">
-                  {dayItems.slice(0, 2).map((item) => (
+                  {dayItems.slice(0, 2).map((evento) => (
                     <span
-                      key={item.id}
+                      key={evento.key}
                       className={cn(
                         "block truncate rounded border px-1 py-0.5 text-[10px] leading-tight",
-                        toneFor(item, todayKey),
+                        toneFor(evento.item, todayKey, evento),
                       )}
                     >
-                      {relationName(item.cliente) || "Comissão"}
+                      {relationName(evento.item.cliente) || "Comissão"}
+                      {evento.parcelaTotal > 1
+                        ? ` · ${evento.parcelaNumero}/${evento.parcelaTotal}`
+                        : ""}
                     </span>
                   ))}
                   {dayItems.length > 2 ? (
@@ -252,8 +269,8 @@ export function ComissaoCalendario({
           })}
         </div>
         <p className="mt-3 text-[11px] text-muted-foreground">
-          Cada dia mostra o previsto de recebimento. Vermelho = vencido e ainda
-          não pago.
+          Cada dia mostra a parcela no vencimento ou, se já estiver paga, na
+          data do pagamento. Vermelho = vencido e ainda não pago.
         </p>
       </div>
 
@@ -271,29 +288,41 @@ export function ComissaoCalendario({
             : `${selectedItems.length} previsão(ões)`}
         </p>
         <ul className="space-y-2">
-          {selectedItems.map((item) => (
-            <li key={item.id}>
+          {selectedItems.map((evento) => (
+            <li key={evento.key}>
               <button
                 type="button"
-                onClick={() => onOpen(item)}
+                onClick={() => onOpen(evento.item)}
                 className="w-full rounded-xl border p-3 text-left hover:bg-muted/40"
               >
                 <p className="truncate text-sm font-medium">
-                  {relationName(item.cliente)}
+                  {relationName(evento.item.cliente)}
+                  {evento.parcelaTotal > 1
+                    ? ` · ${evento.parcelaNumero}/${evento.parcelaTotal}`
+                    : ""}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {relationName(item.empreendimento)}
+                  {relationName(evento.item.empreendimento)}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {evento.paga && evento.dataPagamento
+                    ? `Pago em ${formatDate(evento.dataPagamento)}`
+                    : evento.vencimento
+                      ? `Vencimento ${formatDate(evento.vencimento)}`
+                      : "Sem previsão"}
                 </p>
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <Badge
                     variant="outline"
-                    className={statusBadgeClass(item.status)}
+                    className={statusBadgeClass(
+                      evento.paga ? "paga" : evento.item.status,
+                    )}
                   >
-                    {item.status !== "paga" &&
-                    Boolean(dayKey(item.dataPrevistaRecebimento)) &&
-                    (dayKey(item.dataPrevistaRecebimento) ?? "") < todayKey
-                      ? "Atrasada"
-                      : statusLabel(item.status)}
+                    {evento.paga
+                      ? "Paga"
+                      : evento.dateKey < todayKey
+                        ? "Atrasada"
+                        : statusLabel(evento.item.status)}
                   </Badge>
                   <span
                     className={cn(
@@ -301,7 +330,7 @@ export function ComissaoCalendario({
                       hideValues && "blur-sm select-none",
                     )}
                   >
-                    {brl(amountOf(item))}
+                    {brl(evento.valor)}
                   </span>
                 </div>
               </button>
@@ -311,35 +340,6 @@ export function ComissaoCalendario({
       </aside>
     </div>
   );
-}
-
-export function filterComissoesCalendario(
-  items: Comissao[],
-  opts: {
-    search: string;
-    recebimento: "todos" | "nao_recebidas" | "recebidas";
-    equipe: string;
-  },
-) {
-  const query = opts.search.trim().toLowerCase();
-  return items.filter((item) => {
-    if (item.status === "rascunho") return false;
-    if (opts.recebimento === "recebidas" && item.status !== "paga") return false;
-    if (opts.recebimento === "nao_recebidas" && item.status === "paga")
-      return false;
-    if (opts.equipe !== "todos" && relationName(item.equipe) !== opts.equipe)
-      return false;
-    if (!query) return true;
-    return [
-      item.corretor,
-      item.cliente,
-      item.empreendimento,
-      item.equipe,
-      item.observacao ?? "",
-    ]
-      .map((value) => relationName(value, "").toLowerCase())
-      .some((value) => value.includes(query));
-  });
 }
 
 export type ComissaoVista = "calendario" | "tabela";

@@ -311,7 +311,10 @@ function nomesParticipantes(
 }
 
 const VENDA_COMPARTILHADA_ROW =
-  "bg-[#F4EEFF] hover:bg-[#EBE3FF] data-[state=selected]:bg-[#EBE3FF]";
+  "bg-violet-500/[0.10] hover:bg-violet-500/[0.16] data-[state=selected]:bg-violet-500/[0.16] dark:bg-violet-400/[0.12] dark:hover:bg-violet-400/[0.18] dark:data-[state=selected]:bg-violet-400/[0.18]";
+
+const VENDA_COMPARTILHADA_BADGE =
+  "inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 font-semibold text-violet-800 ring-1 ring-inset ring-violet-400/40 dark:bg-violet-400/15 dark:text-violet-200 dark:ring-violet-400/35";
 
 function PersonCell({ name, detail }: { name: string; detail?: string }) {
   const tone = AVATAR_TONES[name.charCodeAt(0) % AVATAR_TONES.length];
@@ -1298,7 +1301,7 @@ function VendasDocumentacaoPage() {
       </FiltrosPainel>
       </div>
 
-      <PagePanel className={cn("mt-4", VENDA_PANEL)} title="Lista de vendas" description="Vendas no recorte filtrado." action={<span className="flex items-center gap-2 text-xs text-[#8B98A3]">{filtered.some((doc) => vendaComMaisDeUmaParte(doc.participantes)) ? <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4EEFF] px-2 py-0.5 font-semibold text-[#6D28D9] ring-1 ring-inset ring-[#DDD0FA]"><span className="size-2 rounded-full bg-[#8B5CF6]" />Mais de uma parte</span> : null}{filtered.length} resultados</span>}>
+      <PagePanel className={cn("mt-4", VENDA_PANEL)} title="Lista de vendas" description="Vendas no recorte filtrado." action={<span className="flex items-center gap-2 text-xs text-[#8B98A3]">{filtered.some((doc) => vendaComMaisDeUmaParte(doc.participantes)) ? <span className={cn(VENDA_COMPARTILHADA_BADGE, "px-2 py-0.5")}><span className="size-2 rounded-full bg-violet-500 dark:bg-violet-400" />Mais de uma parte</span> : null}{filtered.length} resultados</span>}>
       <Card className="overflow-hidden rounded-xl border-0 bg-transparent shadow-none">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
@@ -1956,9 +1959,12 @@ function VendasUsadosPanel({
 }
 
 const TIPO_VENDA_STYLE: Record<string, string> = {
-  Lançamento: "bg-[#E7F4FA] text-[#0B6E96] ring-[#B7DFF0]",
-  Usado: "bg-[#FFF6E8] text-[#B45309] ring-[#F3D7A8]",
-  Locação: "bg-[#F3EEFF] text-[#6D28D9] ring-[#DDD0FA]",
+  Lançamento:
+    "bg-[#E7F4FA] text-[#0B6E96] ring-[#B7DFF0] dark:bg-sky-400/15 dark:text-sky-200 dark:ring-sky-400/30",
+  Usado:
+    "bg-[#FFF6E8] text-[#B45309] ring-[#F3D7A8] dark:bg-amber-400/15 dark:text-amber-200 dark:ring-amber-400/30",
+  Locação:
+    "bg-[#F3EEFF] text-[#6D28D9] ring-[#DDD0FA] dark:bg-violet-400/15 dark:text-violet-200 dark:ring-violet-400/30",
 };
 
 function TipoVendaBadge({ tipo }: { tipo: string }) {
@@ -1966,7 +1972,8 @@ function TipoVendaBadge({ tipo }: { tipo: string }) {
     <span
       className={cn(
         "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset",
-        TIPO_VENDA_STYLE[tipo] ?? "bg-[#F4F7F8] text-[#5C6B76] ring-[#E2E8EC]",
+        TIPO_VENDA_STYLE[tipo] ??
+          "bg-[#F4F7F8] text-[#5C6B76] ring-[#E2E8EC] dark:bg-white/10 dark:text-slate-200 dark:ring-white/15",
       )}
     >
       {tipo}
@@ -2129,8 +2136,8 @@ function VendasTodosPanel({
             </span>
           ))}
           {linhas.some((row) => row.compartilhada) ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4EEFF] px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9] ring-1 ring-inset ring-[#DDD0FA]">
-              <span className="size-2 rounded-full bg-[#8B5CF6]" />
+            <span className={cn(VENDA_COMPARTILHADA_BADGE, "px-2.5 py-1 text-[11px]")}>
+              <span className="size-2 rounded-full bg-violet-500 dark:bg-violet-400" />
               Mais de uma parte
             </span>
           ) : null}

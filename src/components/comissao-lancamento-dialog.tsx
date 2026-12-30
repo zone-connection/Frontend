@@ -168,17 +168,13 @@ const EMPTY_FORM: ComissaoFormState = {
   observacao: "",
 };
 
-function parcelasSemPrevisao(form: ComissaoFormState) {
+function recebimentoSemPrevisao(form: ComissaoFormState) {
   const quantidade = quantidadeParcelasNumero(form.quantidadeParcelas);
-  if (quantidade <= 1) return false;
+  if (quantidade <= 1) return form.semPrevisao;
   return Array.from({ length: quantidade }, (_, index) => {
     const parcela = form.parcelasComissao[index] ?? parcelaComissaoVazia(form);
     return parcela.semPrevisao;
-  }).some(Boolean);
-}
-
-function recebimentoSemPrevisao(form: ComissaoFormState) {
-  return form.semPrevisao || parcelasSemPrevisao(form);
+  }).every(Boolean);
 }
 
 function aplicarSemPrevisaoNoRecebimento(
@@ -208,8 +204,18 @@ function previsaoPayload(form: ComissaoFormState) {
   if (recebimentoSemPrevisao(form)) {
     return { semPrevisao: true };
   }
-  if (form.dataPrevistaRecebimento) {
-    return { dataPrevistaRecebimento: form.dataPrevistaRecebimento };
+  const quantidade = quantidadeParcelasNumero(form.quantidadeParcelas);
+  const primeiraData =
+    quantidade > 1
+      ? Array.from({ length: quantidade }, (_, index) => {
+          const parcela =
+            form.parcelasComissao[index] ?? parcelaComissaoVazia(form);
+          return parcela.semPrevisao ? "" : parcela.vencimento;
+        }).find(Boolean)
+      : "";
+  const data = primeiraData || form.dataPrevistaRecebimento;
+  if (data) {
+    return { dataPrevistaRecebimento: data };
   }
   return {};
 }
@@ -489,8 +495,10 @@ function toForm(comissao: Comissao): ComissaoFormState {
       10,
     ),
     semPrevisao:
-      !comissao.dataPrevistaRecebimento ||
-      Boolean(comissao.parcelas?.some((parcela) => parcela.semPrevisao)),
+      !comissao.dataPrevistaRecebimento &&
+      !(comissao.parcelas ?? []).some(
+        (parcela) => !parcela.semPrevisao && Boolean(parcela.vencimento),
+      ),
     percentualImobiliaria: String(comissao.percentualImobiliaria ?? ""),
     percentualIss: String(comissao.percentualIss ?? ""),
     percentualTributos: String(comissao.percentualTributos ?? ""),
@@ -907,7 +915,7 @@ export function ComissaoLancamentoDialog({
     quantidadeParcelas > 1
       ? {
           quantidadeParcelas,
-          parcelas: parcelasAtivas.map((parcela) => ({
+          parcelas: parcelasAtivas.map((parcela, index) => ({
             ...percentuaisDaParcela(parcela, isSolo),
             ...(rateioAtivo
               ? {
@@ -916,8 +924,16 @@ export function ComissaoLancamentoDialog({
                 }
               : {}),
             semPrevisao: parcela.semPrevisao,
-            ...(!parcela.semPrevisao && parcela.vencimento
-              ? { vencimento: parcela.vencimento }
+            ...(!parcela.semPrevisao &&
+            (parcela.vencimento || form.dataPrevistaRecebimento)
+              ? {
+                  vencimento:
+                    parcela.vencimento ||
+                    vencimentoPadraoParcela(
+                      form.dataPrevistaRecebimento,
+                      index,
+                    ),
+                }
               : {}),
           })),
         }
@@ -1329,7 +1345,7 @@ export function ComissaoLancamentoDialog({
                             "h-auto min-h-10 w-full justify-between py-2 font-normal",
                             selectedSale &&
                               vendaMaisDeUmaParte(selectedSale) &&
-                              "border-[#DDD0FA] bg-[#F4EEFF] hover:bg-[#EBE3FF]",
+                              "border-violet-400/40 bg-violet-500/10 hover:bg-violet-500/15 dark:border-violet-400/35 dark:bg-violet-400/[0.12] dark:hover:bg-violet-400/[0.18]",
                           )}
                           disabled={loadingSales}
                         >
@@ -1375,7 +1391,7 @@ export function ComissaoLancamentoDialog({
                                   value={`${relationName(sale.cliente)} ${relationName(sale.empreendimento)} ${corretores} ${formatDate(sale.dataVenda)} ${sale.documentacaoId}`}
                                   className={
                                     compartilhada
-                                      ? "bg-[#F4EEFF] data-[selected=true]:bg-[#EBE3FF]"
+                                      ? "bg-violet-500/10 data-[selected=true]:bg-violet-500/15 dark:bg-violet-400/[0.12] dark:data-[selected=true]:bg-violet-400/[0.18]"
                                       : undefined
                                   }
                                   title={
@@ -1819,10 +1835,22 @@ export function ComissaoLancamentoDialog({
                                   )
                                 : parcelasBase;
                             const primeira = parcelas[0] ?? origem;
+                            const parcelasComData = parcelas.map(
+                              (parcela, index) =>
+                                parcela.semPrevisao || parcela.vencimento
+                                  ? parcela
+                                  : {
+                                      ...parcela,
+                                      vencimento: vencimentoPadraoParcela(
+                                        current.dataPrevistaRecebimento,
+                                        index,
+                                      ),
+                                    },
+                            );
                             return {
                               ...current,
                               quantidadeParcelas: event.target.value,
-                              parcelasComissao: parcelas,
+                              parcelasComissao: parcelasComData,
                               ...(quantidade === 1 ? primeira : {}),
                             };
                           });
@@ -1962,17 +1990,22 @@ export function ComissaoLancamentoDialog({
                                           : atual;
                                       },
                                     );
-                                    const algumaSemPrevisao =
-                                      parcelasComissao.some(
+                                    const todasSemPrevisao =
+                                      parcelasComissao.every(
                                         (item) => item.semPrevisao,
                                       );
+                                    const primeiraData = parcelasComissao.find(
+                                      (item) =>
+                                        !item.semPrevisao && item.vencimento,
+                                    )?.vencimento;
                                     return {
                                       ...current,
                                       parcelasComissao,
-                                      semPrevisao: algumaSemPrevisao,
-                                      dataPrevistaRecebimento: algumaSemPrevisao
+                                      semPrevisao: todasSemPrevisao,
+                                      dataPrevistaRecebimento: todasSemPrevisao
                                         ? ""
-                                        : current.dataPrevistaRecebimento,
+                                        : primeiraData ||
+                                          current.dataPrevistaRecebimento,
                                     };
                                   })
                                 }

@@ -1280,7 +1280,7 @@ function Page() {
                 </span>
               ) : null}
               {pager.pageItems.some((item) => comissaoComMaisDeUmaParte(item)) ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-300/70 bg-violet-500/15 px-2 py-0.5 text-violet-800">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-300/70 bg-violet-500/15 px-2 py-0.5 text-violet-800 dark:border-violet-400/35 dark:bg-violet-400/15 dark:text-violet-200">
                   Mais de uma parte
                 </span>
               ) : null}
@@ -1682,7 +1682,7 @@ function Page() {
       ) : (
         <p className="mt-3 mb-4 text-xs text-muted-foreground">
           {mostrarPrevisao
-            ? `${calendarRows.filter((item) => item.dataPrevistaRecebimento).length} comissão(ões) com data prevista · clique no dia para ver o detalhe.`
+            ? `${calendarRows.filter((item) => item.dataPrevistaRecebimento || item.parcelas?.some((parcela) => parcela.vencimento || parcela.dataPagamento)).length} comissão(ões) com data · clique no dia para ver o detalhe.`
             : "As datas de previsão estão ocultas para o seu perfil."}
         </p>
       )}

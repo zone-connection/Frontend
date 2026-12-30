@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Comissao } from "@/lib/financeiro-api";
-import { filterComissoesCalendario } from "./comissao-calendario";
+import type { Comissao } from "../lib/financeiro-api.ts";
+import {
+  eventosCalendarioComissao,
+  filterComissoesCalendario,
+} from "../lib/comissao-calendario-eventos.ts";
 
 function item(partial: Partial<Comissao> & Pick<Comissao, "id">): Comissao {
   return {
@@ -80,5 +83,66 @@ describe("filterComissoesCalendario", () => {
       })[0]?.id,
       "1",
     );
+  });
+});
+
+describe("eventosCalendarioComissao", () => {
+  it("coloca a parcela paga no dia do pagamento e a aberta no vencimento", () => {
+    const eventos = eventosCalendarioComissao(
+      item({
+        id: "paga",
+        status: "pendente",
+        dataPrevistaRecebimento: null,
+        parcelas: [
+          {
+            numero: 1,
+            percentual: 50,
+            valor: 500,
+            vencimento: "2026-12-10",
+            status: "paga",
+            dataPagamento: "2026-12-20",
+          },
+          {
+            numero: 2,
+            percentual: 50,
+            valor: 500,
+            vencimento: "2027-01-10",
+            status: "pendente",
+            dataPagamento: null,
+          },
+        ],
+      }),
+      1000,
+    );
+    assert.deepEqual(
+      eventos.map((evento) => [evento.dateKey, evento.paga, evento.valor]),
+      [
+        ["2026-12-20", true, 500],
+        ["2027-01-10", false, 500],
+      ],
+    );
+  });
+
+  it("mantém a comissão paga no calendário mesmo sem data prevista", () => {
+    const eventos = eventosCalendarioComissao(
+      item({
+        id: "sem-previsao",
+        status: "paga",
+        dataPrevistaRecebimento: null,
+        parcelas: [
+          {
+            numero: 1,
+            percentual: 100,
+            valor: 800,
+            vencimento: "2026-12-29",
+            status: "paga",
+            dataPagamento: "2026-12-29",
+          },
+        ],
+      }),
+      800,
+    );
+    assert.equal(eventos[0]?.dateKey, "2026-12-29");
+    assert.equal(eventos[0]?.paga, true);
   });
 });

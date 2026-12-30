@@ -2066,14 +2066,14 @@ export function ComercialFunilBoard({
       atuais.push({
         userId: corretorId,
         papel: "corretor",
-        percentualVgv: gerenteId ? "50" : "100",
+        percentualVgv: "100",
       });
     }
     if (gerenteId) {
       atuais.push({
         userId: gerenteId,
         papel: "gerente",
-        percentualVgv: "50",
+        percentualVgv: "100",
       });
     }
     return atuais;

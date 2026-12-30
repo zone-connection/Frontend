@@ -10,84 +10,27 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export type ParticipanteVendaForm = {
-  userId: string;
-  papel: "corretor" | "gerente";
-  percentualVgv: string;
-};
+export type {
+  ParticipanteVendaForm,
+  PessoaOpcao,
+} from "@/lib/venda-participantes-vgv";
+export {
+  aplicarPercentuaisPadrao,
+  participantesIniciais,
+  participantesParaApi,
+  percentuaisPadraoVgv,
+  somaPercentuaisVgv,
+  validarParticipantesForm,
+  vendaComUmaEquipe,
+} from "@/lib/venda-participantes-vgv";
 
-export type PessoaOpcao = { id: string; name: string };
-
-export function somaPercentuaisVgv(participantes: ParticipanteVendaForm[]) {
-  return participantes.reduce((total, item) => {
-    const value = Number(String(item.percentualVgv).replace(",", "."));
-    return total + (Number.isFinite(value) ? value : 0);
-  }, 0);
-}
-
-export function participantesIniciais(opts: {
-  salvos?: Array<{
-    userId: string;
-    papel: string;
-    percentualVgv: number | string;
-  }>;
-  corretorId?: string | null;
-  gerenteId?: string | null;
-  isSolo?: boolean;
-}): ParticipanteVendaForm[] {
-  const salvos = opts.salvos ?? [];
-  if (salvos.length > 0) {
-    return salvos.map((item) => ({
-      userId: item.userId,
-      papel: item.papel === "gerente" ? "gerente" : "corretor",
-      percentualVgv: String(item.percentualVgv ?? ""),
-    }));
-  }
-  const atuais: ParticipanteVendaForm[] = [];
-  if (opts.corretorId) {
-    atuais.push({
-      userId: opts.corretorId,
-      papel: "corretor",
-      percentualVgv: opts.gerenteId && !opts.isSolo ? "50" : "100",
-    });
-  }
-  if (opts.gerenteId && !opts.isSolo) {
-    atuais.push({
-      userId: opts.gerenteId,
-      papel: "gerente",
-      percentualVgv: "50",
-    });
-  }
-  return atuais;
-}
-
-export function participantesParaApi(participantes: ParticipanteVendaForm[]) {
-  return participantes.map((item) => ({
-    userId: item.userId,
-    papel: item.papel,
-    percentualVgv: Number(String(item.percentualVgv).replace(",", ".")),
-  }));
-}
-
-export function validarParticipantesForm(participantes: ParticipanteVendaForm[]) {
-  if (participantes.length === 0) return "Informe os participantes da venda.";
-  const ids = new Set<string>();
-  for (const item of participantes) {
-    if (!item.userId) return "Selecione todos os participantes.";
-    const percentual = Number(String(item.percentualVgv).replace(",", "."));
-    if (!Number.isFinite(percentual) || percentual <= 0) {
-      return "O percentual de VGV deve ser maior que zero.";
-    }
-    if (ids.has(item.userId)) {
-      return "A mesma pessoa não pode entrar duas vezes na venda.";
-    }
-    ids.add(item.userId);
-  }
-  if (Math.abs(somaPercentuaisVgv(participantes) - 100) > 0.001) {
-    return "Os percentuais de VGV devem somar 100%.";
-  }
-  return null;
-}
+import {
+  aplicarPercentuaisPadrao,
+  somaPercentuaisVgv,
+  vendaComUmaEquipe,
+  type ParticipanteVendaForm,
+  type PessoaOpcao,
+} from "@/lib/venda-participantes-vgv";
 
 export function VendaParticipantesFields({
   participantes,
@@ -105,7 +48,9 @@ export function VendaParticipantesFields({
   disabled?: boolean;
 }) {
   const soma = somaPercentuaisVgv(participantes);
+  const umaEquipe = vendaComUmaEquipe(participantes);
   const gerentesJaPuxados = useRef(new Set<string>());
+  const assinaturaParticipantes = useRef("");
 
   useEffect(() => {
     const next = [...participantes];
@@ -129,6 +74,21 @@ export function VendaParticipantesFields({
     }
     if (mudou) onChange(next);
   }, [disabled, gerenteIdOfCorretor, onChange, participantes]);
+
+  useEffect(() => {
+    if (disabled) return;
+    if (participantes.some((item) => !item.userId)) return;
+    const assinatura = participantes
+      .map((item) => `${item.papel}:${item.userId}`)
+      .join("|");
+    if (!assinaturaParticipantes.current) {
+      assinaturaParticipantes.current = assinatura;
+      return;
+    }
+    if (assinaturaParticipantes.current === assinatura) return;
+    assinaturaParticipantes.current = assinatura;
+    onChange(aplicarPercentuaisPadrao(participantes));
+  }, [disabled, onChange, participantes]);
 
   const atualizar = (index: number, patch: Partial<ParticipanteVendaForm>) => {
     onChange(
@@ -236,12 +196,21 @@ export function VendaParticipantesFields({
       </div>
       <p
         className={
-          Math.abs(soma - 100) < 0.001
+          (umaEquipe
+            ? participantes.every((item) => {
+                const percentual = Number(
+                  String(item.percentualVgv).replace(",", "."),
+                );
+                return Math.abs(percentual - 100) < 0.001;
+              })
+            : Math.abs(soma - 100) < 0.001)
             ? "text-xs text-emerald-600"
             : "text-xs text-destructive"
         }
       >
-        Soma do VGV: {soma.toLocaleString("pt-BR")}% (deve somar 100%)
+        {umaEquipe
+          ? "Mesma equipe: cada participante fica com 100% do VGV."
+          : `Soma do VGV: ${soma.toLocaleString("pt-BR")}% (deve somar 100%)`}
       </p>
     </div>
   );

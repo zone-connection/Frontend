@@ -517,7 +517,17 @@ function VendaUsadoDetalhePage() {
                   <p key={participante.userId}>
                     {participante.user?.name ?? "Participante"} ·{" "}
                     {participante.papel === "gerente" ? "Gerente" : "Corretor"} ·{" "}
-                    {Number(participante.percentualVgv).toLocaleString("pt-BR")}%
+                    {(
+                      (item.participantes ?? []).filter(
+                        (parte) => parte.papel !== "gerente",
+                      ).length <= 1 &&
+                      (item.participantes ?? []).filter(
+                        (parte) => parte.papel === "gerente",
+                      ).length <= 1
+                        ? 100
+                        : Number(participante.percentualVgv)
+                    ).toLocaleString("pt-BR")}
+                    %
                   </p>
                 ))
               )}
